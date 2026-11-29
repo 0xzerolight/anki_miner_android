@@ -3813,10 +3813,17 @@ class AndroidAnkiAdapter:
         def probe_survivors(
             notes: Sequence[_PendingNote], probes: Sequence[_DuplicateProbeResult]
         ) -> list[tuple[_PendingNote, int]]:
-            """The notes the duplicate probe admits, with their occurrences; the rest are duplicates."""
+            """The notes the duplicate probe admits, with their occurrences; the rest are duplicates.
+
+            Under the narrowed admission a probed duplicate still passes when the known-words scan
+            vouched for it. A front outside the language's script (vi ``mua``) never reaches that
+            scan, so its absence there proves nothing and Anki's duplicate rule decides (desktop
+            5e0ff6a6d).
+            """
             survivors: list[tuple[_PendingNote, int]] = []
             for pending, probe in zip(notes, probes, strict=True):
-                if allow_duplicates or not probe.is_duplicate:
+                key = self._dedup_key(pending.key)
+                if not probe.is_duplicate or (allow_duplicates and key and self._is_target_script(key)):
                     survivors.append((pending, probe.occurrence))
                 else:
                     record_not_created([pending.payload], "duplicate")

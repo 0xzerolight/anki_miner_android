@@ -6935,6 +6935,8 @@ def _excluded_deck_collection(kotlin: FakeKotlinAnki, notes: list[tuple[str, str
         # A pointed front elsewhere folds onto the plain mined word, as desktop's _dedup_key does.
         ("he", "ספר", "ילד", "יֶלֶד"),
         ("th", "กินข้าว", "แมว", "แมว"),
+        # An in-script vi front only the excluded deck holds is still let past Anki's rule.
+        ("vi", "mùa", "xe", "xe"),
     ],
 )
 def test_excluded_deck_admission_creates_words_only_an_excluded_deck_holds(
@@ -6962,6 +6964,36 @@ def test_excluded_deck_admission_creates_words_only_an_excluded_deck_holds(
     request = kotlin.requests_for("ankiCreateNotes")[0]["payload"]
     assert request["duplicateScope"]["kind"] == "allowDuplicates"
     assert [note["duplicateCandidate"]["key"] for note in request["notes"]] == [archived]
+
+
+@pytest.mark.parametrize(
+    "narrowing",
+    [{"excluded_decks": ("Archive",)}, {"ignore_suspended_cards": True}],
+    ids=["excluded-decks", "ignore-suspended"],
+)
+def test_a_front_the_narrowed_scan_cannot_see_keeps_ankis_duplicate_rule(
+    initialized_bridge_home: Path,
+    narrowing: dict[str, object],
+) -> None:
+    """Desktop 5e0ff6a6d: vi 'mua' fails the script gate, so the scan never holds it.
+
+    Its absence from the narrowed known words proves nothing; the per-note probe
+    sees the active card outside the excluded decks, so no second card is made.
+    """
+    pytest.importorskip("pysubs2", reason="runtime dependency lane")
+    kotlin = FakeKotlinAnki()
+    _excluded_deck_collection(kotlin, [("Main", "mua"), ("Archive", "mùa")])
+    kotlin.known_note_suspended = [False, True]
+    adapter = _adapter(_language_config(initialized_bridge_home, "vi", **narrowing), kotlin)
+
+    created = adapter.create_cards_batch([_card("mua"), _card("mùa")])
+
+    assert len(created) == 1
+    assert adapter.last_skipped_duplicates == 1
+    assert adapter.last_not_created == {"mua": "duplicate"}
+    request = kotlin.requests_for("ankiCreateNotes")[0]["payload"]
+    assert request["duplicateScope"]["kind"] == "allowDuplicates"
+    assert [note["duplicateCandidate"]["key"] for note in request["notes"]] == ["mùa"]
 
 
 def test_excluded_deck_admission_submits_one_note_per_folded_front(
