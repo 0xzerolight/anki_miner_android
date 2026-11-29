@@ -148,7 +148,6 @@ class SettingsSearchIndexTest {
                 "word_filters.number_counters",
                 "word_filters.grammar_points",
                 "word_filters.interjections",
-                "word_filters.person_names",
                 "word_filters.te_auxiliaries",
             ),
         )
@@ -274,7 +273,6 @@ class SettingsSearchIndexTest {
             listOf(
                 R.string.settings_mine_grammar_points to R.string.settings_mine_grammar_points_help,
                 R.string.settings_mine_interjections to R.string.settings_mine_interjections_help,
-                R.string.settings_mine_person_names to R.string.settings_mine_person_names_help,
                 R.string.settings_mine_te_auxiliaries to R.string.settings_mine_te_auxiliaries_help,
             ),
             GRAMMAR_ENTRY_IDS.map { byId.getValue(it).title to byId.getValue(it).detail },
@@ -422,7 +420,6 @@ class SettingsSearchIndexTest {
             listOf(
                 "word_filters.grammar_points",
                 "word_filters.interjections",
-                "word_filters.person_names",
                 "word_filters.te_auxiliaries",
             )
     }

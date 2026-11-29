@@ -112,6 +112,7 @@ def test_a_note_type_alone_keeps_all_146_desktop_defaults_except_targeted_androi
     assert mapped.engine_config.ignore_suspended_cards is False
     assert mapped.engine_config.mine_number_counters is False
     # Desktop 3.14.0's four Japanese Word Filters: unset, all stay at the desktop default.
+    # mine_person_names is never mapped: with no part-of-speech filter it could change nothing.
     assert mapped.engine_config.mine_grammar_points is True
     assert mapped.engine_config.mine_interjections is False
     assert mapped.engine_config.mine_person_names is False
@@ -391,9 +392,10 @@ def test_wave_b_fields_are_exposed_and_the_exposed_set_is_pinned() -> None:
     assert set(_FEATURE_BATCH_FIELDS) <= exposed
     # Plus desktop 3.12.0's two switches (_DESKTOP_3_12_FIELDS).
     assert set(_DESKTOP_3_12_FIELDS) <= exposed
-    # Plus desktop 3.14.0's four Japanese Word Filters (_DESKTOP_3_14_FIELDS).
+    # Plus three of desktop 3.14.0's Japanese Word Filters (_DESKTOP_3_14_FIELDS).
     assert set(_DESKTOP_3_14_FIELDS) <= exposed
-    assert len(exposed) == 64
+    assert "mine_person_names" not in exposed
+    assert len(exposed) == 63
     assert exposed <= {field.name for field in fields(AnkiMinerConfig)}
 
 
@@ -444,11 +446,10 @@ def test_desktop_3_12_fields_reach_the_engine_config(tmp_path: Path) -> None:
     assert {name: getattr(mapped.engine_config, name) for name in _DESKTOP_3_12_FIELDS} == _DESKTOP_3_12_FIELDS
 
 
-# Desktop 3.14.0's four Japanese Word Filters, each set to its non-default value.
+# Three of desktop 3.14.0's Japanese Word Filters, each set to its non-default value.
 _DESKTOP_3_14_FIELDS = {
     "mine_grammar_points": False,
     "mine_interjections": True,
-    "mine_person_names": True,
     "mine_te_auxiliaries": False,
 }
 

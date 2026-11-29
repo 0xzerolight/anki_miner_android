@@ -1667,12 +1667,6 @@ internal fun LazyListScope.wordFilterOptions(
                 ) { onDraftChange(draft.copy(mineInterjections = it)) }
                 SupportingText(stringResource(R.string.settings_mine_interjections_help))
                 NullableToggle(
-                    stringResource(R.string.settings_mine_person_names),
-                    draft.minePersonNames,
-                    EngineDefaults.MINE_PERSON_NAMES,
-                ) { onDraftChange(draft.copy(minePersonNames = it)) }
-                SupportingText(stringResource(R.string.settings_mine_person_names_help))
-                NullableToggle(
                     stringResource(R.string.settings_mine_te_auxiliaries),
                     draft.mineTeAuxiliaries,
                     EngineDefaults.MINE_TE_AUXILIARIES,

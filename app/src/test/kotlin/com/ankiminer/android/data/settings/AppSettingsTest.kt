@@ -890,7 +890,6 @@ class AppSettingsTest {
                 AppSettings(
                     mineGrammarPoints = false,
                     mineInterjections = true,
-                    minePersonNames = true,
                     mineTeAuxiliaries = false,
                 ),
                 emptyList(),
@@ -901,7 +900,6 @@ class AppSettingsTest {
             mapOf(
                 "mine_grammar_points" to BridgeJsonValue.Bool(false),
                 "mine_interjections" to BridgeJsonValue.Bool(true),
-                "mine_person_names" to BridgeJsonValue.Bool(true),
                 "mine_te_auxiliaries" to BridgeJsonValue.Bool(false),
             ),
             set - unset.keys,

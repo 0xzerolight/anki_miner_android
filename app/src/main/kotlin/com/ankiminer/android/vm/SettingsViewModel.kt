@@ -260,7 +260,6 @@ internal data class SettingsDraft(
     val mineNumberCounters: Boolean? = null,
     val mineGrammarPoints: Boolean? = null,
     val mineInterjections: Boolean? = null,
-    val minePersonNames: Boolean? = null,
     val mineTeAuxiliaries: Boolean? = null,
     val scriptVariant: String? = null,
     val readingToneColor: Boolean? = null,
@@ -458,7 +457,6 @@ internal data class SettingsDraft(
             mineNumberCounters = mineNumberCounters,
             mineGrammarPoints = mineGrammarPoints,
             mineInterjections = mineInterjections,
-            minePersonNames = minePersonNames,
             mineTeAuxiliaries = mineTeAuxiliaries,
             scriptVariant = scriptVariant,
             readingToneColor = readingToneColor,
@@ -716,7 +714,6 @@ internal data class SettingsDraft(
                 mineNumberCounters = settings.mineNumberCounters,
                 mineGrammarPoints = settings.mineGrammarPoints,
                 mineInterjections = settings.mineInterjections,
-                minePersonNames = settings.minePersonNames,
                 mineTeAuxiliaries = settings.mineTeAuxiliaries,
                 scriptVariant = settings.scriptVariant,
                 readingToneColor = settings.readingToneColor,
@@ -867,7 +864,6 @@ private fun SettingsDraft.rebaseChangesSince(
             changedValue(baseline.mineGrammarPoints, mineGrammarPoints, persisted.mineGrammarPoints),
         mineInterjections =
             changedValue(baseline.mineInterjections, mineInterjections, persisted.mineInterjections),
-        minePersonNames = changedValue(baseline.minePersonNames, minePersonNames, persisted.minePersonNames),
         mineTeAuxiliaries =
             changedValue(baseline.mineTeAuxiliaries, mineTeAuxiliaries, persisted.mineTeAuxiliaries),
         scriptVariant = changedValue(baseline.scriptVariant, scriptVariant, persisted.scriptVariant),

@@ -480,7 +480,6 @@ class LanguageScopeTest {
                 "mineNumberCounters" to BOOLEANS,
                 "mineGrammarPoints" to BOOLEANS,
                 "mineInterjections" to BOOLEANS,
-                "minePersonNames" to BOOLEANS,
                 "mineTeAuxiliaries" to BOOLEANS,
                 "secondarySubtitleEnabled" to listOf(true, false),
                 "pitchCategoryFormat" to listOf(null, PitchCategoryFormat.ROMAJI),

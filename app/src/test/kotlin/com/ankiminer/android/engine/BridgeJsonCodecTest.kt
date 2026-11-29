@@ -1846,7 +1846,7 @@ class BridgeJsonCodecTest {
 
     @Test
     fun `accepts the Grammar switches and rejects a non-boolean one`() {
-        val switches = listOf("mine_grammar_points", "mine_interjections", "mine_person_names", "mine_te_auxiliaries")
+        val switches = listOf("mine_grammar_points", "mine_interjections", "mine_te_auxiliaries")
         val decoded =
             BridgeJsonCodec.decode(
                 videoRunWithSettings(switches.joinToString(",") { """"$it":true""" }),

@@ -794,8 +794,6 @@
     <string name="settings_mine_grammar_points_help">Sentence grammar such as んだ, でしょう and ください becomes cards.</string>
     <string name="settings_mine_interjections">Mine interjections</string>
     <string name="settings_mine_interjections_help">Interjections the dictionary lists become cards: えっと, ねえ, あっ, ははは. Stammers and sounds with no dictionary entry never do.</string>
-    <string name="settings_mine_person_names">Mine person names</string>
-    <string name="settings_mine_person_names_help">People\'s names become cards: 佐藤, 美咲, 山田太郎. Off, a name is never a card, even when proper nouns are mined. Whitelisted names are mined either way.</string>
     <string name="settings_mine_te_auxiliaries">Mine words after a て-form</string>
     <string name="settings_mine_te_auxiliaries_help">やる, いただく and くださる after て, and いい after て or ても, become cards: 見ていただく, 渡ってもいい. ている and てしまう never do.</string>
     <string name="settings_bold_target">Bold the target in its sentence</string>

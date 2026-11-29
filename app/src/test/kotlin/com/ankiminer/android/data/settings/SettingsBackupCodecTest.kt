@@ -60,7 +60,6 @@ class SettingsBackupCodecTest {
             mineNumberCounters = true,
             mineGrammarPoints = false,
             mineInterjections = true,
-            minePersonNames = true,
             mineTeAuxiliaries = false,
             secondarySubtitleEnabled = true,
             pitchCategoryFormat = PitchCategoryFormat.ROMAJI,
@@ -619,7 +618,6 @@ class SettingsBackupCodecTest {
             AppSettings(
                 mineGrammarPoints = true,
                 mineInterjections = false,
-                minePersonNames = false,
                 mineTeAuxiliaries = true,
             )
 
@@ -628,7 +626,6 @@ class SettingsBackupCodecTest {
 
             assertEquals(current.mineGrammarPoints, applied.settings.mineGrammarPoints)
             assertEquals(current.mineInterjections, applied.settings.mineInterjections)
-            assertEquals(current.minePersonNames, applied.settings.minePersonNames)
             assertEquals(current.mineTeAuxiliaries, applied.settings.mineTeAuxiliaries)
         }
         // A new backup carries all four, null when unset, and they apply over the current values.
@@ -639,7 +636,6 @@ class SettingsBackupCodecTest {
             }
         assertEquals(null, cleared.settings.mineGrammarPoints)
         assertEquals(null, cleared.settings.mineInterjections)
-        assertEquals(null, cleared.settings.minePersonNames)
         assertEquals(null, cleared.settings.mineTeAuxiliaries)
     }
 

@@ -429,7 +429,6 @@ class AppSettingsRepositoryTest {
             assertNull(settings.mineNumberCounters)
             assertNull(settings.mineGrammarPoints)
             assertNull(settings.mineInterjections)
-            assertNull(settings.minePersonNames)
             assertNull(settings.mineTeAuxiliaries)
             // Japanese had no built-in cleanup: the toggle goes off and the pattern stays unset, so
             // the draft's blank-to-null normalisation cannot turn it back on.
@@ -780,7 +779,6 @@ class AppSettingsRepositoryTest {
                 mineNumberCounters = null,
                 mineGrammarPoints = null,
                 mineInterjections = null,
-                minePersonNames = null,
                 mineTeAuxiliaries = null,
                 secondarySubtitleEnabled = false,
                 pitchCategoryFormat = null,
@@ -1011,7 +1009,6 @@ class AppSettingsRepositoryTest {
             mineNumberCounters = true,
             mineGrammarPoints = false,
             mineInterjections = true,
-            minePersonNames = true,
             mineTeAuxiliaries = false,
             // Non-default, or corrupting the key would quarantine to the value already stored.
             secondarySubtitleEnabled = true,
@@ -1225,7 +1222,6 @@ class AppSettingsRepositoryTest {
             corruptBoolean("mine_number_counters", original.copy(mineNumberCounters = defaults.mineNumberCounters)),
             corruptBoolean("mine_grammar_points", original.copy(mineGrammarPoints = defaults.mineGrammarPoints)),
             corruptBoolean("mine_interjections", original.copy(mineInterjections = defaults.mineInterjections)),
-            corruptBoolean("mine_person_names", original.copy(minePersonNames = defaults.minePersonNames)),
             corruptBoolean("mine_te_auxiliaries", original.copy(mineTeAuxiliaries = defaults.mineTeAuxiliaries)),
             corruptBoolean(
                 "secondary_subtitle_enabled",

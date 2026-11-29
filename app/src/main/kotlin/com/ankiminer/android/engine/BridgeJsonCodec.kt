@@ -1374,7 +1374,7 @@ object BridgeJsonCodec {
                 "language", "script_variant", "reading_tone_color",
                 "pick_best_sentence", "skip_opening_ending", "normalize_audio_loudness", "crop_manga_to_text",
                 "known_from_reviewed_cards", "ignore_suspended_cards", "mine_number_counters",
-                "mine_grammar_points", "mine_interjections", "mine_person_names", "mine_te_auxiliaries",
+                "mine_grammar_points", "mine_interjections", "mine_te_auxiliaries",
             )
         if (!known.containsAll(settings.keys)) fail(BridgeProtocolCategory.INVALID_PAYLOAD, "config settings contain an unknown field")
         val language = settings["language"]?.let { miningLanguage(it) } ?: JAPANESE_LANGUAGE
@@ -1427,7 +1427,7 @@ object BridgeJsonCodec {
             "frequency_keep_unranked", "known_words_match_kana_variants", "strict_card_order", "merge_incomplete_cues",
             "pick_best_sentence", "skip_opening_ending", "normalize_audio_loudness", "crop_manga_to_text",
             "known_from_reviewed_cards", "ignore_suspended_cards", "mine_number_counters",
-            "mine_grammar_points", "mine_interjections", "mine_person_names", "mine_te_auxiliaries",
+            "mine_grammar_points", "mine_interjections", "mine_te_auxiliaries",
             -> bool(value, key)
             "blacklist_path", "whitelist_path" -> if (value !is BridgeJsonValue.Null) absolutePath(value, key)
             // Desktop v3.8.0 removed Jisho: every dictionary is an indexed one.

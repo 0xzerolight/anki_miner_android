@@ -112,7 +112,6 @@ internal object EngineDefaults {
     // Desktop 3.13.0's Grammar switches, the same for every install.
     const val MINE_GRAMMAR_POINTS: Boolean = true
     const val MINE_INTERJECTIONS: Boolean = false
-    const val MINE_PERSON_NAMES: Boolean = false
     const val MINE_TE_AUXILIARIES: Boolean = true
 
     /** One occurrence, i.e. no minimum. */

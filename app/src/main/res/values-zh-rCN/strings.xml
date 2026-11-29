@@ -778,8 +778,6 @@
     <string name="settings_mine_grammar_points_help">んだ、でしょう、ください 等句子语法会制成卡片。</string>
     <string name="settings_mine_interjections">挖词时收录感叹词</string>
     <string name="settings_mine_interjections_help">词典收录的感叹词会制成卡片：えっと、ねえ、あっ、ははは。口吃和词典中没有词条的声音永远不会。</string>
-    <string name="settings_mine_person_names">挖词时收录人名</string>
-    <string name="settings_mine_person_names_help">人名会制成卡片：佐藤、美咲、山田太郎。关闭时，即使收录专有名词，人名也不会制成卡片。白名单中的人名无论如何都会收录。</string>
     <string name="settings_mine_te_auxiliaries">挖词时收录て形后面的词</string>
     <string name="settings_mine_te_auxiliaries_help">て 后面的 やる、いただく、くださる，以及 て 或 ても 后面的 いい，会制成卡片：見ていただく、渡ってもいい。ている 和 てしまう 永远不会。</string>
     <string name="settings_bold_target">在句中加粗目标词</string>

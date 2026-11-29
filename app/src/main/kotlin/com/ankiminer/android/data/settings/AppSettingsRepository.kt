@@ -345,7 +345,6 @@ class DataStoreAppSettingsRepository internal constructor(
                 candidate.setOrRemove(Keys.mineNumberCounters, value.mineNumberCounters)
                 candidate.setOrRemove(Keys.mineGrammarPoints, value.mineGrammarPoints)
                 candidate.setOrRemove(Keys.mineInterjections, value.mineInterjections)
-                candidate.setOrRemove(Keys.minePersonNames, value.minePersonNames)
                 candidate.setOrRemove(Keys.mineTeAuxiliaries, value.mineTeAuxiliaries)
                 candidate[Keys.secondarySubtitleEnabled] = value.secondarySubtitleEnabled
                 candidate.setOrRemove(Keys.pitchCategoryFormat, value.pitchCategoryFormat?.wireValue)
@@ -596,7 +595,6 @@ class DataStoreAppSettingsRepository internal constructor(
                     mineNumberCounters = decoder.read(Keys.mineNumberCounters, null, { it }),
                     mineGrammarPoints = decoder.read(Keys.mineGrammarPoints, null, { it }),
                     mineInterjections = decoder.read(Keys.mineInterjections, null, { it }),
-                    minePersonNames = decoder.read(Keys.minePersonNames, null, { it }),
                     mineTeAuxiliaries = decoder.read(Keys.mineTeAuxiliaries, null, { it }),
                     secondarySubtitleEnabled =
                         decoder.read(Keys.secondarySubtitleEnabled, false, { it }),
@@ -823,7 +821,6 @@ class DataStoreAppSettingsRepository internal constructor(
             val mineNumberCounters = register(booleanPreferencesKey("mine_number_counters"))
             val mineGrammarPoints = register(booleanPreferencesKey("mine_grammar_points"))
             val mineInterjections = register(booleanPreferencesKey("mine_interjections"))
-            val minePersonNames = register(booleanPreferencesKey("mine_person_names"))
             val mineTeAuxiliaries = register(booleanPreferencesKey("mine_te_auxiliaries"))
             val secondarySubtitleEnabled =
                 register(booleanPreferencesKey("secondary_subtitle_enabled"))

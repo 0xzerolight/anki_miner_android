@@ -377,14 +377,6 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> =
             keywords = listOf("Grammar"),
         ),
         entry(
-            "word_filters.person_names",
-            SettingsCategory.WORD_FILTERS,
-            "filtering-options",
-            R.string.settings_mine_person_names,
-            R.string.settings_mine_person_names_help,
-            keywords = listOf("Grammar"),
-        ),
-        entry(
             "word_filters.te_auxiliaries",
             SettingsCategory.WORD_FILTERS,
             "filtering-options",
@@ -612,8 +604,7 @@ internal fun availableSettingsSearchEntries(
                 "language.script_variant" -> language.scriptVariants.isNotEmpty()
                 "anki.reading_tone_color" -> language.showsToneColor
                 "word_filters.kana_variants", "word_filters.script_type", "word_filters.number_counters",
-                "word_filters.grammar_points", "word_filters.interjections", "word_filters.person_names",
-                "word_filters.te_auxiliaries",
+                "word_filters.grammar_points", "word_filters.interjections", "word_filters.te_auxiliaries",
                 -> language.showsKanaFilters
                 "word_filters.hangul_only", "word_filters.hanja_containing" -> language.showsHangulFilters
                 "word_filters.wordsets" -> language.showsNameWordsets
