@@ -783,6 +783,15 @@
     <string name="settings_numbers">Números</string>
     <string name="settings_mine_number_counters">Minar números con sus contadores</string>
     <string name="settings_mine_number_counters_help">Crea una tarjeta para un número y su contador, leída con sus cambios fonéticos (3本 さんぼん, 4人 よにん) y definida por el contador. Una tarjeta por número.</string>
+    <string name="settings_grammar">Gramática</string>
+    <string name="settings_mine_grammar_points">Minar puntos gramaticales</string>
+    <string name="settings_mine_grammar_points_help">La gramática de la oración, como んだ, でしょう y ください, se convierte en tarjetas.</string>
+    <string name="settings_mine_interjections">Minar interjecciones</string>
+    <string name="settings_mine_interjections_help">Las interjecciones que recoge el diccionario se convierten en tarjetas: えっと, ねえ, あっ, ははは. Los titubeos y los sonidos sin entrada en el diccionario, nunca.</string>
+    <string name="settings_mine_person_names">Minar nombres de personas</string>
+    <string name="settings_mine_person_names_help">Los nombres de personas se convierten en tarjetas: 佐藤, 美咲, 山田太郎. Desactivado, un nombre nunca es una tarjeta, aunque se minen los nombres propios. Los nombres de la lista blanca se minan en cualquier caso.</string>
+    <string name="settings_mine_te_auxiliaries">Minar palabras tras una forma て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく y くださる tras て, e いい tras て o ても, se convierten en tarjetas: 見ていただく, 渡ってもいい. ている y てしまう, nunca.</string>
     <string name="settings_bold_target">Resaltar el objetivo en su oración</string>
     <string name="settings_max_duration">Duración máxima de la oración (segundos)</string>
     <string name="settings_max_characters">Caracteres máximos de la oración</string>

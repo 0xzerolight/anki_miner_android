@@ -1651,6 +1651,33 @@ internal fun LazyListScope.wordFilterOptions(
                     EngineDefaults.MINE_NUMBER_COUNTERS,
                 ) { onDraftChange(draft.copy(mineNumberCounters = it)) }
                 SupportingText(stringResource(R.string.settings_mine_number_counters_help))
+                // Desktop's Grammar section follows Numbers: every row is a Japanese tagger rule.
+                HorizontalDivider()
+                Text(stringResource(R.string.settings_grammar), style = MaterialTheme.typography.titleSmall)
+                NullableToggle(
+                    stringResource(R.string.settings_mine_grammar_points),
+                    draft.mineGrammarPoints,
+                    EngineDefaults.MINE_GRAMMAR_POINTS,
+                ) { onDraftChange(draft.copy(mineGrammarPoints = it)) }
+                SupportingText(stringResource(R.string.settings_mine_grammar_points_help))
+                NullableToggle(
+                    stringResource(R.string.settings_mine_interjections),
+                    draft.mineInterjections,
+                    EngineDefaults.MINE_INTERJECTIONS,
+                ) { onDraftChange(draft.copy(mineInterjections = it)) }
+                SupportingText(stringResource(R.string.settings_mine_interjections_help))
+                NullableToggle(
+                    stringResource(R.string.settings_mine_person_names),
+                    draft.minePersonNames,
+                    EngineDefaults.MINE_PERSON_NAMES,
+                ) { onDraftChange(draft.copy(minePersonNames = it)) }
+                SupportingText(stringResource(R.string.settings_mine_person_names_help))
+                NullableToggle(
+                    stringResource(R.string.settings_mine_te_auxiliaries),
+                    draft.mineTeAuxiliaries,
+                    EngineDefaults.MINE_TE_AUXILIARIES,
+                ) { onDraftChange(draft.copy(mineTeAuxiliaries = it)) }
+                SupportingText(stringResource(R.string.settings_mine_te_auxiliaries_help))
             }
             if (showsHangulFilters) {
                 HangulFilter.entries.forEach { filter ->

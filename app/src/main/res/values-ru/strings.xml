@@ -789,6 +789,15 @@
     <string name="settings_numbers">Числа</string>
     <string name="settings_mine_number_counters">Майнить числа вместе со счётными словами</string>
     <string name="settings_mine_number_counters_help">Создаёт карточку для числа и счётного слова с чтением, учитывающим звуковые изменения (3本 さんぼん, 4人 よにん), и определением по счётному слову. Одна карточка на число.</string>
+    <string name="settings_grammar">Грамматика</string>
+    <string name="settings_mine_grammar_points">Майнить грамматические конструкции</string>
+    <string name="settings_mine_grammar_points_help">Грамматика предложения, например んだ, でしょう и ください, становится карточками.</string>
+    <string name="settings_mine_interjections">Майнить междометия</string>
+    <string name="settings_mine_interjections_help">Междометия из словаря становятся карточками: えっと, ねえ, あっ, ははは. Запинки и звуки без словарной статьи — никогда.</string>
+    <string name="settings_mine_person_names">Майнить имена людей</string>
+    <string name="settings_mine_person_names_help">Имена людей становятся карточками: 佐藤, 美咲, 山田太郎. Если выключено, имя никогда не становится карточкой, даже когда майнятся имена собственные. Имена из белого списка майнятся в любом случае.</string>
+    <string name="settings_mine_te_auxiliaries">Майнить слова после формы на て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく и くださる после て, а также いい после て или ても становятся карточками: 見ていただく, 渡ってもいい. ている и てしまう — никогда.</string>
     <string name="settings_bold_target">Выделять целевое слово жирным в предложении</string>
     <string name="settings_max_duration">Максимальная длительность предложения (секунды)</string>
     <string name="settings_max_characters">Максимум символов в предложении</string>

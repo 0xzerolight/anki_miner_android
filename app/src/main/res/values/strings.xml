@@ -787,6 +787,15 @@
     <string name="settings_numbers">Numbers</string>
     <string name="settings_mine_number_counters">Mine numbers with their counters</string>
     <string name="settings_mine_number_counters_help">Make a card for a number and its counter, read with its sound changes (3本 さんぼん, 4人 よにん), defined by the counter. One card per number.</string>
+    <string name="settings_grammar">Grammar</string>
+    <string name="settings_mine_grammar_points">Mine grammar points</string>
+    <string name="settings_mine_grammar_points_help">Sentence grammar such as んだ, でしょう and ください becomes cards.</string>
+    <string name="settings_mine_interjections">Mine interjections</string>
+    <string name="settings_mine_interjections_help">Interjections the dictionary lists become cards: えっと, ねえ, あっ, ははは. Stammers and sounds with no dictionary entry never do.</string>
+    <string name="settings_mine_person_names">Mine person names</string>
+    <string name="settings_mine_person_names_help">People\'s names become cards: 佐藤, 美咲, 山田太郎. Off, a name is never a card, even when proper nouns are mined. Whitelisted names are mined either way.</string>
+    <string name="settings_mine_te_auxiliaries">Mine words after a て-form</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく and くださる after て, and いい after て or ても, become cards: 見ていただく, 渡ってもいい. ている and てしまう never do.</string>
     <string name="settings_bold_target">Bold the target in its sentence</string>
     <string name="settings_max_duration">Maximum sentence duration (seconds)</string>
     <string name="settings_max_characters">Maximum sentence characters</string>

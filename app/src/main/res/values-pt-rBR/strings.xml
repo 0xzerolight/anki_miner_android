@@ -783,6 +783,15 @@
     <string name="settings_numbers">Números</string>
     <string name="settings_mine_number_counters">Minerar números com seus contadores</string>
     <string name="settings_mine_number_counters_help">Cria um cartão para um número e seu contador, lido com as mudanças de som (3本 さんぼん, 4人 よにん) e definido pelo contador. Um cartão por número.</string>
+    <string name="settings_grammar">Gramática</string>
+    <string name="settings_mine_grammar_points">Minerar pontos gramaticais</string>
+    <string name="settings_mine_grammar_points_help">Gramática da frase como んだ, でしょう e ください vira cartões.</string>
+    <string name="settings_mine_interjections">Minerar interjeições</string>
+    <string name="settings_mine_interjections_help">As interjeições que o dicionário lista viram cartões: えっと, ねえ, あっ, ははは. Gaguejos e sons sem entrada no dicionário nunca viram.</string>
+    <string name="settings_mine_person_names">Minerar nomes de pessoas</string>
+    <string name="settings_mine_person_names_help">Nomes de pessoas viram cartões: 佐藤, 美咲, 山田太郎. Desativado, um nome nunca vira cartão, mesmo quando substantivos próprios são minerados. Nomes na lista de permissões são minerados de qualquer forma.</string>
+    <string name="settings_mine_te_auxiliaries">Minerar palavras após uma forma て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく e くださる após て, e いい após て ou ても, viram cartões: 見ていただく, 渡ってもいい. ている e てしまう nunca viram.</string>
     <string name="settings_bold_target">Destacar o alvo na frase</string>
     <string name="settings_max_duration">Duração máxima da frase (segundos)</string>
     <string name="settings_max_characters">Máximo de caracteres na frase</string>
