@@ -610,6 +610,31 @@ def test_a_japanese_run_skips_the_chinese_style_of_a_bilingual_ass_file_whole(
     assert {word.mined_form for word in words} == {"猫"}
 
 
+def test_a_japanese_run_reads_words_by_their_line_on_android_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Desktop 6bec06679: 日本 before へ reads にほん and 明日 before は あした, not unidic's ニッポン and アス.
+
+    The context reading rewrites the token with ``feature._replace``, so it runs
+    only on a feature with fugashi's namedtuple protocol: the tokens
+    ``adapt_tokens`` builds on the device must have it.
+    """
+    _runtime_lane()
+
+    words, backend = _recorded_japanese_run(
+        monkeypatch, tmp_path, "episode.srt", _srt("来年は日本へ行きたい", "明日は雨だ")
+    )
+
+    by_front = {word.mined_form: word for word in words}
+    assert backend.missing == []
+    assert by_front["来年"].sentence_furigana == "来年[らいねん]は 日本[にほん]へ 行[い]きたい"
+    assert (by_front["明日"].expression_reading, by_front["明日"].sentence_furigana) == (
+        "あした",
+        "明日[あした]は 雨[あめ]だ",
+    )
+
+
 def test_the_japanese_parser_mines_no_piece_of_a_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Desktop 496a0d371: UniDic's name-forming 助 (雁|助) is no card; the ja parser alone runs the reject.
 

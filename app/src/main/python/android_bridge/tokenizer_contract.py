@@ -3,7 +3,8 @@
 The Android port has two tokenizer candidates, but the vendored engine must see
 one fugashi-shaped object model.  Backends copy their native data into
 ``TokenRecord`` instances; this module validates those copies and creates the
-mutable ``SimpleNamespace`` feature objects used by the engine.
+token objects used by the engine, each feature a ``UnidicFeatures26`` namedtuple
+as fugashi gives desktop.
 
 No Java, fugashi, or engine module is imported here.  Bootstrap and backend
 selection remain separate concerns.
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import struct
+from collections import namedtuple
 from collections.abc import Sequence
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -46,6 +48,12 @@ UNIDIC_FEATURE_FIELDS = (
     "aConType",
     "aModeType",
 )
+
+# fugashi's feature type for a 26-field UniDic: same name, fields and order. The
+# engine reads a token's feature by field, and rewrites a token through its
+# namedtuple protocol (``feature._replace``): a pass that finds no ``_replace``
+# skips the token, and some passes call it outright.
+UnidicFeatures26 = namedtuple("UnidicFeatures26", UNIDIC_FEATURE_FIELDS)
 
 TOKEN_WIRE_MAGIC = b"AMTK"
 TOKEN_WIRE_VERSION = 1
@@ -344,7 +352,7 @@ def adapt_tokens(text: str, records: Sequence[TokenRecord]) -> list[SimpleNamesp
     for record in records:
         codepoint_start, utf16_start = offsets.resolve(record.byte_start)
         codepoint_end, utf16_end = offsets.resolve(record.byte_end)
-        feature = SimpleNamespace(**dict(zip(UNIDIC_FEATURE_FIELDS, record.features, strict=True)))
+        feature = UnidicFeatures26(*record.features)
         output.append(
             SimpleNamespace(
                 surface=offsets.decode_slice(record.byte_start, record.byte_end),

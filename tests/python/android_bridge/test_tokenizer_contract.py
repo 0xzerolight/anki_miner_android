@@ -191,7 +191,7 @@ def test_adapter_distinguishes_explicit_stars_from_absent_trailing_fields() -> N
     assert token.feature.pos4 is None
 
 
-def test_adapter_recreates_fugashi_whitespace_and_mutable_feature_shape() -> None:
+def test_adapter_recreates_fugashi_whitespace_and_feature_shape() -> None:
     text = " 猫  犬 "
     records = (
         _record(1, 4, raw_length=4, features=_features("cat")),
@@ -205,8 +205,15 @@ def test_adapter_recreates_fugashi_whitespace_and_mutable_feature_shape() -> Non
     assert [(token.length, token.rlength) for token in tokens] == [(3, 4), (3, 5)]
     assert tokens[0].posid == 3
     assert tokens[0].char_type == 4
-    tokens[0].feature.kana = "ネコ"
-    assert tokens[0].feature.kana == "ネコ"
+    # fugashi's UnidicFeatures26: the engine rewrites a token with _replace.
+    feature = tokens[0].feature
+    assert type(feature).__name__ == "UnidicFeatures26"
+    assert feature._fields == UNIDIC_FEATURE_FIELDS
+    assert feature[0] == feature.pos1
+    assert feature._replace(kana="ネコ").kana == "ネコ"
+    assert feature._asdict()["lemma"] == feature.lemma
+    with pytest.raises(AttributeError):
+        feature.kana = "ネコ"  # type: ignore[misc]
 
 
 def test_empty_and_whitespace_only_inputs_may_have_no_nodes() -> None:
