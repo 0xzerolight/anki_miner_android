@@ -257,6 +257,10 @@ internal data class SettingsDraft(
     val knownFromReviewedCards: Boolean?,
     val ignoreSuspendedCards: Boolean? = null,
     val mineNumberCounters: Boolean? = null,
+    val mineGrammarPoints: Boolean? = null,
+    val mineInterjections: Boolean? = null,
+    val minePersonNames: Boolean? = null,
+    val mineTeAuxiliaries: Boolean? = null,
     val scriptVariant: String? = null,
     val readingToneColor: Boolean? = null,
     val secondarySubtitleEnabled: Boolean,
@@ -449,6 +453,10 @@ internal data class SettingsDraft(
             knownFromReviewedCards = knownFromReviewedCards,
             ignoreSuspendedCards = ignoreSuspendedCards,
             mineNumberCounters = mineNumberCounters,
+            mineGrammarPoints = mineGrammarPoints,
+            mineInterjections = mineInterjections,
+            minePersonNames = minePersonNames,
+            mineTeAuxiliaries = mineTeAuxiliaries,
             scriptVariant = scriptVariant,
             readingToneColor = readingToneColor,
             secondarySubtitleEnabled = secondarySubtitleEnabled,
@@ -699,6 +707,10 @@ internal data class SettingsDraft(
                 knownFromReviewedCards = settings.knownFromReviewedCards,
                 ignoreSuspendedCards = settings.ignoreSuspendedCards,
                 mineNumberCounters = settings.mineNumberCounters,
+                mineGrammarPoints = settings.mineGrammarPoints,
+                mineInterjections = settings.mineInterjections,
+                minePersonNames = settings.minePersonNames,
+                mineTeAuxiliaries = settings.mineTeAuxiliaries,
                 scriptVariant = settings.scriptVariant,
                 readingToneColor = settings.readingToneColor,
                 secondarySubtitleEnabled = settings.secondarySubtitleEnabled,
@@ -843,6 +855,13 @@ private fun SettingsDraft.rebaseChangesSince(
             changedValue(baseline.ignoreSuspendedCards, ignoreSuspendedCards, persisted.ignoreSuspendedCards),
         mineNumberCounters =
             changedValue(baseline.mineNumberCounters, mineNumberCounters, persisted.mineNumberCounters),
+        mineGrammarPoints =
+            changedValue(baseline.mineGrammarPoints, mineGrammarPoints, persisted.mineGrammarPoints),
+        mineInterjections =
+            changedValue(baseline.mineInterjections, mineInterjections, persisted.mineInterjections),
+        minePersonNames = changedValue(baseline.minePersonNames, minePersonNames, persisted.minePersonNames),
+        mineTeAuxiliaries =
+            changedValue(baseline.mineTeAuxiliaries, mineTeAuxiliaries, persisted.mineTeAuxiliaries),
         scriptVariant = changedValue(baseline.scriptVariant, scriptVariant, persisted.scriptVariant),
         readingToneColor =
             changedValue(baseline.readingToneColor, readingToneColor, persisted.readingToneColor),

@@ -58,6 +58,10 @@ class SettingsBackupCodecTest {
             knownFromReviewedCards = true,
             ignoreSuspendedCards = true,
             mineNumberCounters = true,
+            mineGrammarPoints = false,
+            mineInterjections = true,
+            minePersonNames = true,
+            mineTeAuxiliaries = false,
             secondarySubtitleEnabled = true,
             pitchCategoryFormat = PitchCategoryFormat.ROMAJI,
             maxParallelWorkers = 4,
@@ -598,6 +602,38 @@ class SettingsBackupCodecTest {
             }
         assertEquals(null, cleared.settings.ignoreSuspendedCards)
         assertEquals(null, cleared.settings.mineNumberCounters)
+    }
+
+    @Test
+    fun `a backup from before the Grammar switches keeps their current values`() {
+        // v2.2.x wrote format 5 at schema 4 without these keys; a file that lacks a key keeps it.
+        val json = formatFiveBackup(schemaVersion = 4, settings = """"mining_language":"ja",""")
+        val flipped =
+            AppSettings(
+                mineGrammarPoints = true,
+                mineInterjections = false,
+                minePersonNames = false,
+                mineTeAuxiliaries = true,
+            )
+
+        listOf(populated, flipped).forEach { current ->
+            val applied = with(SettingsBackupCodec) { parse(json).applyTo(current, ResourceManagerState()) }
+
+            assertEquals(current.mineGrammarPoints, applied.settings.mineGrammarPoints)
+            assertEquals(current.mineInterjections, applied.settings.mineInterjections)
+            assertEquals(current.minePersonNames, applied.settings.minePersonNames)
+            assertEquals(current.mineTeAuxiliaries, applied.settings.mineTeAuxiliaries)
+        }
+        // A new backup carries all four, null when unset, and they apply over the current values.
+        val cleared =
+            with(SettingsBackupCodec) {
+                parse(SettingsBackupCodec.encode(AppSettings(), "2.3.0", ResourceManagerState()))
+                    .applyTo(populated, ResourceManagerState())
+            }
+        assertEquals(null, cleared.settings.mineGrammarPoints)
+        assertEquals(null, cleared.settings.mineInterjections)
+        assertEquals(null, cleared.settings.minePersonNames)
+        assertEquals(null, cleared.settings.mineTeAuxiliaries)
     }
 
     @Test

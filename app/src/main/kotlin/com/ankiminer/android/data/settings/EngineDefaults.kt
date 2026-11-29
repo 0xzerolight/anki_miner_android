@@ -97,6 +97,12 @@ internal object EngineDefaults {
     const val IGNORE_SUSPENDED_CARDS: Boolean = false
     const val MINE_NUMBER_COUNTERS: Boolean = false
 
+    // Desktop 3.13.0's Grammar switches, the same for every install.
+    const val MINE_GRAMMAR_POINTS: Boolean = true
+    const val MINE_INTERJECTIONS: Boolean = false
+    const val MINE_PERSON_NAMES: Boolean = false
+    const val MINE_TE_AUXILIARIES: Boolean = true
+
     /** One occurrence, i.e. no minimum. */
     const val READING_MINIMUM_OCCURRENCE: Int = 1
     const val MAX_PARALLEL_WORKERS: Int = 6
