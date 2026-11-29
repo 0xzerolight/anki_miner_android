@@ -614,6 +614,7 @@
     <string name="known_words_format_migaku_legacy">cadangan pengaya lama Migaku</string>
     <string name="known_words_format_ankimorphs">morfem dikenal AnkiMorphs</string>
     <string name="known_words_format_migaku_csv">ekspor kata Migaku (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">ekspor kata yang dikenal Anki Miner</string>
     <string name="known_words_format_generic">daftar kata biasa</string>
     <string name="known_words_format_unknown">format tidak dikenali</string>
     <string name="known_words_import_confirm">Impor</string>

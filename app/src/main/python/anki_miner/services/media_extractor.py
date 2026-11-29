@@ -4,12 +4,15 @@ import contextlib
 import hashlib
 import itertools
 import logging
+import os
+import shutil
 import subprocess
 import threading
 import time
 import wave
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -42,9 +45,16 @@ logger = logging.getLogger(__name__)
 # callers (and existing tests) omit it and get the self-resolving behavior.
 _RESOLVE: Any = object()
 
-#: Shortest clip a user-edited window may produce. Guards against a zero- or
-#: negative-length ffmpeg ``-t`` if a bound ever arrives unclamped.
+#: Shortest audio clip window. Guards against a zero- or negative-length
+#: ffmpeg ``-t``, which ffmpeg reads as no limit.
 MIN_CLIP_SECONDS = 0.2
+
+#: Filter that re-lays a frame in square pixels at its display width. A DVD
+#: remux (720x480, SAR 32:27) or a broadcast capture (1440x1080, SAR 4:3) stores
+#: non-square pixels, and the card's web view ignores a picture's pixel-ratio
+#: tag, so every card picture is stored in square pixels. ``iw*sar`` is ``iw``
+#: exactly for a square-pixel (or untagged) source, which passes through as is.
+SQUARE_PIXELS_FILTER = "scale=iw*sar:ih,setsar=1"
 
 #: Tallest static card picture when the caller names no height. Matches the
 #: animated picture's default; a shorter source is never enlarged.
@@ -80,6 +90,17 @@ def clip_audio_filter(duration: float) -> str:
     )
 
 
+def ffmpeg_seconds(seconds: float) -> str:
+    """``str(seconds)`` without exponent notation, for an ffmpeg ``-ss``/``-t``.
+
+    ffmpeg's time parser takes digits and one dot only, so a float-rounding
+    hair above zero (``5.551115123125783e-17``) fails the whole cut. The digits
+    are exactly ``str()``'s, never rounded, because a rounded seek can land on
+    a different frame on a high-frame-rate source.
+    """
+    return format(Decimal(repr(seconds)), "f")
+
+
 def resolve_audio_window(word: TokenizedWord, padding: float) -> tuple[float, float]:
     """Return ``(start, duration)`` in seconds for ``word``'s audio clip.
 
@@ -101,7 +122,69 @@ def resolve_audio_window(word: TokenizedWord, padding: float) -> tuple[float, fl
     padded_start = word.start_time - padding
     start = max(0.0, padded_start)
     duration = word.duration + (padding * 2) - (start - padded_start)
-    return start, duration
+    # Padding 0 and a zero-length line (one a negative offset pushed wholly
+    # before 0:00) give 0 s, which ffmpeg's -t reads as no limit.
+    return start, max(duration, MIN_CLIP_SECONDS)
+
+
+def _media_window_key(word: TokenizedWord) -> tuple[float, float, tuple[float, float] | None, float | None]:
+    """The word fields that decide ``extract_media``'s ffmpeg commands.
+
+    These are every word field ``extract_media`` reads besides the name
+    (``mined_form`` only names the file). Words with equal keys, which is every
+    word of one subtitle line, run the same commands except the output path, so
+    ``extract_media_batch`` encodes each key once and copies the files to the
+    other words. A new field that changes a command must join the key, or two
+    words would share a clip that should differ.
+    """
+    return (word.start_time, word.duration, word.clip_override, word.screenshot_override)
+
+
+def _media_stem(word: TokenizedWord, seq: int) -> str:
+    """The name every media file of ``word`` shares before its extension.
+
+    Card-front identity, not UniDic's canonical lemma: the latter can be a
+    different lexical item (呪言 → 言祝ぎ), making future media files lie about
+    the expression they belong to. Per-run temp files are ephemeral; existing
+    Anki media remain referenced by their existing notes. ``seq`` keeps two
+    words sharing lemma+timestamp (kanji-variant collapse / dedup bypass) off
+    one temp path.
+    """
+    return f"{safe_filename(word.mined_form)}_{int(word.start_time * 1000)}_{seq}"
+
+
+def _copy_media_file(source: Path | None, stem: str) -> Path | None:
+    """Copy ``source`` beside itself as ``stem`` plus its extension.
+
+    ``None`` when there is no file to copy, or when the copy fails: that word
+    then lacks the medium, as when its own ffmpeg run fails.
+    """
+    if source is None:
+        return None
+    target = source.parent / f"{stem}{source.suffix}"
+    try:
+        shutil.copyfile(source, target)
+    except OSError as e:
+        logger.warning("Media copy failed for %s: %s: %s", target.name, type(e).__name__, e)
+        return None
+    return target
+
+
+def _copy_window_media(source: MediaData, word: TokenizedWord, seq: int) -> MediaData:
+    """``word``'s own copy of the files ``extract_media`` wrote for another word of its window.
+
+    ``source`` must be ``extract_media``'s result as returned, before the batch
+    adds the audiobook cover to it: the cover is shared by name, never copied.
+    """
+    stem = _media_stem(word, seq)
+    screenshot = _copy_media_file(source.screenshot_path, stem)
+    audio = _copy_media_file(source.audio_path, stem)
+    return MediaData(
+        screenshot_path=screenshot,
+        audio_path=audio,
+        screenshot_filename=screenshot.name if screenshot is not None else None,
+        audio_filename=audio.name if audio is not None else None,
+    )
 
 
 def resolve_screenshot_time(
@@ -136,7 +219,8 @@ def resolve_screenshot_time(
 #: encodes keep an 8-core device saturated while leaving each encode its solo
 #: wall time (measured: a paired encode costs ~the solo encode). Static
 #: screenshots, audio extraction and probes stay on the full pool.
-_ANIMATED_ENCODE_GATE = threading.BoundedSemaphore(2)
+_ANIMATED_ENCODE_CONCURRENCY = 2
+_ANIMATED_ENCODE_GATE = threading.BoundedSemaphore(_ANIMATED_ENCODE_CONCURRENCY)
 
 #: Seconds between cancellation checks while parked on the encode gate.
 _GATE_POLL_SECONDS = 0.2
@@ -232,6 +316,8 @@ class MediaExtractorService:
         # in parallel by extract_media_batch's ThreadPoolExecutor, race two
         # ``ffmpeg -y`` writes to one path → a corrupt clip. next() on
         # itertools.count is atomic under the GIL, so no lock is needed.
+        # extract_media_batch draws every word's seq in input order before its
+        # pool starts; a direct extract_media call draws its own.
         self._clip_seq = itertools.count()
 
     def extract_media(
@@ -246,6 +332,8 @@ class MediaExtractorService:
         include_screenshot: bool = True,
         include_audio: bool = True,
         animated_format: Any = _RESOLVE,
+        seq: int | None = None,
+        threads: int | None = None,
     ) -> MediaData:
         """Extract screenshot and audio for a single word.
 
@@ -267,20 +355,16 @@ class MediaExtractorService:
                 ``resolve_animated_format``; a ``str`` is used as-is; ``None``
                 means no animated encoder is available, so the animated
                 screenshot is skipped (no ffmpeg spawn).
+            seq: This word's file-name discriminator, drawn by
+                extract_media_batch in input order; ``None`` draws the next one.
+            threads: The screenshot ffmpeg's thread budget, from
+                extract_media_batch; ``None`` (direct callers) adds no thread
+                flag, so ffmpeg picks its own count.
 
         Returns:
             MediaData with paths to extracted files
         """
-        # Sanitize filename
-        # Card-front identity, not UniDic's canonical lemma: the latter can be
-        # a different lexical item (呪言 → 言祝ぎ), making future media files lie
-        # about the expression they belong to. Per-run temp files are ephemeral;
-        # existing Anki media remain referenced by their existing notes.
-        safe_word = safe_filename(word.mined_form)
-        timestamp = int(word.start_time * 1000)
-        # Unique per extraction so parallel siblings sharing lemma+timestamp
-        # (kanji-variant collapse / dedup bypass) never collide on one temp path.
-        seq = next(self._clip_seq)
+        stem = _media_stem(word, next(self._clip_seq) if seq is None else seq)
 
         # Effective animated format (str = encode it; None = animated unavailable).
         # _RESOLVE means "not threaded" — resolve here for direct callers/tests.
@@ -297,8 +381,8 @@ class MediaExtractorService:
         # match the container _extract_animated_screenshot writes (both derive
         # from effective_fmt), or a WebP clip lands in a .avif filename.
         screenshot_ext = effective_fmt if (self.config.screenshot_animated and effective_fmt is not None) else "jpg"
-        screenshot_file = f"{safe_word}_{timestamp}_{seq}.{screenshot_ext}"
-        audio_file = f"{safe_word}_{timestamp}_{seq}.{self.config.audio_format}"
+        screenshot_file = f"{stem}.{screenshot_ext}"
+        audio_file = f"{stem}.{self.config.audio_format}"
 
         output_dir = temp_folder if temp_folder is not None else self.config.media_temp_folder
         screenshot_path = output_dir / screenshot_file
@@ -338,6 +422,7 @@ class MediaExtractorService:
                 proc_registry,
                 audio_window=(audio_start, audio_duration),
                 screenshot_time=screenshot_time,
+                threads=threads,
             )
 
         # Extract audio
@@ -369,6 +454,10 @@ class MediaExtractorService:
         animated_format: Any = _RESOLVE,
     ) -> list[tuple[TokenizedWord, MediaData]]:
         """Extract media for multiple words in parallel.
+
+        Words that share a media window (``_media_window_key``) are encoded
+        once; the other words of the window get byte copies under their own
+        names. Progress, errors and the result stay per word.
 
         Args:
             video_file: Path to video file
@@ -485,20 +574,39 @@ class MediaExtractorService:
         # until the next future completes.
         poll = self._CANCEL_POLL_INTERVAL if cancelled_check else None
 
+        # Every word of one subtitle line runs the same ffmpeg commands except
+        # the output name (EP01: 1312 words, 733 windows), so each window is
+        # encoded once, by its first word, and the files are copied to the
+        # line's other words. The seqs are drawn here, in input order, so every
+        # word keeps its own file names whichever encode finishes first.
+        seqs = [next(self._clip_seq) for _ in words]
+        windows: dict[tuple[float, float, tuple[float, float] | None, float | None], list[int]] = {}
+        for index, word in enumerate(words):
+            windows.setdefault(_media_window_key(word), []).append(index)
+        # Fixed for the whole batch, from the encodes that can run at once, so
+        # a re-mine of a few lines gets more threads per encode, not fewer.
+        # Android divergence: an animated batch never runs more encodes at once
+        # than _ANIMATED_ENCODE_GATE admits, so its share follows the gate.
+        concurrent_encodes = min(max(1, max_workers), len(windows))
+        if self.config.screenshot_animated and animated_fmt is not None:
+            concurrent_encodes = min(concurrent_encodes, _ANIMATED_ENCODE_CONCURRENCY)
+        threads = self._ffmpeg_threads(concurrent_encodes)
+
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            words_to_submit = iter(enumerate(words))
-            future_to_word = {}
+            windows_to_submit = iter(windows.values())
+            future_to_window = {}
             pending = set()
 
             def _submit_next() -> bool:
+                # One job per window, run by the window's first word.
                 try:
-                    index, word = next(words_to_submit)
+                    indices = next(windows_to_submit)
                 except StopIteration:
                     return False
                 future = executor.submit(
                     self.extract_media,
                     video_file,
-                    word,
+                    words[indices[0]],
                     temp_folder,
                     audio_track_override=audio_track_override,
                     proc_registry=proc_registry,
@@ -506,8 +614,10 @@ class MediaExtractorService:
                     include_screenshot=include_screenshot,
                     include_audio=include_audio,
                     animated_format=animated_fmt,
+                    seq=seqs[indices[0]],
+                    threads=threads,
                 )
-                future_to_word[future] = (index, word)
+                future_to_window[future] = indices
                 pending.add(future)
                 return True
 
@@ -530,106 +640,127 @@ class MediaExtractorService:
                     continue
                 for future in done:
                     pending.discard(future)
-                    index, word = future_to_word.pop(future)
-                    # Check cancellation between items
-                    if cancelled_check and cancelled_check():
-                        was_cancelled = True
-                        break
-
-                    attempted += 1
-
+                    indices = future_to_window.pop(future)
+                    error: Exception | None = None
+                    medias: list[MediaData] = []
                     try:
-                        media = future.result()
-                        has_screenshot = media.has_screenshot
-                        has_audio = media.has_audio
-                        failed_media: list[str] = []
-                        if include_screenshot and not audio_only and not has_screenshot:
-                            screenshot_failures += 1
-                            failed_media.append("screenshot")
-                        if include_audio and not has_audio:
-                            audio_failures += 1
-                            failed_media.append("audio")
-                        if failed_media and n_logged < 5:
-                            logger.warning(
-                                "Media extraction failed: lemma=%s medium=%s",
-                                word.lemma,
-                                ",".join(failed_media),
-                            )
-                            n_logged += 1
-
-                        # audio_only normally keys the keep/drop decision on
-                        # audio (there is no per-word screenshot); picture-only
-                        # batches request no audio and keep every word. Default
-                        # mode keeps the original screenshot-based filter.
-                        if audio_only:
-                            keep = has_audio if include_audio else True
-                        else:
-                            keep = has_screenshot if include_screenshot else include_audio and has_audio
-                        if keep:
-                            if audio_only and include_screenshot and cover_path is not None:
-                                media.screenshot_path = cover_path
-                                media.screenshot_filename = cover_path.name
-                            kept[index] = (word, media)
-                            succeeded += 1
-                            if progress_callback:
-                                progress_callback.on_progress(
-                                    attempted,
-                                    tr_format(
-                                        QCoreApplication.translate("MediaExtractorService", "Extracting media: %1"),
-                                        word.mined_form,
-                                    ),
-                                )
-                            # OVH-044: screenshot succeeded but audio failed (default
-                            # mode only).  The card is still kept — that is the
-                            # intended curation policy — but the silent gap in the
-                            # Audio field is surfaced to the GUI error band.
-                            # audio_only with requested audio keys on has_audio,
-                            # so a word reaching here has audio. Picture-only is
-                            # the deliberate exception, with include_audio=False.
-                            if not audio_only and include_audio and not has_audio and progress_callback:
-                                progress_callback.on_error(
-                                    word.mined_form,
-                                    QCoreApplication.translate("MediaExtractorService", "audio extraction failed"),
-                                )
-                        else:
-                            # Full translated templates — never compose from a
-                            # bare skip_reason variable (untranslatable).
-                            skip_template = (
-                                QCoreApplication.translate("MediaExtractorService", "No audio: %1")
-                                if include_audio and (audio_only or not include_screenshot)
-                                else QCoreApplication.translate("MediaExtractorService", "No screenshot: %1")
-                            )
-                            if progress_callback:
-                                progress_callback.on_progress(attempted, tr_format(skip_template, word.mined_form))
-                            # OVH-043: word dropped because the primary medium
-                            # failed (screenshot in default mode, audio in
-                            # audio_only mode).  A frame can always be grabbed at a
-                            # valid timestamp, so a screenshot miss is a real ffmpeg
-                            # failure, not a clean skip.  Surface it via on_error so
-                            # the GUI error band shows it; on_error is non-fatal and
-                            # does not abort the run.
-                            if progress_callback:
-                                progress_callback.on_error(
-                                    word.mined_form,
-                                    QCoreApplication.translate(
-                                        "MediaExtractorService",
-                                        "media extraction failed — see log",
-                                    ),
-                                )
-
+                        representative = future.result()
                     except Exception as e:
-                        exception_failures += 1
-                        if n_logged < 5:
-                            logger.warning(
-                                "Media extraction exception: lemma=%s medium=unknown exc=%s",
-                                word.lemma,
-                                type(e).__name__,
-                            )
-                            n_logged += 1
-                        if progress_callback:
-                            progress_callback.on_error(word.mined_form, str(e))
-                    if not was_cancelled:
-                        _submit_next()
+                        error = e
+                    else:
+                        # Copies come from the result as extract_media returned
+                        # it, before the loop below adds the audiobook cover to
+                        # it: the cover is shared by name, never copied. Each
+                        # word gets its own MediaData (store_batch renames per
+                        # object).
+                        medias = [representative] + [
+                            _copy_window_media(representative, words[index], seqs[index]) for index in indices[1:]
+                        ]
+
+                    for position, index in enumerate(indices):
+                        # Check cancellation between items
+                        if cancelled_check and cancelled_check():
+                            was_cancelled = True
+                            break
+
+                        attempted += 1
+                        word = words[index]
+
+                        try:
+                            if error is not None:
+                                raise error
+                            media = medias[position]
+                            has_screenshot = media.has_screenshot
+                            has_audio = media.has_audio
+                            failed_media: list[str] = []
+                            if include_screenshot and not audio_only and not has_screenshot:
+                                screenshot_failures += 1
+                                failed_media.append("screenshot")
+                            if include_audio and not has_audio:
+                                audio_failures += 1
+                                failed_media.append("audio")
+                            if failed_media and n_logged < 5:
+                                logger.warning(
+                                    "Media extraction failed: lemma=%s medium=%s",
+                                    word.lemma,
+                                    ",".join(failed_media),
+                                )
+                                n_logged += 1
+
+                            # audio_only normally keys the keep/drop decision on
+                            # audio (there is no per-word screenshot); picture-only
+                            # batches request no audio and keep every word. Default
+                            # mode keeps the original screenshot-based filter.
+                            if audio_only:
+                                keep = has_audio if include_audio else True
+                            else:
+                                keep = has_screenshot if include_screenshot else include_audio and has_audio
+                            if keep:
+                                if audio_only and include_screenshot and cover_path is not None:
+                                    media.screenshot_path = cover_path
+                                    media.screenshot_filename = cover_path.name
+                                kept[index] = (word, media)
+                                succeeded += 1
+                                if progress_callback:
+                                    progress_callback.on_progress(
+                                        attempted,
+                                        tr_format(
+                                            QCoreApplication.translate("MediaExtractorService", "Extracting media: %1"),
+                                            word.mined_form,
+                                        ),
+                                    )
+                                # OVH-044: screenshot succeeded but audio failed (default
+                                # mode only).  The card is still kept — that is the
+                                # intended curation policy — but the silent gap in the
+                                # Audio field is surfaced to the GUI error band.
+                                # audio_only with requested audio keys on has_audio,
+                                # so a word reaching here has audio. Picture-only is
+                                # the deliberate exception, with include_audio=False.
+                                if not audio_only and include_audio and not has_audio and progress_callback:
+                                    progress_callback.on_error(
+                                        word.mined_form,
+                                        QCoreApplication.translate("MediaExtractorService", "audio extraction failed"),
+                                    )
+                            else:
+                                # Full translated templates — never compose from a
+                                # bare skip_reason variable (untranslatable).
+                                skip_template = (
+                                    QCoreApplication.translate("MediaExtractorService", "No audio: %1")
+                                    if include_audio and (audio_only or not include_screenshot)
+                                    else QCoreApplication.translate("MediaExtractorService", "No screenshot: %1")
+                                )
+                                if progress_callback:
+                                    progress_callback.on_progress(attempted, tr_format(skip_template, word.mined_form))
+                                # OVH-043: word dropped because the primary medium
+                                # failed (screenshot in default mode, audio in
+                                # audio_only mode).  A frame can always be grabbed at a
+                                # valid timestamp, so a screenshot miss is a real ffmpeg
+                                # failure, not a clean skip.  Surface it via on_error so
+                                # the GUI error band shows it; on_error is non-fatal and
+                                # does not abort the run.
+                                if progress_callback:
+                                    progress_callback.on_error(
+                                        word.mined_form,
+                                        QCoreApplication.translate(
+                                            "MediaExtractorService",
+                                            "media extraction failed — see log",
+                                        ),
+                                    )
+
+                        except Exception as e:
+                            exception_failures += 1
+                            if n_logged < 5:
+                                logger.warning(
+                                    "Media extraction exception: lemma=%s medium=unknown exc=%s",
+                                    word.lemma,
+                                    type(e).__name__,
+                                )
+                                n_logged += 1
+                            if progress_callback:
+                                progress_callback.on_error(word.mined_form, str(e))
+                    if was_cancelled:
+                        break
+                    _submit_next()
 
             if was_cancelled:
                 # Drop queued futures, then kill in-flight ffmpeg so the
@@ -931,6 +1062,7 @@ class MediaExtractorService:
         *,
         audio_window: tuple[float, float] | None = None,
         screenshot_time: float | None = None,
+        threads: int | None = None,
     ) -> bool:
         """Extract a screenshot, dispatching to the static or animated path.
 
@@ -948,6 +1080,9 @@ class MediaExtractorService:
         curator's chosen frame, or the computed default). The animated path
         ignores it: its window comes from the clip, which ``clip_override``
         already edits.
+
+        ``threads`` is the ffmpeg thread budget (``_ffmpeg_threads``); ``None``
+        adds no thread flag.
         """
         if animated_fmt is not None:
             return self._extract_animated_screenshot(
@@ -958,9 +1093,16 @@ class MediaExtractorService:
                 proc_registry,
                 fmt=animated_fmt,
                 audio_window=audio_window,
+                threads=threads,
             )
         return self._extract_static_screenshot(
-            video_file, start_time, duration, output_path, proc_registry, screenshot_time=screenshot_time
+            video_file,
+            start_time,
+            duration,
+            output_path,
+            proc_registry,
+            screenshot_time=screenshot_time,
+            threads=threads,
         )
 
     def _run_ffmpeg(
@@ -1111,6 +1253,7 @@ class MediaExtractorService:
         proc_registry: _FfmpegProcRegistry | None = None,
         *,
         screenshot_time: float | None = None,
+        threads: int | None = None,
     ) -> bool:
         """Extract a single still frame as JPEG."""
         # ``extract_media`` resolves the instant (the curator's chosen frame,
@@ -1123,13 +1266,16 @@ class MediaExtractorService:
         # reads them itself, so they belong in the argv element.
         scale = [
             "-vf",
-            (f"scale=-2:{self._still_height}" if self._still_height else f"scale=-2:'min({STILL_MAX_HEIGHT},ih)'"),
+            SQUARE_PIXELS_FILTER
+            + ","
+            + (f"scale=-2:{self._still_height}" if self._still_height else f"scale=-2:'min({STILL_MAX_HEIGHT},ih)'"),
         ]
         cmd = [
             resolve_ffmpeg(self.config),
             "-y",  # Overwrite output
             "-ss",
-            str(screenshot_time),
+            ffmpeg_seconds(screenshot_time),
+            *([] if threads is None else ["-threads", str(threads)]),  # decoder threads (_ffmpeg_threads)
             "-i",
             str(video_file),
             "-frames:v",
@@ -1145,6 +1291,25 @@ class MediaExtractorService:
         ):
             return False
         return output_path.exists()
+
+    @staticmethod
+    def _ffmpeg_threads(concurrency: int) -> int | None:
+        """Threads for each screenshot ffmpeg when ``concurrency`` of them run at once.
+
+        Left alone, every ffmpeg starts a decoder, filter and SVT-AV1 thread per
+        core, so six to sixteen parallel encodes oversubscribe the machine many
+        times over. Each one gets its share of the cores instead, never fewer
+        than two. Both the floor of 2 and the ``None`` (no flags, ffmpeg's own
+        count) for a lone encode are measured (perf audit 2026-11-28, PLAN
+        round 3): one thread per encode left a lone encode 2.35x slower and
+        lost 7 % on an 8-window batch on 8 cores. The output bytes do not
+        depend on the count (md5-identical at every budget from 2 to 16 on two
+        ffmpeg/SVT-AV1 builds), so this only moves time.
+        """
+        cpu = os.cpu_count() or 1
+        if concurrency < 2 or cpu < 2:
+            return None
+        return max(2, cpu // concurrency)
 
     @staticmethod
     def _quality_to_avif_crf(quality: int) -> int:
@@ -1284,6 +1449,7 @@ class MediaExtractorService:
         *,
         fmt: str | None = None,
         audio_window: tuple[float, float] | None = None,
+        threads: int | None = None,
     ) -> bool:
         """Extract a short animated clip (AVIF or WebP) instead of a static frame.
 
@@ -1333,8 +1499,12 @@ class MediaExtractorService:
         height = int(self.config.screenshot_animated_height)
         quality = int(self.config.screenshot_animated_quality)
 
+        # The thread budget (``_ffmpeg_threads``) caps the filter graph and the
+        # decoder; ``None`` adds no flag. Android divergence: libaom takes no
+        # ``-svtav1-params``, and its own pool already runs rows in parallel.
         cmd: list[str] = [
             resolve_ffmpeg(self.config),
+            *([] if threads is None else ["-filter_threads", str(threads)]),
             "-y",
             # A clip window past EOF encodes nothing.  libwebp_anim errors out on
             # its own, but libaom exits 0 and leaves a valid-looking 285-byte
@@ -1343,15 +1513,16 @@ class MediaExtractorService:
             "-abort_on",
             "empty_output",
             "-ss",
-            str(clip_start),
+            ffmpeg_seconds(clip_start),
             "-t",
-            str(clip_duration),
+            ffmpeg_seconds(clip_duration),
+            *([] if threads is None else ["-threads", str(threads)]),
             "-i",
             str(video_file),
             "-an",
             "-sn",
             "-vf",
-            f"fps={fps},scale=-2:{height}",
+            f"fps={fps},{SQUARE_PIXELS_FILTER},scale=-2:{height}",
         ]
 
         # The encoder name comes from the resolved format, never a literal:
@@ -1589,9 +1760,9 @@ class MediaExtractorService:
             resolve_ffmpeg(self.config),
             "-y",
             "-ss",
-            str(audio_start),
+            ffmpeg_seconds(audio_start),
             "-t",
-            str(audio_duration),
+            ffmpeg_seconds(audio_duration),
             "-i",
             str(video_file),
         ]

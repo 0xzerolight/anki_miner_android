@@ -614,6 +614,7 @@
     <string name="known_words_format_migaku_legacy">bản sao lưu tiện ích Migaku cũ</string>
     <string name="known_words_format_ankimorphs">hình vị đã biết AnkiMorphs</string>
     <string name="known_words_format_migaku_csv">bản xuất từ Migaku (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">bản xuất từ đã biết của Anki Miner</string>
     <string name="known_words_format_generic">danh sách từ thuần</string>
     <string name="known_words_format_unknown">định dạng không nhận dạng được</string>
     <string name="known_words_import_confirm">Nhập</string>

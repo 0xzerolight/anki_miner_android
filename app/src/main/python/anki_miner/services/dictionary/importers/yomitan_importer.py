@@ -2,19 +2,25 @@
 
 from __future__ import annotations
 
+import html
+import itertools
 import json
 import logging
+import marshal
 import os
+import re
 import shutil
 import tempfile
 import time
 import zipfile
-from collections import Counter
+from collections import Counter, deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import UTC, datetime
-from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, TypeVar
 
 from anki_miner.exceptions import SetupError, raise_if_cancelled
 from anki_miner.services._sqlite_index import (
@@ -30,8 +36,10 @@ from anki_miner.services.dictionary.schema_validation import (
 )
 from anki_miner.services.dictionary.storage import (
     SCHEMA_VERSION,
+    ContentCodec,
     DictRow,
     TagMeta,
+    build_content_dict,
     bulk_insert,
     create_index,
     create_lookup_indexes,
@@ -51,6 +59,9 @@ from anki_miner.services.dictionary.zip_safety import (
 from anki_miner.utils.logging_ext import capped, log_summary
 from anki_miner.utils.slug import slugify
 from anki_miner.utils.timing import timed_phase
+
+if TYPE_CHECKING:
+    from concurrent.futures import Executor, Future
 
 logger = logging.getLogger(__name__)
 
@@ -99,26 +110,297 @@ def _record_skip(skipped: Counter[str], examples: list[str], kind: str, member: 
         examples.append(member)
 
 
-class _RenderedGlossaryProbe(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__()
-        self.has_content = False
-
-    def handle_data(self, data: str) -> None:
-        if data.strip():
-            self.has_content = True
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "img" and any(name == "src" and value and value.strip() for name, value in attrs):
-            self.has_content = True
+# The renderer escapes every attribute value (``>`` becomes ``&gt;``), so a
+# ``<`` … ``>`` run in its output is always exactly one tag. Over that markup the
+# two regexes give the verdict an HTML parse gives (checked on every row of
+# Jitendex, JMdict and a Wiktionary dictionary) at a twentieth of the cost; the
+# parse was half the import time.
+_TAG_RE = re.compile(r"<[^>]*>")
+_IMG_WITH_SRC_RE = re.compile(r'<img\b[^>]*\ssrc="(?!\s*")')
 
 
 def _has_rendered_glossary_content(content: str) -> bool:
+    """Whether rendered glossary HTML shows anything: visible text or an image."""
     if not content:
         return False
-    probe = _RenderedGlossaryProbe()
-    probe.feed(content)
-    return probe.has_content
+    if _IMG_WITH_SRC_RE.search(content):
+        return True
+    return bool(html.unescape(_TAG_RE.sub("", content)).strip())
+
+
+# A worker's memory follows its bank: it peaked at 113 MB on Jitendex's banks
+# (under 5 MB of JSON each) and at 353-363 MB on a Wiktionary dictionary's
+# 25-28 MB banks (perf audit 2026-11-28). Eight workers on small banks took
+# Jitendex from 12.0 s to 7.5 s at four; on big banks eight would hold ~3 GB,
+# so any bank over the limit keeps the pool at four.
+_SMALL_BANK_BYTES = 8_000_000
+_SMALL_BANK_WORKERS = 8
+_LARGE_BANK_WORKERS = 4
+
+
+def desktop_import_workers() -> int:
+    """Worker processes a desktop import renders term banks with, at most eight.
+
+    One core stays with the app and the SQLite writer. The bank-size half of
+    the rule (four when any term bank is over 8 MB) is applied by
+    :func:`import_yomitan_zip`, the first place the bank sizes are known.
+    """
+    return min(_SMALL_BANK_WORKERS, max(1, (os.cpu_count() or 1) - 1))
+
+
+def _bank_workers(workers: int, term_files: list[Path]) -> int:
+    """``workers``, capped at four when any term bank is over ``_SMALL_BANK_BYTES``.
+
+    Four or fewer (Android's one included) is returned without a ``stat``.
+    """
+    if workers <= _LARGE_BANK_WORKERS:
+        return workers
+    if any(path.stat().st_size > _SMALL_BANK_BYTES for path in term_files):
+        return _LARGE_BANK_WORKERS
+    return workers
+
+
+@dataclass
+class _BankResult:
+    """One term bank, rendered: what ``rows()`` needs to replay it in order."""
+
+    rows: list[DictRow]
+    entry_count: int
+    malformed: int = 0
+    skipped: Counter[str] = dataclass_field(default_factory=Counter)
+    skip_examples: list[str] = dataclass_field(default_factory=list)
+    media_paths: set[str] = dataclass_field(default_factory=set)
+
+
+def _read_bank(term_file: Path) -> list[Any]:
+    try:
+        entries = json.loads(term_file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise SetupError(f"Invalid {term_file.name}: {e}") from e
+    # A bank whose top-level JSON is not an array is wholly
+    # unreadable — raise instead of skipping every "entry".
+    return ensure_bank_array(entries, term_file.name)
+
+
+def _definition_tags(entry: list[Any]) -> list[str]:
+    return [t for t in str(entry[2]).split(" ") if t] if len(entry) > 2 and entry[2] else []
+
+
+# Rows from four evenly spaced banks make a preset dictionary as good as one
+# drawn from the whole dictionary (measured on Jitendex, JMdict and a
+# Wiktionary dictionary). The first bank alone is not: a dictionary that
+# groups one kind of row first compressed less than half as well from it.
+_SAMPLE_BANKS = 4
+_SAMPLE_ROWS_PER_BANK = 128
+
+
+def _sample_files(term_files: list[Path]) -> list[Path]:
+    """Up to ``_SAMPLE_BANKS`` banks, evenly spaced from the first to the last."""
+    last = len(term_files) - 1
+    picks = sorted({round(i * last / (_SAMPLE_BANKS - 1)) for i in range(_SAMPLE_BANKS)})
+    return [term_files[i] for i in picks]
+
+
+def _sample_bank(term_file: Path, *, dict_id: str) -> list[str]:
+    """Rendered glossaries of evenly spaced rows of one bank, for the preset dictionary."""
+    entries = _read_bank(term_file)
+    samples: list[str] = []
+    for entry in entries[:: max(1, len(entries) // _SAMPLE_ROWS_PER_BANK)][:_SAMPLE_ROWS_PER_BANK]:
+        if not is_valid_term_bank_entry(entry):
+            continue
+        glossary = entry[5] if isinstance(entry[5], list) else [entry[5]]
+        content = render_glossary_entry(
+            glossary, definition_tags=_definition_tags(entry), dict_id=dict_id, media_collector=set()
+        )
+        if _has_rendered_glossary_content(content):
+            samples.append(content)
+    return samples
+
+
+# Jitendex and JMdict write one row per spelling of an entry, each carrying the
+# same glossary, next to each other: a fifth of Jitendex's rows and over a third
+# of JMdict's repeat a glossary already rendered in the same run of rows. The
+# rendered row is a pure function of (glossary, "forms" tag), so a repeat
+# reuses the encoded bytes; ``==`` on the parsed JSON is a C-level walk that
+# stops at the first difference. Its media paths were collected the first time.
+_REUSE_WINDOW = 8
+
+
+# Format 2 writes no back-references or interned-string marks: those follow
+# reference counts and interning, and would make two same glossaries marshal
+# differently.
+_MARSHAL_VERSION = 2
+
+
+@dataclass
+class _Rendered:
+    """One distinct glossary of the current run and what it rendered to."""
+
+    glossary: list[Any]
+    forms: bool
+    #: Encoded content, or None when the glossary renders to nothing.
+    encoded: bytes | None
+    #: ``marshal`` bytes of ``glossary``, made on its first ``==`` match.
+    exact: bytes | None = None
+
+    def matches(self, glossary: list[Any], forms: bool) -> bool:
+        """Whether ``glossary`` renders exactly as this one did.
+
+        ``==`` first, a C-level walk that stops at the first difference. It calls
+        ``{"width": True}`` and ``{"width": 1}`` equal, and dicts with the same
+        items in another order equal, which the renderer outputs differently;
+        ``marshal`` writes every scalar's type and keeps dict order, so equal
+        bytes settle it. A glossary nested too deep for either check is rendered
+        on its own.
+        """
+        if self.forms is not forms:
+            return False
+        try:
+            if self.glossary != glossary:
+                return False
+            if self.exact is None:
+                self.exact = marshal.dumps(self.glossary, _MARSHAL_VERSION)
+            return marshal.dumps(glossary, _MARSHAL_VERSION) == self.exact
+        # Python 3.11 bounds the == walk by the recursion limit (about 1000
+        # levels); 3.12+ uses a deeper C-stack limit. marshal stops at 2000.
+        except (RecursionError, ValueError):
+            return False
+
+
+def _render_bank(term_file: Path, *, sequenced: bool, dict_id: str, content_dict: bytes) -> _BankResult:
+    """Read, check, render and encode one term bank. Module-level so a pool can run it."""
+    entries = _read_bank(term_file)
+    codec = ContentCodec(content_dict)
+    bank = _BankResult(rows=[], entry_count=len(entries))
+    recent: deque[_Rendered] = deque(maxlen=_REUSE_WINDOW)
+    run_sequence: object = object()
+    for row_index, entry in enumerate(entries):
+        # Structural gate the loop below implicitly assumes (list of
+        # >= 6 positions, non-blank term). Count skips so a
+        # drastically-reduced import is surfaced, not silent.
+        member = f"{term_file.name}#{row_index}"
+        if not is_valid_term_bank_entry(entry):
+            bank.malformed += 1
+            _record_skip(bank.skipped, bank.skip_examples, "term_bank_arity", member)
+            continue
+        term = str(entry[0]).strip()
+        reading = str(entry[1]) if entry[1] else None
+        # score (col 5) and sequence (col 7) are arity-checked by
+        # is_valid_term_bank_entry but not type-checked: a present-but-
+        # non-numeric value (e.g. score:"high") would raise out of this
+        # bank and abort the whole import. Count+skip the entry
+        # instead, matching how malformed entries are handled above.
+        try:
+            score = int(entry[4]) if len(entry) > 4 and entry[4] is not None else 0
+            sequence = int(entry[6]) if sequenced and len(entry) > 6 and entry[6] is not None else None
+        except (TypeError, ValueError):
+            bank.malformed += 1
+            _record_skip(bank.skipped, bank.skip_examples, "term_bank_numeric", member)
+            continue
+        glossary = entry[5] if isinstance(entry[5], list) else [entry[5]]
+        # Yomitan term-bank tag columns: column 3 (entry[2]) is
+        # `definitionTags`; column 8 (entry[7]) is `termTags`. Distinct
+        # tags are separated by an ASCII space, but a multi-word tag
+        # NAME carries an internal non-breaking space (U+00A0) — e.g.
+        # Jitendex's "priority form", "rarely used form".
+        # Split on ASCII space ONLY (arg-less .split() also breaks on
+        # nbsp, shattering the name into fragments that never match the
+        # nbsp-keyed tags-table row, so the tag's grammar or commonness
+        # category is lost). The provider splits on " " too, so
+        # the stored string must use ASCII spaces BETWEEN tags and keep
+        # the nbsp WITHIN each name. We union both columns (definitionTags
+        # first, preserving order) and store on `DictRow.tags`.
+        definition_tags = _definition_tags(entry)
+        extra_term_tags = [t for t in str(entry[7]).split(" ") if t] if len(entry) > 7 and entry[7] else []
+        all_tags = definition_tags + extra_term_tags
+        # Column 4 (entry[3]) is `ruleIdentifiers`: the space-separated
+        # deinflection condition flags. Stored raw on DictRow.rules for
+        # the schema-v3 deinflector-fallback consumer (plan item 5.2).
+        rules = str(entry[3]) if len(entry) > 3 and entry[3] else ""
+        # Raw column 7, not ``sequence``: an unsequenced dictionary's rows still
+        # group by it, and a missing column groups as None.
+        row_sequence = entry[6] if len(entry) > 6 else None
+        if row_sequence != run_sequence:
+            recent.clear()
+            run_sequence = row_sequence
+        forms = "forms" in definition_tags
+        seen = next((rendered for rendered in recent if rendered.matches(glossary, forms)), None)
+        if seen is not None:
+            encoded = seen.encoded
+        else:
+            content = render_glossary_entry(
+                glossary,
+                definition_tags=definition_tags,
+                dict_id=dict_id,
+                media_collector=bank.media_paths,
+            )
+            encoded = codec.encode(content) if _has_rendered_glossary_content(content) else None
+            recent.append(_Rendered(glossary, forms, encoded))
+        if encoded is None:
+            # Not counted into skipped_malformed (the row parsed
+            # fine, it just renders to nothing), but it is still a
+            # row the user paid for and did not get.
+            _record_skip(bank.skipped, bank.skip_examples, "empty_glossary", member)
+            continue
+        bank.rows.append(
+            DictRow(
+                term=term,
+                reading=reading,
+                content=encoded,
+                tags=" ".join(all_tags),
+                rules=rules,
+                score=score,
+                sequence=sequence,
+            )
+        )
+    return bank
+
+
+_T = TypeVar("_T")
+
+
+@contextmanager
+def _bank_pool(workers: int, banks: int) -> Iterator[Executor | None]:
+    """A process pool for rendering banks, or ``None`` to render them here.
+
+    Leaving the block stops the pool and waits for any bank still being read,
+    so nothing touches the extracted files once the caller removes them.
+    """
+    if workers <= 1 or banks <= 1:
+        yield None
+        return
+    # Imported here: Android's embedded Python has no working multiprocessing,
+    # and only desktop callers ask for workers. Spawn, not fork: the GUI calls
+    # this from a QThread, and forking a threaded process can deadlock the child.
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    executor = ProcessPoolExecutor(max_workers=min(workers, banks), mp_context=multiprocessing.get_context("spawn"))
+    try:
+        yield executor
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
+
+
+def _in_file_order(
+    pool: Executor | None, task: Callable[..., _T], paths: list[Path], window: int, **kwargs: Any
+) -> Iterator[_T]:
+    """``task(path, **kwargs)`` for each path, results in path order.
+
+    With a pool at most ``window`` paths are in flight, so row ids, progress
+    and skip examples come out as the serial import's do.
+    """
+    if pool is None:
+        yield from (task(path, **kwargs) for path in paths)
+        return
+    queued = iter(paths)
+    pending: deque[Future[_T]] = deque(pool.submit(task, path, **kwargs) for path in itertools.islice(queued, window))
+    while pending:
+        result = pending.popleft().result()
+        following = next(queued, None)
+        if following is not None:
+            pending.append(pool.submit(task, following, **kwargs))
+        yield result
 
 
 @dataclass(frozen=True)
@@ -152,6 +434,7 @@ def import_yomitan_zip(
     dict_id: str | None = None,
     before_promote: Callable[[], None] | None = None,
     language: str = "ja",
+    workers: int = 1,
 ) -> YomitanImportResult:
     """Import a Yomitan zip into dest_root/<dict_id>/index.sqlite.
 
@@ -197,6 +480,11 @@ def import_yomitan_zip(
                         staged directory replaces the managed slot.
         language: Mining language stamped into the index meta. Defaults to
                   ``"ja"``, the pre-transition value for every existing caller.
+        workers: Processes that render term banks. 1 renders in this process,
+                 the only choice on Android, whose embedded Python cannot start
+                 a pool; desktop callers pass :func:`desktop_import_workers`.
+                 At most 4 when any term bank is over 8 MB. The index is the
+                 same either way.
 
     Raises:
         SetupError: On invalid input, format mismatch, or already-exists when
@@ -273,6 +561,7 @@ def import_yomitan_zip(
         term_files = sorted(tmp_path.glob("term_bank_*.json"))
         if not term_files:
             raise SetupError("Zip contains no term_bank_*.json files")
+        workers = _bank_workers(workers, term_files)
 
         # Stage to a temp dict folder, then atomic-rename
         staging = tmp_path / "_staging" / dict_id
@@ -309,88 +598,28 @@ def import_yomitan_zip(
         bank_size = 1
         bank_yielded = 0
 
-        def rows() -> Any:
+        def rows(banks: Iterator[_BankResult]) -> Iterator[DictRow]:
             nonlocal total_entries, skipped_malformed, banks_done, files_done, bank_size, bank_yielded
-            for term_file in term_files:
+            while True:
                 raise_if_cancelled(cancel_check)
-                try:
-                    entries = json.loads(term_file.read_text(encoding="utf-8"))
-                except json.JSONDecodeError as e:
-                    raise SetupError(f"Invalid {term_file.name}: {e}") from e
-                # A bank whose top-level JSON is not an array is wholly
-                # unreadable — raise instead of skipping every "entry".
-                ensure_bank_array(entries, term_file.name)
-                bank_size = max(1, len(entries))
+                bank = next(banks, None)
+                if bank is None:
+                    return
+                bank_size = max(1, bank.entry_count)
                 bank_yielded = 0
                 banks_done += 1
                 if bank_progress is not None:
                     bank_progress(banks_done, bank_total)
-                for row_index, entry in enumerate(entries):
-                    # Structural gate the loop below implicitly assumes (list of
-                    # >= 6 positions, non-blank term). Count skips so a
-                    # drastically-reduced import is surfaced, not silent.
-                    member = f"{term_file.name}#{row_index}"
-                    if not is_valid_term_bank_entry(entry):
-                        skipped_malformed += 1
-                        _record_skip(skipped, skip_examples, "term_bank_arity", member)
-                        continue
-                    term = str(entry[0]).strip()
-                    reading = str(entry[1]) if entry[1] else None
-                    # score (col 5) and sequence (col 7) are arity-checked by
-                    # is_valid_term_bank_entry but not type-checked: a present-but-
-                    # non-numeric value (e.g. score:"high") would raise out of this
-                    # generator and abort the whole import. Count+skip the entry
-                    # instead, matching how malformed entries are handled above.
-                    try:
-                        score = int(entry[4]) if len(entry) > 4 and entry[4] is not None else 0
-                        sequence = int(entry[6]) if sequenced and len(entry) > 6 and entry[6] is not None else None
-                    except (TypeError, ValueError):
-                        skipped_malformed += 1
-                        _record_skip(skipped, skip_examples, "term_bank_numeric", member)
-                        continue
-                    glossary = entry[5] if isinstance(entry[5], list) else [entry[5]]
-                    # Yomitan term-bank tag columns: column 3 (entry[2]) is
-                    # `definitionTags`; column 8 (entry[7]) is `termTags`. Distinct
-                    # tags are separated by an ASCII space, but a multi-word tag
-                    # NAME carries an internal non-breaking space (U+00A0) — e.g.
-                    # Jitendex's "priority form", "rarely used form".
-                    # Split on ASCII space ONLY (arg-less .split() also breaks on
-                    # nbsp, shattering the name into fragments that never match the
-                    # nbsp-keyed tags-table row, so the tag's grammar or commonness
-                    # category is lost). The provider splits on " " too, so
-                    # the stored string must use ASCII spaces BETWEEN tags and keep
-                    # the nbsp WITHIN each name. We union both columns (definitionTags
-                    # first, preserving order) and store on `DictRow.tags`.
-                    definition_tags = [t for t in str(entry[2]).split(" ") if t] if len(entry) > 2 and entry[2] else []
-                    extra_term_tags = [t for t in str(entry[7]).split(" ") if t] if len(entry) > 7 and entry[7] else []
-                    all_tags = definition_tags + extra_term_tags
-                    # Column 4 (entry[3]) is `ruleIdentifiers`: the space-separated
-                    # deinflection condition flags. Stored raw on DictRow.rules for
-                    # the schema-v3 deinflector-fallback consumer (plan item 5.2).
-                    rules = str(entry[3]) if len(entry) > 3 and entry[3] else ""
-                    content = render_glossary_entry(
-                        glossary,
-                        definition_tags=definition_tags,
-                        dict_id=dict_id,
-                        media_collector=media_paths,
-                    )
-                    if not _has_rendered_glossary_content(content):
-                        # Not counted into skipped_malformed (the row parsed
-                        # fine, it just renders to nothing), but it is still a
-                        # row the user paid for and did not get.
-                        _record_skip(skipped, skip_examples, "empty_glossary", member)
-                        continue
+                skipped_malformed += bank.malformed
+                skipped.update(bank.skipped)
+                for member in bank.skip_examples:
+                    if len(skip_examples) < _SKIP_EXAMPLE_LIMIT:
+                        skip_examples.append(member)
+                media_paths.update(bank.media_paths)
+                for row in bank.rows:
                     total_entries += 1
                     bank_yielded += 1
-                    yield DictRow(
-                        term=term,
-                        reading=reading,
-                        content=content,
-                        tags=" ".join(all_tags),
-                        rules=rules,
-                        score=score,
-                        sequence=sequence,
-                    )
+                    yield row
                 files_done += 1
 
         if progress:
@@ -428,13 +657,26 @@ def import_yomitan_zip(
         from anki_miner.languages.registry import get_profile
 
         profile = get_profile(language)
-        bulk_insert(
-            db_path,
-            rows(),
-            progress=on_insert_progress if progress else None,
-            cancel_check=cancel_check,
-            keys=profile.dict_keys,
-        )
+        with _bank_pool(workers, len(term_files)) as pool:
+            samples = _in_file_order(pool, _sample_bank, _sample_files(term_files), workers, dict_id=dict_id)
+            content_dict = build_content_dict([sample for bank_samples in samples for sample in bank_samples])
+            banks = _in_file_order(
+                pool,
+                _render_bank,
+                term_files,
+                workers,
+                sequenced=sequenced,
+                dict_id=dict_id,
+                content_dict=content_dict,
+            )
+            bulk_insert(
+                db_path,
+                rows(banks),
+                progress=on_insert_progress if progress else None,
+                cancel_check=cancel_check,
+                keys=profile.dict_keys,
+                content_dict=content_dict,
+            )
 
         if progress:
             # NOTE: "Inserted {n:,} entries" is an internal English contract
@@ -572,6 +814,7 @@ def repair_yomitan_zip(
     dict_id: str,
     progress: ProgressFn | None = None,
     cancel_check: Callable[[], bool] | None = None,
+    workers: int = 1,
 ) -> YomitanImportResult:
     """Explicitly repair ``dict_id``, retaining an invalid prior slot as quarantine."""
     # Read the stamp before the rebuild: repair_managed_slot may quarantine the
@@ -590,6 +833,7 @@ def repair_yomitan_zip(
             cancel_check=cancel_check,
             dict_id=dict_id,
             language=language,
+            workers=workers,
         ),
     )
 

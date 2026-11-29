@@ -10,7 +10,7 @@ import html
 import logging
 import re
 import unicodedata
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from anki_miner.config import AnkiMinerConfig
@@ -64,6 +64,17 @@ def configured_target_field_names(config: AnkiMinerConfig) -> set[str]:
         if marker_field:
             field_names.add(marker_field)
     return field_names
+
+
+def always_filled_targets(config: AnkiMinerConfig) -> frozenset[str]:
+    """The fields every mined card fills: the word's and the sentence's, when mapped.
+
+    Anki refuses a note whose first field is empty, so the note type's first
+    field has to be one of these. The word may sit in any field: when it is not
+    the first one, card creation checks duplicates on it itself
+    (``AnkiService._checks_word_itself``).
+    """
+    return frozenset(target for target in (config.anki_fields["word"], config.anki_fields["sentence"]) if target)
 
 
 def no_note_type_message() -> str:
@@ -121,18 +132,24 @@ def field_mapping_error(
     note_type: str,
     ordered_actual: list[str],
     required: set[str],
-    word_target: str,
+    always_filled: Collection[str] | None = None,
 ) -> str | None:
-    """Return the shared missing/first-field mapping error, if any."""
+    """Return the shared missing-field / first-field mapping error, if any.
+
+    The checks before adding cards pass ``always_filled``
+    (:func:`always_filled_targets`): the note type's first field must be one of
+    them. Card Backfill adds no notes and leaves it out.
+    """
     actual = set(ordered_actual)
     missing = required - actual
     if missing:
         return missing_fields_message(note_type, missing, actual)
-    if not ordered_actual or word_target != ordered_actual[0]:
+    if always_filled is not None and (not ordered_actual or ordered_actual[0] not in always_filled):
         first_field = ordered_actual[0] if ordered_actual else "(none)"
+        logger.warning("Anki first field unfilled: note_type=%s first=%s", note_type, first_field)
         return (
-            f"Word field '{word_target}' must map to the first field '{first_field}' "
-            f"on note type '{note_type}'. Check Settings → Cards & Anki."
+            f"The first field of note type '{note_type}', '{first_field}', must hold the word or the sentence: "
+            "Anki refuses a card whose first field is empty. Check Settings → Cards & Anki."
         )
     return None
 
@@ -148,6 +165,38 @@ def field_mapping_error(
 # load-bearing — it fixes the note's field order for these keys, so extras are
 # appended after this tuple, never interleaved.
 _RAW_HTML_FIELD_KEYS = ("frequency", "pitch_graph", "pitch_text", "expression_pinyin")
+
+
+# Anki's cloze markup. A field holding it on a note type that isn't Cloze makes
+# Anki refuse the whole note (its fields check answers "notetype not cloze" /
+# "field not cloze", which AnkiConnect's addNotes reports only as "cannot create
+# note for unknown reason"). Some Yomitan dictionaries ship example sentences
+# with cloze markup in their glossaries (Bee's Ultimate Grammar Dictionary:
+# 砂{{c1::まみれ}}の手), so one such entry blocked its word's card for good.
+# Answer and hint hold no "{{" or "}}", so a match is always an innermost cloze.
+# The ordinal may be a comma list: Anki 26.05+ multi-card clozes ({{c1,2::…}}).
+_CLOZE_RE = re.compile(
+    r"\{\{c[\d,]+::((?:(?!\{\{|\}\}).)*?)(?:::(?:(?!\{\{|\}\}).)*?)?\}\}",
+    re.DOTALL | re.IGNORECASE,
+)
+_CLOZE_OPEN_RE = re.compile(r"\{\{(c[\d,]+::)", re.IGNORECASE)
+
+
+def defuse_cloze(value: str) -> str:
+    """A field value with Anki's cloze markup taken out.
+
+    ``{{c1::answer::hint}}`` becomes ``answer`` (the text the dictionary meant
+    to show), innermost first, so a nested ``{{c1::a {{c2::b}} c}}`` becomes
+    ``a b c``; an opening marker left unclosed has its braces written as
+    entities, so it shows as typed but is no cloze to Anki. A value without
+    ``{{`` is returned unchanged (the default wire stays byte-identical).
+    """
+    if "{{" not in value:
+        return value
+    replaced = 1
+    while replaced:
+        value, replaced = _CLOZE_RE.subn(r"\1", value)
+    return _CLOZE_OPEN_RE.sub(r"&#123;&#123;\1", value)
 
 
 # Used to normalize a stored first-field value to the same key Anki dedups on.
@@ -497,6 +546,10 @@ def build_note(
         marker_field = config.card_type_marker_fields.get(config.card_type, "")
         if marker_field:
             fields[marker_field] = "x"
+
+    # No field may carry cloze markup: on a non-Cloze note type Anki refuses
+    # the note outright (see _CLOZE_RE). Mining never writes clozes itself.
+    fields = {name: defuse_cloze(value) for name, value in fields.items()}
 
     note: dict = {
         "deckName": config.anki_deck_name,
