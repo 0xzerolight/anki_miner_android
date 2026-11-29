@@ -322,15 +322,22 @@ class SettingsBackupCodecTest {
     }
 
     @Test
-    fun `a file from before languages keeps the current language`() {
+    fun `a file from before languages restores as Japanese`() {
+        // Only the Japanese-only v1.x builds wrote a file without a mining language (desktop 4bc5ec214).
         val json =
             """{"ankiMinerAndroidSettings":2,"appVersion":"0.5.0","schemaVersion":2,""" +
                 """"settings":{"deck_name":"Mining"}}"""
+        val parsed = SettingsBackupCodec.parse(json)
 
-        val applied = with(SettingsBackupCodec) { parse(json).applyTo(AppSettings(language = "he")) }
+        val applied = with(SettingsBackupCodec) { parsed.applyTo(AppSettings(language = "he")) }
 
-        assertEquals("he", applied.settings.language)
+        assertEquals("ja", parsed.miningLanguage)
+        assertEquals("ja", applied.settings.language)
+        assertEquals("Mining", applied.settings.deckName)
         assertEquals(null, applied.unknownLanguage)
+        // The language was set for the file, not read from it.
+        assertEquals(1, applied.appliedCount)
+        assertEquals(emptyList<String>(), applied.rejectedKeys)
     }
 
     @Test
