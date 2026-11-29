@@ -36,9 +36,13 @@ internal data class AnkiPresetApplication(
 /**
  * Pure ownership policy for user note-type fields.
  *
- * Every non-empty Anki destination has at most one logical owner. The note type's first field is
- * reserved for [AnkiFieldKeys.WORD]. Note-type changes retain valid manual choices, then auto-fill
- * only unowned destinations. A same-type reselection returns the exact input map.
+ * Every non-empty Anki destination has at most one logical owner. The word may sit in any field: it
+ * takes its keyword match ("Expression", "Word", ...) and falls back to the first field. Anki refuses
+ * a note whose first field is empty, so only the word or the sentence, which every mined card fills,
+ * may own it (desktop `always_filled_targets`); a map that leaves it to neither is reported by
+ * [AnkiProviderReadService.verifyUserNoteType], not repaired here. Note-type changes retain valid
+ * manual choices, then auto-fill only unowned destinations. A same-type reselection returns the exact
+ * input map.
  *
  * A mining language's own card fields (Hebrew `transliteration`, `root`, ...) come in as
  * `extraFields`: they are matched on their own placeholder spelling after the keyword pass, the rule
@@ -71,7 +75,7 @@ internal object AnkiFieldMapPolicy {
                 .filterTo(mutableSetOf()) { destination ->
                     destination.isNotEmpty() && destination in fieldNames && destination != firstField
                 }
-        firstField?.let { field ->
+        wordDestination(fieldNames, usedDestinations)?.let { field ->
             merged[AnkiFieldKeys.WORD] = field
             usedDestinations += field
         }
@@ -79,7 +83,9 @@ internal object AnkiFieldMapPolicy {
         val fillable = AnkiFieldKeys.OPTIONAL - AnkiFieldKeys.unfillable(languageCapabilities)
         fillable.forEach { key ->
             val current = currentFieldMap[key].orEmpty()
-            if (current.isNotEmpty() && current in fieldNames && current !in usedDestinations) {
+            if (current.isNotEmpty() && current in fieldNames && current !in usedDestinations &&
+                mayOwn(key, current, firstField)
+            ) {
                 merged[key] = current
                 usedDestinations += current
             }
@@ -88,7 +94,7 @@ internal object AnkiFieldMapPolicy {
         fillable.forEach { key ->
             if (merged.getValue(key).isNotEmpty()) return@forEach
             val suggested =
-                AnkiFieldAutoMap.firstAvailableMatch(key, fieldNames, usedDestinations)
+                AnkiFieldAutoMap.firstAvailableMatch(key, fieldNames, usedDestinations + barredFrom(key, firstField))
             if (suggested.isNotEmpty()) {
                 merged[key] = suggested
                 usedDestinations += suggested
@@ -98,12 +104,15 @@ internal object AnkiFieldMapPolicy {
         val extraKeys = extraFields.map(LanguageExtraCardField::key)
         extraKeys.forEach { key ->
             val current = currentFieldMap[key].orEmpty()
-            if (current.isNotEmpty() && current in fieldNames && current !in usedDestinations) {
+            if (current.isNotEmpty() && current in fieldNames && current !in usedDestinations &&
+                current != firstField
+            ) {
                 merged[key] = current
                 usedDestinations += current
             }
         }
-        autoMapProfileFields(fieldNames, extraFields.filterNot { it.key in merged }, usedDestinations)
+        val unmatchedExtras = extraFields.filterNot { it.key in merged }
+        autoMapProfileFields(fieldNames, unmatchedExtras, usedDestinations + setOfNotNull(firstField))
             .forEach { (key, destination) ->
                 merged[key] = destination
                 usedDestinations += destination
@@ -162,13 +171,21 @@ internal object AnkiFieldMapPolicy {
                 .filterTo(mutableSetOf()) { destination ->
                     destination.isNotEmpty() && destination in fieldNames && destination != firstField
                 }
-        merged[AnkiFieldKeys.WORD] = firstField
-        usedDestinations += firstField
+        // The keyword table wins, a manual word choice it does not match stays, the first field last.
+        val word =
+            AnkiFieldAutoMap.firstAvailableMatch(AnkiFieldKeys.WORD, fieldNames, usedDestinations).ifEmpty {
+                currentFieldMap[AnkiFieldKeys.WORD]
+                    ?.takeIf { it.isNotEmpty() && it in fieldNames && it !in usedDestinations }
+                    ?: firstField
+            }
+        merged[AnkiFieldKeys.WORD] = word
+        usedDestinations += word
         var filled = 1
 
         val fillable = AnkiFieldKeys.OPTIONAL - AnkiFieldKeys.unfillable(languageCapabilities)
         fillable.forEach { key ->
-            val suggested = AnkiFieldAutoMap.firstAvailableMatch(key, fieldNames, usedDestinations)
+            val suggested =
+                AnkiFieldAutoMap.firstAvailableMatch(key, fieldNames, usedDestinations + barredFrom(key, firstField))
             if (suggested.isNotEmpty()) {
                 merged[key] = suggested
                 usedDestinations += suggested
@@ -176,7 +193,7 @@ internal object AnkiFieldMapPolicy {
             }
         }
 
-        autoMapProfileFields(fieldNames, extraFields, usedDestinations).forEach { (key, destination) ->
+        autoMapProfileFields(fieldNames, extraFields, usedDestinations + firstField).forEach { (key, destination) ->
             merged[key] = destination
             usedDestinations += destination
             filled += 1
@@ -186,7 +203,9 @@ internal object AnkiFieldMapPolicy {
         (fillable + extraKeys).forEach { key ->
             if (merged[key].orEmpty().isNotEmpty()) return@forEach
             val current = currentFieldMap[key].orEmpty()
-            if (current.isNotEmpty() && current in fieldNames && current !in usedDestinations) {
+            if (current.isNotEmpty() && current in fieldNames && current !in usedDestinations &&
+                mayOwn(key, current, firstField)
+            ) {
                 merged[key] = current
                 usedDestinations += current
             }
@@ -201,8 +220,9 @@ internal object AnkiFieldMapPolicy {
      * Every key the preset answers is overwritten, `""` included: Lapis has no sentence-reading
      * field, and that is an answer, not a gap. [extraFields] (the language's own fields the note type
      * has) come next, and a valid manual choice for a language field the fill did not answer stays.
-     * Android's ownership rules still hold: the word owns field[0] whatever the preset calls it, and
-     * no destination gets two owners. Desktop also writes the preset's pitch-category format and
+     * Android's ownership rules still hold: the word takes the preset's field (the first field when the
+     * preset names none), only the word or the sentence may own field[0], and no destination gets two
+     * owners. Desktop also writes the preset's pitch-category format and
      * marker names; Android keeps one marker for the active card mode, so a mode the note type cannot
      * render is turned off rather than left marking nothing. Bold target words are turned on when the
      * preset relies on them and never off.
@@ -230,11 +250,16 @@ internal object AnkiFieldMapPolicy {
             destination: String,
         ): Boolean {
             if (destination.isEmpty() || destination !in fieldNames || destination in usedDestinations) return false
+            if (!mayOwn(key, destination, firstField)) return false
             merged[key] = destination
             usedDestinations += destination
             return true
         }
-        if (firstField != null && claim(AnkiFieldKeys.WORD, firstField)) filled += 1
+        if (claim(AnkiFieldKeys.WORD, presetFields[AnkiFieldKeys.WORD].orEmpty()) ||
+            (firstField != null && claim(AnkiFieldKeys.WORD, firstField))
+        ) {
+            filled += 1
+        }
         AnkiFieldKeys.OPTIONAL.forEach { key ->
             if (claim(key, presetFields[key].orEmpty())) filled += 1
         }
@@ -281,12 +306,11 @@ internal object AnkiFieldMapPolicy {
         if (destination.isNotEmpty()) {
             if (destination !in fieldNames) return null
             if (destination in reservedDestinations) return null
-            if (logicalKey == AnkiFieldKeys.WORD && destination != firstField) return null
-            if (logicalKey != AnkiFieldKeys.WORD && destination == firstField) return null
+            if (!mayOwn(logicalKey, destination, firstField)) return null
         }
 
         val updated = LinkedHashMap(currentFieldMap)
-        if (updated[AnkiFieldKeys.WORD].isNullOrEmpty()) {
+        if (updated[AnkiFieldKeys.WORD].isNullOrEmpty() && destination != firstField) {
             updated[AnkiFieldKeys.WORD] = firstField
         }
         if (destination.isEmpty()) {
@@ -297,16 +321,39 @@ internal object AnkiFieldMapPolicy {
         return updated.takeIf { firstConflict(it) == null }
     }
 
-    /** Valid UI destinations. Word is mandatory and owns only field[0], so it has no None option. */
+    /** Valid UI destinations. Word is mandatory, so it has no None option. */
     fun destinationOptions(
         logicalKey: String,
         fieldNames: List<String>,
     ): List<String> =
         if (logicalKey == AnkiFieldKeys.WORD) {
-            fieldNames.take(1)
+            fieldNames
         } else {
             listOf("") + fieldNames
         }
+
+    /** The word's field on a fresh map: its keyword match, else the first field; null when neither is free. */
+    private fun wordDestination(
+        fieldNames: List<String>,
+        usedDestinations: Set<String>,
+    ): String? =
+        AnkiFieldAutoMap.firstAvailableMatch(AnkiFieldKeys.WORD, fieldNames, usedDestinations).ifEmpty {
+            fieldNames.firstOrNull()?.takeIf { it !in usedDestinations }
+        }
+
+    /** The first field, for a key [mayOwn] keeps off it; nothing otherwise. */
+    private fun barredFrom(
+        logicalKey: String,
+        firstField: String?,
+    ): Set<String> =
+        if (firstField != null && !mayOwn(logicalKey, firstField, firstField)) setOf(firstField) else emptySet()
+
+    /** Only the word or the sentence may own the first field, which Anki refuses to leave empty. */
+    private fun mayOwn(
+        logicalKey: String,
+        destination: String,
+        firstField: String?,
+    ): Boolean = destination != firstField || logicalKey == AnkiFieldKeys.WORD || logicalKey == AnkiFieldKeys.SENTENCE
 
     fun isDestinationAvailable(
         currentFieldMap: Map<String, String>,

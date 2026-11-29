@@ -8,8 +8,11 @@ package com.ankiminer.android.anki.provider
  * set and is pinned against `BridgeJsonCodec.ANKI_FIELDS` / `config_map` by test.
  */
 internal object AnkiFieldKeys {
-    /** The word/expression key. By contract it maps to the note type's FIRST field (dedup key). */
+    /** The word/expression key. It may map to any field; [AnkiFieldMapPolicy] has the first-field rule. */
     const val WORD = "word"
+
+    /** The sentence key: with [WORD], the only one every mined card fills, so it may own the first field. */
+    const val SENTENCE = "sentence"
 
     /** Where a stock two-field note type's second field goes on a fresh pick. */
     const val DEFINITION = "definition"
@@ -41,8 +44,7 @@ internal object AnkiFieldKeys {
 
     /**
      * The user must-map set: the only logical keys a user MUST resolve to an existing field before
-     * a note type verifies. It is deliberately just [WORD] (word/expression) — the AnkiDroid dedup
-     * key, which by contract must be the note type's FIRST field. Every other mapped field is
+     * a note type verifies. It is deliberately just [WORD] (word/expression). Every other mapped field is
      * optional: the user may leave it unmapped and still reach mining-ready.
      *
      * This is DELIBERATELY narrower than the engine's `anki_note_builder.REQUIRED_FIELD_KEYS` /

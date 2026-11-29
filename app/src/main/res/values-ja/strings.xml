@@ -314,7 +314,7 @@
     <string name="mining_target_note_type_missing">選択したノートタイプがAnkiDroidに見つかりませんでした。設定で選択してください。</string>
     <string name="mining_target_fields_missing">ノートタイプに対応付けられたフィールドが不足しています。設定で修正してください。</string>
     <string name="mining_target_field_map_invalid">同じAnkiフィールドが複数の対応付けに使用されています。設定で修正してください。</string>
-    <string name="mining_target_first_field_mismatch">ノートタイプの最初のフィールドには単語が入っている必要があります。設定で修正してください。</string>
+    <string name="mining_target_first_field_mismatch">ノートタイプの最初のフィールドには単語か文が入っている必要があります。設定で修正してください。</string>
     <string name="mining_target_provider_api_disabled">AnkiDroid APIが無効です</string>
     <string name="mining_target_provider_api_incompatible">インストール済みのAnkiDroid APIに互換性がありません</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">AnkiDroid APIが無効化されたか、互換性がなくなりました</string>
@@ -442,7 +442,7 @@
     <string name="anki_note_type_status_missing">選択したノートタイプはAnkiDroidに存在しません。別のものを選択してください。</string>
     <string name="anki_note_type_status_fields_missing">必須フィールドが対応付けられていません。</string>
     <string name="anki_note_type_status_field_map_invalid">同じAnkiフィールドが複数の対応付けに使用されています。</string>
-    <string name="anki_note_type_status_first_field">単語フィールドは、ノートタイプの最初のフィールドである必要があります。</string>
+    <string name="anki_note_type_status_first_field">ノートタイプの最初のフィールドには単語か文が入っている必要があります。空の場合、Anki はカードを作成できません。</string>
     <string name="anki_note_type_status_provider_error">AnkiDroidを読み取れませんでした。起動していてアクセスが許可されているか確認してください。</string>
     <string name="anki_note_type_guidance">必須フィールドが不足しています。日本語マイニング用ノートタイプをインポートし、再確認してください。</string>
     <string name="anki_quality_limited_warning">このノートタイプは、例文と定義の両方を保存できません。</string>
@@ -965,7 +965,7 @@
     <string name="b3_wizard_skip_title">セットアップをスキップしますか？</string>
     <string name="b3_wizard_skip_body">後で 設定 › 表示 › セットアップウィザードを実行 から完了できます。</string>
     <string name="b3_wizard_confirm_skip">セットアップをスキップ</string>
-    <string name="wizard_note_type_help">フィールドを割り当てれば、どのノートタイプでも使えます。Anki Miner は単語を最初のフィールドに入れ、Word、Sentence、Reading、Definition、Picture、Audio など名前で分かるフィールドを埋めます。どのフィールドに何を入れるかは 設定 › カードと Anki で変更できます。</string>
+    <string name="wizard_note_type_help">フィールドを割り当てれば、どのノートタイプでも使えます。Anki Miner は Word、Sentence、Reading、Definition、Picture、Audio など名前で分かるフィールドを埋めます。どのフィールドに何を入れるかは 設定 › カードと Anki で変更できます。</string>
     <string name="b3_wizard_ready_title">マイニングの準備完了</string>
     <string name="b3_wizard_incomplete_title">セットアップ未完了</string>
     <string name="b3_settings_category_language">言語</string>

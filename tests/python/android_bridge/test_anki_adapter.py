@@ -1363,6 +1363,32 @@ def test_blank_word_is_rejected_after_verify_before_any_card_creation(
     assert not kotlin.requests_for("ankiCreateNotes")
 
 
+def test_a_word_after_a_sentence_first_field_stops_at_the_target_preflight(
+    initialized_bridge_home: Path,
+) -> None:
+    """Until card creation checks the word field itself, a word off the first field fails closed.
+
+    Setup now accepts a Sentence-first note type; the bridge must still refuse it
+    before any scan, media or note reaches Kotlin.
+    """
+    config = _config(initialized_bridge_home)
+    assert config.anki_fields["sentence"] == "Sentence"
+    kotlin = FakeKotlinAnki()
+    required_fields = {value for value in config.anki_fields.values() if value}
+    kotlin.verify_fields = ["Sentence", *sorted(required_fields - {"Sentence"})]
+    adapter = _adapter(config, kotlin, target_verified=False)
+
+    with pytest.raises(BridgeProtocolError) as error:
+        adapter.verify_card_target()
+
+    assert error.value.code == "invalid_config_field"
+    assert "anki_fields.word" in str(error.value)
+    assert adapter._verified_field_names is None
+    assert not kotlin.requests_for("ankiScanFirstFields")
+    assert not kotlin.requests_for("ankiStoreMedia")
+    assert not kotlin.requests_for("ankiCreateNotes")
+
+
 def test_all_blank_mappings_are_rejected_for_target_preflight(
     initialized_bridge_home: Path,
 ) -> None:

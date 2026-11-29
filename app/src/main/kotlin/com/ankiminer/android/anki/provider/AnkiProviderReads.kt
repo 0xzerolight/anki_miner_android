@@ -138,9 +138,9 @@ internal class AnkiProviderReadService(
                 listOf(AnkiFieldMapPolicy.CARD_TYPE_MARKER_KEY),
             )
         }
-        if (fieldMap[AnkiFieldKeys.WORD] != model.fieldNames.firstOrNull()) {
-            return NoteTypeSetupStatus.FirstFieldMismatch
-        }
+        // Anki refuses an empty first field; only the word and the sentence fill it on every card.
+        val alwaysFilled = setOf(fieldMap[AnkiFieldKeys.WORD], fieldMap[AnkiFieldKeys.SENTENCE]) - setOf(null, "")
+        if (model.fieldNames.firstOrNull() !in alwaysFilled) return NoteTypeSetupStatus.FirstFieldMismatch
         AnkiFieldMapPolicy.firstConflict(fieldMap)?.let { conflict ->
             return NoteTypeSetupStatus.FieldMapInvalid(
                 conflict.destination,

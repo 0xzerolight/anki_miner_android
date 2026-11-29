@@ -319,7 +319,7 @@
     <string name="mining_target_note_type_missing">Der ausgewählte Notiztyp wurde in AnkiDroid nicht gefunden. Wählen Sie einen in den Einstellungen.</string>
     <string name="mining_target_fields_missing">Dem Notiztyp fehlen zugeordnete Felder. Korrigieren Sie dies in den Einstellungen.</string>
     <string name="mining_target_field_map_invalid">Ein Anki-Feld wird von mehreren Zuordnungen verwendet. Korrigieren Sie dies in den Einstellungen.</string>
-    <string name="mining_target_first_field_mismatch">Das erste Feld des Notiztyps muss das Wort enthalten. Korrigieren Sie dies in den Einstellungen.</string>
+    <string name="mining_target_first_field_mismatch">Das erste Feld des Notiztyps muss das Wort oder den Satz enthalten. Korrigieren Sie dies in den Einstellungen.</string>
     <string name="mining_target_provider_api_disabled">Die AnkiDroid-API ist deaktiviert</string>
     <string name="mining_target_provider_api_incompatible">Die installierte AnkiDroid-API ist nicht kompatibel</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">Die AnkiDroid-API wurde deaktiviert oder ist nicht kompatibel</string>
@@ -446,7 +446,7 @@
     <string name="anki_note_type_status_missing">Der ausgewählte Notiztyp existiert nicht mehr in AnkiDroid. Wählen Sie einen anderen.</string>
     <string name="anki_note_type_status_fields_missing">Erforderliche Felder sind nicht zugeordnet.</string>
     <string name="anki_note_type_status_field_map_invalid">Ein Anki-Feld ist mehr als einer Zuordnung zugewiesen.</string>
-    <string name="anki_note_type_status_first_field">Das Wort-Feld muss das erste Feld des Notiztyps sein.</string>
+    <string name="anki_note_type_status_first_field">Das erste Feld des Notiztyps muss das Wort oder den Satz enthalten: Anki lehnt Karten ab, bei denen es leer ist.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid konnte nicht gelesen werden. Prüfen Sie, ob es geöffnet ist und Zugriff gewährt wurde.</string>
     <string name="anki_note_type_guidance">Erforderliche Felder fehlen. Importieren Sie einen japanischen Mining-Notiztyp und prüfen Sie erneut.</string>
     <string name="anki_quality_limited_warning">Dieser Notiztyp kann nicht gleichzeitig Satzkontext und eine Definition aufnehmen.</string>
@@ -967,7 +967,7 @@
     <string name="b3_wizard_skip_title">Einrichtung überspringen?</string>
     <string name="b3_wizard_skip_body">Später unter Einstellungen › UI › Einrichtungsassistent ausführen abschließen.</string>
     <string name="b3_wizard_confirm_skip">Einrichtung überspringen</string>
-    <string name="wizard_note_type_help">Jeder Notiztyp funktioniert, sobald seine Felder zugeordnet sind. Anki Miner schreibt das Wort in das erste Feld und füllt die Felder, die es am Namen erkennt, etwa Word, Sentence, Reading, Definition, Picture und Audio. Welches Feld was erhält, ändern Sie unter Einstellungen › Karten &amp; Anki.</string>
+    <string name="wizard_note_type_help">Jeder Notiztyp funktioniert, sobald seine Felder zugeordnet sind. Anki Miner füllt die Felder, die es am Namen erkennt, etwa Word, Sentence, Reading, Definition, Picture und Audio. Welches Feld was erhält, ändern Sie unter Einstellungen › Karten &amp; Anki.</string>
     <string name="b3_wizard_ready_title">Bereit zum Sammeln</string>
     <string name="b3_wizard_incomplete_title">Einrichtung unvollständig</string>
     <string name="b3_settings_category_language">Sprache</string>
