@@ -36,7 +36,7 @@ SCHEMA_ATTESTATION = (
 MATERIALIZED_SHA256 = {
     "dump_engine_goldens.py": SOURCE_ATTESTATIONS["dump_engine_goldens.py"][0],
     "engine_golden_contract_v2.py": (
-        "4b9654b9288d6cc0318f0b4d539377e40af0d01df0791c0bd35c18904fcd4085"
+        "8aa1b512606139c646e6f62295332b00ac57b91bbee749275be760b0e52e6bfb"
     ),
     "prepare_golden_unidic.py": SOURCE_ATTESTATIONS["prepare_golden_unidic.py"][0],
 }

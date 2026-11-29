@@ -6,7 +6,7 @@ import dataclasses
 import logging
 import sys
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple, TypedDict
 
 from anki_miner.config import AnkiMinerConfig
@@ -19,11 +19,15 @@ from anki_miner.utils import (
     is_kana_only,
     is_katakana_only,
     is_mixed_kana_only,
-    wrap_target_furigana,
     wrap_target_plain,
 )
 from anki_miner.utils.ja_normalize import is_cjk_ideograph
-from anki_miner.utils.text_utils import _format_furigana
+from anki_miner.utils.text_utils import (
+    _format_furigana,
+    generate_furigana_from_tokens,
+    generate_reading_from_tokens,
+    wrap_target_furigana_from_tokens,
+)
 
 if TYPE_CHECKING:
     from anki_miner.languages.profile import MinedFormPolicy, ScriptSupport
@@ -135,25 +139,41 @@ def find_cue_index(
     return best
 
 
+def _window_cues(
+    entries: Sequence[tuple[float, float, str]],
+    index: int,
+    prev_count: int,
+    next_count: int,
+    skip: Collection[int],
+) -> tuple[Sequence[tuple[float, float, str]], list[tuple[int, tuple[float, float, str]]]]:
+    """The merged cues, and the ``(entry index, cue)`` pairs whose text the window keeps."""
+    lo = max(0, index - prev_count)
+    hi = min(len(entries) - 1, index + next_count)
+    cues = entries[lo : hi + 1]
+    return cues, [(i, cue) for i, cue in enumerate(cues, start=lo) if i - index not in skip]
+
+
 def merge_cue_window(
     entries: Sequence[tuple[float, float, str]],
     index: int,
     prev_count: int,
     next_count: int,
+    skip: Collection[int] = (),
 ) -> MergedLineWindow:
     """Merge ``entries[index - prev_count : index + next_count + 1]``.
 
     Counts clamp at the file edges. Times span min start to max end over the
-    merged range (defensive against out-of-order ASS events).
+    merged range (defensive against out-of-order ASS events). ``skip`` holds
+    offsets from ``index`` (``-1`` the line before) whose text is left out
+    while their time still counts: a line streaming subtitles repeat within
+    the window (Z-26). An offset outside the merged range skips nothing.
     """
-    lo = max(0, index - prev_count)
-    hi = min(len(entries) - 1, index + next_count)
-    cues = entries[lo : hi + 1]
+    cues, kept = _window_cues(entries, index, prev_count, next_count, skip)
     return MergedLineWindow(
         start=min(cue[0] for cue in cues),
         end=max(cue[1] for cue in cues),
-        text=CUE_JOINER.join(cue[2] for cue in cues),
-        prefix_len=sum(len(cue[2]) + len(CUE_JOINER) for cue in entries[lo:index]),
+        text=CUE_JOINER.join(cue[2] for _, cue in kept),
+        prefix_len=sum(len(cue[2]) + len(CUE_JOINER) for i, cue in kept if i < index),
     )
 
 
@@ -313,11 +333,13 @@ class WordFilterService:
         config: AnkiMinerConfig,
         tagger: Any | None = None,
         *,
+        tagger_source: Callable[[], Any] | None = None,
         mined_form: MinedFormPolicy | None = None,
         script: ScriptSupport | None = None,
         dedup_fold: Callable[[str], str] | None = None,
         expression_tracks_surface: Callable[[TokenizedWord], bool] | None = None,
         sentence_annotation: bool = True,
+        sentence_tokens: Callable[[str], list] | None = None,
     ):
         """Initialize the word filter service.
 
@@ -328,6 +350,10 @@ class WordFilterService:
                 line. Required only when ``config.bold_target_in_sentence``
                 is True AND ``filter_i_plus_one`` is called; otherwise the
                 bolded-field recompute is skipped and the tagger is unused.
+            tagger_source: Returns the engine at each use instead of ``tagger``
+                (the parser's own accessor). Holding no engine reference lets
+                the parser's ``release_tagger`` free it on a language switch
+                (S23), and a reused processor re-acquires it through the parser.
             mined_form: The SAME card-front policy the parser emitted these
                 words with (``languages.profile.MinedFormPolicy``). Read only
                 by ``_line_preserves_mined_form``, which must recompute a
@@ -355,14 +381,35 @@ class WordFilterService:
                 language with no ``LanguageProfile.sentence_annotator``,
                 matching its parser: those generators assume contiguous kana
                 tokens.
+            sentence_tokens: The parser's display stream for one stored line
+                (``SubtitleParserService.sentence_display_tokens``), the tokens
+                its card fields were built from. Regenerated annotations are
+                built from it, line by line, so they keep the parser's tagger
+                corrections and reading overrides. ``None`` tags the text with
+                the bare tagger.
         """
         self.config = config
-        self.tagger = tagger
+        self._tagger = tagger
+        self._tagger_source = tagger_source
         self._mined_form = mined_form
         self._script = script
         self._dedup_fold = dedup_fold
         self._tracks_surface = expression_tracks_surface or _ja_expression_tracks_surface
         self._sentence_annotation = sentence_annotation
+        self._sentence_tokens = sentence_tokens
+
+    def _annotation_tokens(self, lines: Sequence[str]) -> list:
+        """The tokens annotating ``CUE_JOINER.join(lines)``: each line's parser stream, else the bare tagger's."""
+        if self._sentence_tokens is None:
+            tagger = self.tagger
+            assert tagger is not None  # every caller gates on a tagger
+            return list(tagger(CUE_JOINER.join(lines)))
+        return [token for line in lines for token in self._sentence_tokens(line)]
+
+    @property
+    def tagger(self) -> Any | None:
+        """The engine for sentence annotation, resolved at use (see ``tagger_source``)."""
+        return self._tagger_source() if self._tagger_source is not None else self._tagger
 
     def filter_unknown(
         self,
@@ -527,6 +574,8 @@ class WordFilterService:
         self,
         words: list[TokenizedWord],
         word_list_service: WordListService,
+        *,
+        script_options: frozenset[str] = frozenset(),
     ) -> tuple[list[TokenizedWord], list[TokenizedWord]]:
         """Split words into ``(forced, rest)`` by user whitelist membership.
 
@@ -545,9 +594,16 @@ class WordFilterService:
         entry can force several same-lemma fronts. The match itself lives in
         :func:`whitelisted_keys`, shared with the run-end coverage report.
 
+        The one exception: a front matched only through its lemma, whose script
+        ``script_options`` drops, goes to ``rest``. Listing 丁度 with kana-only
+        words skipped asks for 丁度, not its kana spelling ちょうど; a kana front
+        the list holds itself is still forced.
+
         Args:
             words: List of candidate words.
             word_list_service: Service providing whitelist lookups.
+            script_options: The script-filter option ids the run applies
+                (``enabled_script_options``). Empty forces every match.
 
         Returns:
             A ``(forced, rest)`` tuple preserving input order within each list.
@@ -555,11 +611,17 @@ class WordFilterService:
         forced: list[TokenizedWord] = []
         rest: list[TokenizedWord] = []
         for word in words:
-            if whitelisted_keys(word.mined_form, word.lemma, word_list_service):
+            keys = whitelisted_keys(word.mined_form, word.lemma, word_list_service)
+            lemma_only = bool(keys) and word.mined_form not in keys
+            if keys and not (lemma_only and any(self._script_matches(oid, word.mined_form) for oid in script_options)):
                 forced.append(word)
             else:
                 rest.append(word)
         return forced, rest
+
+    def _script_matches(self, option_id: str, form: str) -> bool:
+        """Whether script-filter option *option_id* drops *form* in the active language."""
+        return _ja_matches(option_id, form) if self._script is None else self._script.matches(option_id, form)
 
     def filter_by_script_type(
         self,
@@ -615,8 +677,7 @@ class WordFilterService:
             opts = set(enabled_options)
         if not opts:
             return list(words)
-        matches: Callable[[str, str], bool] = _ja_matches if self._script is None else self._script.matches
-        return [w for w in words if not any(matches(oid, w.mined_form) for oid in opts)]
+        return [w for w in words if not any(self._script_matches(oid, w.mined_form) for oid in opts)]
 
     def filter_by_wordsets(
         self,
@@ -1001,7 +1062,10 @@ class WordFilterService:
             # Bold the full inflected form on the swapped-in line (same
             # highlight_end semantics as parse-time bolding; -1 sentinel in
             # hand-built indexes falls back to the surface span).
-            new_bolded, new_furi_bolded = self._bolded_pair(match.line_text, new_start, new_highlight_end, new_end)
+            tokens = self._annotation_tokens([match.line_text]) if self._sentence_annotation else None
+            new_bolded, new_furi_bolded = self._bolded_pair(
+                match.line_text, tokens, new_start, new_highlight_end, new_end
+            )
         else:
             new_bolded = ""
             new_furi_bolded = ""
@@ -1057,15 +1121,17 @@ class WordFilterService:
             line_expansion=(0, 0),
         )
 
-    def _bolded_pair(self, text: str, start: int, highlight_end: int, end: int) -> tuple[str, str]:
+    def _bolded_pair(self, text: str, tokens: list | None, start: int, highlight_end: int, end: int) -> tuple[str, str]:
         """``(sentence_bolded, sentence_furigana_bolded)`` for a target span.
 
         Same highlight_end semantics as parse-time bolding: the -1 sentinel
-        falls back to the surface span end. Caller guarantees
-        ``config.bold_target_in_sentence``, tracked spans, and a tagger.
+        falls back to the surface span end. ``tokens`` annotate ``text``
+        (:meth:`_annotation_tokens`); ``None`` where the language does not
+        annotate. Caller guarantees ``config.bold_target_in_sentence``,
+        tracked spans, and a tagger.
         """
         bold_end = highlight_end if highlight_end >= 0 else end
-        furigana_bolded = wrap_target_furigana(text, self.tagger, start, bold_end) if self._sentence_annotation else ""
+        furigana_bolded = wrap_target_furigana_from_tokens(text, tokens, start, bold_end) if tokens is not None else ""
         return (wrap_target_plain(text, start, bold_end), furigana_bolded)
 
     def word_on_line(
@@ -1088,15 +1154,15 @@ class WordFilterService:
         """
         start_time, end_time, text = line
         start, end = span
-        annotate = self.tagger is not None and self._sentence_annotation
+        tokens = self._annotation_tokens([text]) if self.tagger is not None and self._sentence_annotation else None
         match = LineLemmas(
             line_text=text,
             lemmas=frozenset({word.lemma}),
             start_time=start_time,
             end_time=end_time,
             duration=end_time - start_time,
-            sentence_furigana=generate_furigana(text, self.tagger) if annotate else "",
-            sentence_reading=generate_reading(text, self.tagger) if annotate else "",
+            sentence_furigana=generate_furigana_from_tokens(tokens, text=text) if tokens is not None else "",
+            sentence_reading=generate_reading_from_tokens(tokens) if tokens is not None else "",
             front_spans=((word.mined_form, text[start:end], start, end, -1),),
             fronts=frozenset({word.mined_form}),
         )
@@ -1138,8 +1204,9 @@ class WordFilterService:
 
         Returns ``word`` unchanged for the ``(0, 0)`` default and for a cue
         miss (pathological: the curator matched the same parse). The result's
-        ``line_expansion`` resets to ``(0, 0)`` — the intent is absorbed, so a
-        second pass cannot double-apply it. ``clip_override`` is preserved: the
+        ``line_expansion`` resets to ``(0, 0)`` and its ``line_skip`` (the
+        merged lines whose text the sentence leaves out) to ``()`` — the intent
+        is absorbed, so a second pass cannot double-apply it. ``clip_override`` is preserved: the
         curator only lets an override exist that postdates the expansion.
         """
         prev_count, next_count = word.line_expansion
@@ -1161,18 +1228,21 @@ class WordFilterService:
                 word.sentence,
             )
             return word
-        window = merge_cue_window(entries, index, prev_count, next_count)
+        window = merge_cue_window(entries, index, prev_count, next_count, word.line_skip)
         shift = window.prefix_len
         new_start = word.surface_start + shift if word.surface_start >= 0 else -1
         new_end = word.surface_end + shift if word.surface_end >= 0 else -1
         new_highlight = word.highlight_end + shift if word.highlight_end >= 0 else -1
+        tokens = None
         if self.tagger is not None and self._sentence_annotation:
-            new_furigana = generate_furigana(window.text, self.tagger)
-            new_reading = generate_reading(window.text, self.tagger)
+            _, kept = _window_cues(entries, index, prev_count, next_count, word.line_skip)
+            tokens = self._annotation_tokens([cue[2] for _, cue in kept])
+            new_furigana = generate_furigana_from_tokens(tokens, text=window.text)
+            new_reading = generate_reading_from_tokens(tokens)
         else:
             new_furigana = new_reading = ""
         if self.config.bold_target_in_sentence and new_start >= 0 and self.tagger is not None:
-            new_bolded, new_furi_bolded = self._bolded_pair(window.text, new_start, new_highlight, new_end)
+            new_bolded, new_furi_bolded = self._bolded_pair(window.text, tokens, new_start, new_highlight, new_end)
         else:
             new_bolded = new_furi_bolded = ""
         return dataclasses.replace(
@@ -1190,6 +1260,7 @@ class WordFilterService:
             sentence_furigana_bolded=new_furi_bolded,
             sentence_candidates=[],
             line_expansion=(0, 0),
+            line_skip=(),
         )
 
     @staticmethod

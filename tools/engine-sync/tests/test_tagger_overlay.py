@@ -6,6 +6,7 @@ from pathlib import Path
 import threading
 import time
 import unittest
+import unittest.mock
 
 TAGGER_PATH = (
     Path(__file__).parents[3] / "app/src/main/python/anki_miner/services/tagger.py"
@@ -103,6 +104,48 @@ class TaggerOverlayTests(unittest.TestCase):
         self.assertEqual(1, builds)
         self.assertEqual(1, maximum)
         self.assertEqual(["猫"] * 6, sorted(results))
+
+    def test_an_engine_without_prefetch_keeps_the_per_line_path(self) -> None:
+        # Desktop 9fdd4a0a9: the parser reads can_prefetch on every LockedTagger;
+        # __getattr__ must never answer it, or a backend without it raises.
+        tagger = _load_tagger()
+        self.assertFalse(tagger.LockedTagger(object()).can_prefetch)
+        # A Mock answers every attribute on the instance, never on its class.
+        self.assertFalse(tagger.LockedTagger(unittest.mock.Mock()).can_prefetch)
+
+    def test_prefetch_and_discard_run_under_the_parse_lock(self) -> None:
+        tagger = _load_tagger()
+        lock = tagger.LockedTagger._parse_lock
+        seen: list[tuple[str, object, bool]] = []
+
+        class BatchEngine:
+            def __call__(self, text: str) -> str:
+                return text
+
+            def prefetch(self, texts: list[str]) -> None:
+                seen.append(("prefetch", list(texts), lock._is_owned()))
+
+            def discard_prefetch(self) -> None:
+                seen.append(("discard", None, lock._is_owned()))
+
+        locked = tagger.LockedTagger(BatchEngine())
+        self.assertTrue(locked.can_prefetch)
+        locked.prefetch(["a", "b"])
+        locked.discard_prefetch()
+
+        self.assertEqual([("prefetch", ["a", "b"], True), ("discard", None, True)], seen)
+        self.assertEqual(256, tagger.PREFETCH_BATCH)
+
+    def test_prefetched_results_hand_out_one_result_per_occurrence(self) -> None:
+        tagger = _load_tagger()
+        results = tagger.PrefetchedResults()
+        results.add(["a", "b", "a"], ["a1", "b1", "a2"])
+
+        self.assertEqual("a1", results.take("a"))
+        self.assertEqual("a2", results.take("a"))
+        self.assertIsNone(results.take("a"))
+        results.clear()
+        self.assertIsNone(results.take("b"))
 
 
 if __name__ == "__main__":

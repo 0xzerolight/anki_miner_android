@@ -1905,6 +1905,7 @@ def _desktop_known_vocabulary(
     findNotes on is desktop's own code, resolver included.
     """
     from anki_miner.config import AnkiMinerConfig
+    from anki_miner.exceptions import AnkiConnectionError
     from anki_miner.services import anki_service as anki_service_module
 
     names = {entry["modelId"]: (entry["name"], entry["fieldNames"]) for entry in note_types}
@@ -1925,6 +1926,10 @@ def _desktop_known_vocabulary(
     by_id = {row["noteId"]: row for row in rows}
 
     def post_action(_url: str, action: str, params: dict[str, Any] | None = None, **_kwargs: object) -> object:
+        if action == "getActiveProfile":
+            # Desktop's note cache (anki_note_cache) is AnkiConnect-only; refused,
+            # it falls back to the full findNotes/notesInfo read below.
+            raise AnkiConnectionError("not modelled")
         assert params is not None
         if action == "findNotes":
             assert params["query"] == "deck:*"

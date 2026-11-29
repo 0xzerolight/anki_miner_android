@@ -37,7 +37,8 @@ import posixpath
 import re
 import zipfile
 import zlib
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlsplit
@@ -87,7 +88,7 @@ _FONT_MEDIA_TYPES = frozenset(f"font/{ext[1:]}" for ext in _FONT_EXTS) | frozens
 
 # Subtrees whose text is never body prose (ruby readings live in rt/rp).
 _SKIP_TAGS = frozenset({"script", "style", "head", "rt", "rp"})
-# Closing one of these — or a <br> — ends a paragraph.
+# Opening or closing one of these — or a <br> — ends a paragraph.
 _BLOCK_TAGS = frozenset(
     {
         "p",
@@ -106,6 +107,11 @@ _BLOCK_TAGS = frozenset(
         "th",
         "figure",
         "figcaption",
+        "dt",
+        "dd",
+        "pre",
+        "tr",
+        "caption",
     }
 )
 
@@ -280,6 +286,9 @@ def load(
 
         index = 0
         content_i = 0
+        # The label a spine file the TOC does not list continues (a chapter
+        # split over several files); None until the first listed file.
+        carried: str | None = None
         gaiji_total = 0
         matter_skipped = 0
         for idref in spine_idrefs:
@@ -329,13 +338,29 @@ def load(
             if in_zone and _is_matter_typed(body):
                 matter_skipped += 1
                 continue
+            anchors = chapter_map.get(entry)
+            if anchors:
+                label = anchors.get("", next(iter(anchors.values())))
+            else:
+                label = carried if carried is not None else f"ch.{content_i}"
             ruby: list[list[tuple[str, str]]] = []
-            paragraphs, gaiji = _walk_body(body, cancel_check=cancel_check, line_join=_line_join(rules), ruby_out=ruby)
+            labels: list[str] = []
+            paragraphs, gaiji = _walk_body(
+                body,
+                cancel_check=cancel_check,
+                line_join=_line_join(rules),
+                ruby_out=ruby,
+                chapter=label,
+                anchors=anchors,
+                labels_out=labels,
+            )
+            if anchors or carried is not None:
+                carried = labels[-1] if labels else label
             gaiji_total += gaiji
-            label = chapter_map.get(entry, f"ch.{content_i}")
             content_i += 1
-            for para, para_ruby in zip(paragraphs, ruby, strict=True):
+            for para, para_ruby, label in zip(paragraphs, ruby, labels, strict=True):
                 raise_if_cancelled(cancel_check, READING_CANCELLED)
+                printed = Counter(base for base, _reading in para_ruby)
                 for sentence in split_sentences(para, rules=rules):
                     raise_if_cancelled(cancel_check, READING_CANCELLED)
                     doc.units.append(
@@ -344,7 +369,14 @@ def load(
                             index=index,
                             location_label=label,
                             image_ref=cover_ref,
-                            ruby=tuple(dict.fromkeys(pair for pair in para_ruby if pair[0] in sentence)),
+                            # A base the sentence holds more often than the paragraph's ruby
+                            # covers it (人 beside mono-ruby 人間) may land on an occurrence
+                            # it was not printed over, so it is dropped there.
+                            ruby=tuple(
+                                dict.fromkeys(
+                                    pair for pair in para_ruby if 0 < sentence.count(pair[0]) <= printed[pair[0]]
+                                )
+                            ),
                         )
                     )
                     index += 1
@@ -383,11 +415,14 @@ def _local(el) -> str:
     return tag.rpartition("}")[2].lower()
 
 
-def _parse_xml(data: bytes):
+def _xml_parser():
+    return etree.XMLParser(recover=True, resolve_entities=False, load_dtd=False, no_network=True)
+
+
+def _parse_xml(data: bytes, parser=None):
     """Recovering, network-free XML parse; ``None`` if nothing usable comes out."""
-    parser = etree.XMLParser(recover=True, resolve_entities=False, load_dtd=False, no_network=True)
     try:
-        return etree.fromstring(data, parser)
+        return etree.fromstring(data, parser if parser is not None else _xml_parser())
     except etree.XMLSyntaxError as exc:
         # DEBUG: a recovering parser that still gives up means the member is
         # not XML at all, and the caller only reports "no usable body".
@@ -796,13 +831,37 @@ def _is_cover_typed(root, body) -> bool:
     return False
 
 
+def _xml_parse_was_lossy(parser) -> bool:
+    """Whether recovery reshaped the tree or an entity was left unresolved.
+
+    An HTML-syntax file's unclosed ``<br>``/``<img>`` swallows the text after
+    it, and a named entity (``&eacute;``) that the unloaded DTD would define
+    stays an ``_Entity`` node that carries no text.
+    """
+    return any(
+        err.domain_name == "PARSER"
+        and (err.level >= etree.ErrorLevels.ERROR or err.type_name == "WAR_UNDECLARED_ENTITY")
+        for err in parser.error_log
+    )
+
+
 def _parse_content(raw: bytes):
-    """Return ``(body_element_or_None, is_cover_typed)`` for one spine file."""
-    root = _parse_xml(raw)
+    """Return ``(body_element_or_None, is_cover_typed)`` for one spine file.
+
+    A file the XML parse cannot read faithfully is read with ``lxml.html``,
+    which knows the HTML entity table and void elements and loads no DTD.
+    """
+    parser = _xml_parser()
+    root = _parse_xml(raw, parser)
     body = _find_body(root)
-    if body is None:
+    if body is None or _xml_parse_was_lossy(parser):
+        # XML's default is UTF-8 where libxml2's HTML parser assumes Latin-1;
+        # a BOM it detects itself.
+        encoding = None
+        if root is not None and not raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            encoding = root.getroottree().docinfo.encoding
         try:
-            root = html.document_fromstring(raw)
+            root = html.document_fromstring(raw, parser=html.HTMLParser(encoding=encoding))
         except (etree.ParserError, etree.XMLSyntaxError, ValueError) as exc:
             # DEBUG: last rung of the parse ladder, so this chapter contributes
             # nothing; without it a book that mines zero words has no trace.
@@ -854,20 +913,27 @@ def _walk_body(
     cancel_check: _CancelCheck | None = None,
     line_join: str = "",
     ruby_out: list[list[tuple[str, str]]] | None = None,
+    chapter: str = "",
+    anchors: Mapping[str, str] | None = None,
+    labels_out: list[str] | None = None,
 ) -> tuple[list[str], int]:
     """Depth-first text walk → (paragraphs, gaiji-image count).
 
     Ruby/script/style subtrees are skipped; ``<img>`` counts toward gaiji and
-    contributes no text; a paragraph flushes on a block close or ``<br>``, then
+    contributes no text; a paragraph flushes on a block open or close or ``<br>``, then
     has its leading whitespace (incl. U+3000) stripped and empties dropped.
     ``line_join`` replaces each source line wrap inside a paragraph
     (:func:`_line_join`). With ``ruby_out``, one list of :func:`_ruby_pair`
     pairs is appended per kept paragraph, in step with the paragraphs (SK-31).
+    With ``labels_out``, each kept paragraph's chapter label is appended: it
+    starts as ``chapter`` and switches at an element whose id ``anchors`` maps
+    to a TOC label (several chapters in one file, addressed by fragment).
     """
     paragraphs: list[str] = []
     buf: list[str] = []
     hints: list[tuple[str, str]] = []
     gaiji = 0
+    current = chapter
 
     def flush() -> None:
         if not buf:
@@ -879,20 +945,29 @@ def _walk_body(
             paragraphs.append(text)
             if ruby_out is not None:
                 ruby_out.append(list(hints))
+            if labels_out is not None:
+                labels_out.append(current)
         hints.clear()
 
     def visit(el) -> None:
-        nonlocal gaiji
+        nonlocal gaiji, current
         raise_if_cancelled(cancel_check, READING_CANCELLED)
         name = _local(el)
         if not name or name in _SKIP_TAGS:
             return  # comment/PI or skipped subtree — tail handled by the caller
+        el_id = el.get("id")
+        if anchors and el_id and el_id in anchors:
+            if name in _BLOCK_TAGS:
+                flush()  # the paragraph before a chapter's heading keeps the previous label
+            current = anchors[el_id]
         if name == "br":
             flush()
             return
         if name == "img":
             gaiji += 1
             return
+        if name in _BLOCK_TAGS:
+            flush()  # inline text before a block is a paragraph of its own
         if name == "ruby" and ruby_out is not None:
             pair = _ruby_pair(el)
             if pair is not None:
@@ -925,9 +1000,13 @@ def _load_chapters(
     warnings: list[str],
     account_member: _AccountMember,
     cancel_check: _CancelCheck | None,
-) -> tuple[dict[str, str], set[str]]:
-    """Chapter labels by spine entry, and the EPUB3 landmarks' matter entries (TS-08)."""
-    entries: list[tuple[str, str]] = []
+) -> tuple[dict[str, dict[str, str]], set[str]]:
+    """Chapter labels by spine entry and fragment id, and the EPUB3 landmarks' matter entries (TS-08).
+
+    Fragment ``""`` names the whole file; within one file the TOC's first
+    entry for each fragment wins.
+    """
+    entries: list[tuple[str, str, str]] = []
     landmarks: set[str] = set()
     nav_href = None
     for href, _mt, props in manifest.values():
@@ -950,13 +1029,18 @@ def _load_chapters(
                 cancel_check,
             )
 
-    usable = [(t, lbl) for (t, lbl) in entries if lbl and lbl not in _BOILERPLATE_LABELS]
+    usable = [(t, frag, lbl) for (t, frag, lbl) in entries if lbl and lbl not in _BOILERPLATE_LABELS]
     if len(usable) < 2:
         return {}, landmarks
-    chapter_map: dict[str, str] = {}
-    for target, label in usable:
-        chapter_map.setdefault(target, label)
+    chapter_map: dict[str, dict[str, str]] = {}
+    for target, fragment, label in usable:
+        chapter_map.setdefault(target, {}).setdefault(fragment, label)
     return chapter_map, landmarks
+
+
+def _fragment(href: str) -> str:
+    """The ``#fragment`` id of a nav/NCX target, ``""`` when it names the whole file."""
+    return unquote(href.partition("#")[2])
 
 
 def _parse_nav(
@@ -967,8 +1051,8 @@ def _parse_nav(
     warnings: list[str],
     account_member: _AccountMember,
     cancel_check: _CancelCheck | None,
-) -> tuple[list[tuple[str, str]], set[str]]:
-    """The toc nav's ``(target, label)`` entries, and the landmarks nav's matter targets (TS-08)."""
+) -> tuple[list[tuple[str, str, str]], set[str]]:
+    """The toc nav's ``(target, fragment, label)`` entries, and the landmarks nav's matter targets (TS-08)."""
     nav_entry = _resolve(opf_dir, nav_href)
     if nav_entry not in names:
         return [], set()
@@ -1007,7 +1091,7 @@ def _parse_nav(
         chosen = navs[0]
     if chosen is None:
         return [], landmarks
-    out: list[tuple[str, str]] = []
+    out: list[tuple[str, str, str]] = []
     for a in chosen.iter():
         raise_if_cancelled(cancel_check, READING_CANCELLED)
         if _local(a) != "a":
@@ -1016,7 +1100,7 @@ def _parse_nav(
         if not href:
             continue
         label = "".join(a.itertext()).strip()
-        out.append((_resolve(nav_dir, href), label))
+        out.append((_resolve(nav_dir, href), _fragment(href), label))
     return out, landmarks
 
 
@@ -1028,7 +1112,7 @@ def _parse_ncx(
     warnings: list[str],
     account_member: _AccountMember,
     cancel_check: _CancelCheck | None,
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, str, str]]:
     ncx_entry = _resolve(opf_dir, ncx_href)
     if ncx_entry not in names:
         return []
@@ -1050,7 +1134,7 @@ def _parse_ncx(
     if root is None:
         return []
     ncx_dir = posixpath.dirname(ncx_entry)
-    out: list[tuple[str, str]] = []
+    out: list[tuple[str, str, str]] = []
     for point in root.iter():
         raise_if_cancelled(cancel_check, READING_CANCELLED)
         if _local(point) != "navpoint":
@@ -1064,7 +1148,7 @@ def _parse_ncx(
             elif name == "content" and src is None:
                 src = sub.get("src")
         if src:
-            out.append((_resolve(ncx_dir, src), label or ""))
+            out.append((_resolve(ncx_dir, src), _fragment(src), label or ""))
     return out
 
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 
-FIXTURE_SHA256 = "a3ce22ca96e7dab7889fe2c6f0c9e657e589d37fd68b31005585104d1a497efa"
+FIXTURE_SHA256 = "f0f55b47da53e5783ae6cffa3df0cd2d21c9c9755eebf8af52a97dc441421320"
 SECTIONS = (
     "tokenization",
     "morphology",

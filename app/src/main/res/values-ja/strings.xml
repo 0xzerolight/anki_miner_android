@@ -615,6 +615,7 @@
     <string name="known_words_format_migaku_legacy">Migaku 旧アドオンのバックアップ</string>
     <string name="known_words_format_ankimorphs">AnkiMorphs の既知形態素</string>
     <string name="known_words_format_migaku_csv">Migaku の単語エクスポート (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">Anki Miner の既知単語エクスポート</string>
     <string name="known_words_format_generic">プレーンな単語リスト</string>
     <string name="known_words_format_unknown">認識できない形式</string>
     <string name="known_words_import_confirm">インポート</string>

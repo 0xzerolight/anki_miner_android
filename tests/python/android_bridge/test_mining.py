@@ -2000,6 +2000,7 @@ def test_runtime_composition_injects_only_android_video_services(
 ) -> None:
     pytest.importorskip("requests", reason="runtime dependency lane")
     from anki_miner.languages.registry import get_profile
+    from anki_miner.utils.ja_normalize import chinese_style_lines, is_chinese_line, strip_caption_labels
 
     modules = {
         name: importlib.import_module(name)
@@ -2075,10 +2076,21 @@ def test_runtime_composition_injects_only_android_video_services(
             form_lookup: object,
             force_include: object,
             has_target_script: object,
+            skip_line: object,
+            strip_labels: object,
+            skip_style_lines: object,
+            name_piece_rejects: object,
         ) -> None:
             # Desktop _create_subtitle_parser: the ja parser gets ja's script gate,
-            # which drops the romaji line of a two-line cue (4a7fa95d6).
+            # which drops the romaji line of a two-line cue (4a7fa95d6), the
+            # Chinese-line and Chinese-style skips (58c87cc64, dfac94217), the
+            # sound-label strip (cd2abcf5b) and the UniDic name-piece rejects
+            # (496a0d371).
             assert has_target_script == get_profile("ja").script.contains_target_script
+            assert skip_line is is_chinese_line
+            assert strip_labels is strip_caption_labels
+            assert skip_style_lines is chinese_style_lines
+            assert name_piece_rejects is True
             assert term_lookup is expected_term_lookup
             assert reading_lookup is expected_reading_lookup
             assert kana_attest_lookup is expected_kana_attest_lookup
@@ -2093,9 +2105,19 @@ def test_runtime_composition_injects_only_android_video_services(
             self.tagger = tagger
             events.append("subtitle-parser")
 
+        def _tagger(self) -> object:
+            return self.tagger
+
+        def sentence_display_tokens(self, sentence: str) -> list[object]:
+            return []
+
     class WordFilter:
-        def __init__(self, config: object, *, tagger: object) -> None:
-            assert tagger is expected_tagger
+        def __init__(self, config: object, *, tagger_source: object, sentence_tokens: object) -> None:
+            # Desktop create_services: the filter reaches the parser's engine at
+            # use, never pinning it (b8f4ae41b), and regenerates sentences from
+            # the parser's display stream (db3be21e8).
+            assert tagger_source() is expected_tagger
+            assert sentence_tokens.__func__ is SubtitleParser.sentence_display_tokens
             events.append("word-filter")
 
     class MediaExtractor:

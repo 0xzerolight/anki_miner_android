@@ -4,6 +4,7 @@ import html
 import re
 import unicodedata
 from collections.abc import Callable, Iterable
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from anki_miner.utils.furigana_distribute import distribute_furigana
@@ -63,13 +64,15 @@ def clean_subtitle_text(
     *,
     normalize: Callable[[str], str] | None = None,
     has_target_script: Callable[[str], bool] | None = None,
+    strip_labels: Callable[[str], str] | None = None,
 ) -> str:
     """Remove formatting tags, then Japanese-normalize for tokenization.
 
     Markup stripping runs first, then one ``html.unescape`` pass, then
     :func:`normalize_for_tokenization` (halfwidth katakana → fullwidth, NFC combining-mark
     composition, CJK-compat and radical NFKD folding) and the minimal kanji-variant map
-    (𠮟 → 叱). Physical lines stay separate through normalization and are
+    (𠮟 → 叱). The Japanese pair also deletes invisible format characters
+    first. Physical lines stay separate through normalization and are
     annotation-stripped (:func:`strip_inline_annotations`) before whitespace is
     flattened. The returned string *is* the stored card sentence; for Japanese
     it is also the exact text MeCab tokenizes, so token offsets, dedup keys, and
@@ -88,11 +91,18 @@ def clean_subtitle_text(
     bilingual-cue drop (:func:`_drop_other_script_lines`). ``None`` — every
     language whose factory does not opt in — is byte-identical.
 
+    ``strip_labels`` is a mining language's own rule for labels that are not
+    speech (ja: a 〔…〕 group that names a sound). It reads the normalized cue
+    with its physical lines still apart, before the annotation strip, so a
+    speaker tag behind a deleted label is at its line's start. ``None`` is
+    byte-identical.
+
     Args:
         text: Raw subtitle text with possible formatting tags
         normalize: The mining language's normaliser, or None for the Japanese pair
         has_target_script: The mining language's script gate, or None to keep
             every physical line of a cue
+        strip_labels: The mining language's non-speech label strip, or None
 
     Returns:
         Cleaned, normalized text without formatting tags or annotations
@@ -104,10 +114,16 @@ def clean_subtitle_text(
     text = html.unescape(text)
     if normalize is None:
         # Japanese pre-tokenization normalization (see anki_miner.utils.ja_normalize).
-        text = normalize_for_tokenization(text)
+        # Format characters first: a left-to-right mark (streaming-service
+        # captions put one before a bracket) is invisible on the card and a
+        # symbol to the tagger. Japanese only: Persian writes a zero-width
+        # non-joiner inside a word, and Arabic and Hebrew lines carry bidi marks.
+        text = normalize_for_tokenization(strip_format_chars(text))
         text = standardize_kanji_variants(text)
     else:
         text = normalize(text)
+    if strip_labels is not None:
+        text = strip_labels(text)
     text = strip_inline_annotations(text)
     if has_target_script is not None:
         text = _drop_other_script_lines(text, has_target_script)
@@ -340,13 +356,13 @@ def katakana_to_hiragana(text: str) -> str:
     Returns:
         Text with katakana converted to hiragana
     """
-    result = []
-    for ch in text:
-        if "ァ" <= ch <= "ヶ":
-            result.append(chr(ord(ch) - 0x60))
-        else:
-            result.append(ch)
-    return "".join(result)
+    return text.translate(_KATAKANA_TO_HIRAGANA)
+
+
+#: ァ..ヶ to the hiragana 0x60 below, for ``str.translate``.
+_KATAKANA_TO_HIRAGANA: dict[int, int] = {
+    code_point: code_point - 0x60 for code_point in range(ord("ァ"), ord("ヶ") + 1)
+}
 
 
 def hiragana_to_katakana(text: str) -> str:
@@ -399,6 +415,20 @@ def is_kana_only(text: str) -> bool:
     for free.
     """
     return bool(text) and all("ぁ" <= ch <= "ゖ" or "ァ" <= ch <= "ヺ" or ch in "ー・ゝゞヽヾ" for ch in text)
+
+
+def is_plain_kana(text: object) -> bool:
+    """True iff ``text`` is only plain hiragana/katakana letters and ー.
+
+    Such a surface is its own reading. Iteration marks (ゝゞヽヾ), ・ and the
+    counter kana ヵヶゕゖ are excluded: their reading depends on context
+    (いすゞ → イスズ, 3ヶ月 → カ), so the tagger's kana stands.
+    """
+    return (
+        isinstance(text, str)
+        and bool(text)
+        and all("ぁ" <= ch <= "ゔ" or "ァ" <= ch <= "ヴ" or ch == "ー" for ch in text)
+    )
 
 
 # Internal alias predating the public export; existing private-name callers
@@ -478,46 +508,58 @@ def _format_furigana(surface: str, reading: str) -> str:
     return result
 
 
-def _leads_with_bracket(rendered: str) -> bool:
-    """True iff a ``_format_furigana`` render starts with a kanji ruby segment.
+def _render_furigana_token(token: Any) -> tuple[str, bool]:
+    """Render one token without its cross-token Anki delimiter.
 
-    Only then does a token-separator space serve its purpose (binding the
-    leading ``[...]`` to this token's kanji instead of the previous run). A
-    plain-leading render (``しっぽ 切[き]り``) must NOT get one — Anki's furigana
-    filter only consumes a space directly before a ``X[...]`` group, so a space
-    before plain kana renders literally on the card (audit F6: トカゲの しっぽ).
-    Literal ``[`` surfaces likewise have no kanji-bearing base and must not be
-    mistaken for a generated ruby group.
+    Returns ``(rendered, leads_with_ruby)``. ``leads_with_ruby`` is True iff the
+    render came from ``_format_furigana`` and its first segment is a ruby group
+    (``3[さん]か 月[げつ]``, ``卒業[そつぎょう]``). Only then does a token-separator
+    space serve its purpose (binding the leading ``[...]`` to this token's base
+    instead of the previous run). A plain-leading render (``しっぽ 切[き]り``) must
+    NOT get one — Anki's furigana filter only consumes a space directly before a
+    ``X[...]`` group, so a space before plain kana renders literally on the card
+    (audit F6: トカゲの しっぽ). A surface returned as-is (no kanji, or no usable
+    kana) is never ruby-led, so a literal ``[`` is never mistaken for a ruby group.
     """
-    bracket = rendered.find("[")
-    if bracket == -1:
-        return False
-    space = rendered.find(" ")
-    return any(_is_kanji(char) for char in rendered[:bracket]) and (space == -1 or bracket < space)
-
-
-def _render_furigana_token(token: Any) -> str:
-    """Render one token without its cross-token Anki delimiter."""
     surface: str = token.surface
-    if not any(_is_kanji(c) for c in surface):
-        return surface
+    if not _surface_has_kanji(surface):
+        return surface, False
     try:
         kana = token.feature.kana
     except AttributeError:
-        return surface
+        return surface, False
     if not kana:
-        return surface
+        return surface, False
+    return _render_kana_furigana(surface, kana)
+
+
+@lru_cache(maxsize=16384)
+def _surface_has_kanji(surface: str) -> bool:
+    """Whether a token surface holds a kanji (``_is_kanji``), memoized per surface."""
+    return any(_is_kanji(c) for c in surface)
+
+
+@lru_cache(maxsize=16384)
+def _render_kana_furigana(surface: str, kana: str) -> tuple[str, bool]:
+    """The rest of :func:`_render_furigana_token` for a kanji surface with a kana reading.
+
+    A function of the two strings alone, memoized: a sentence's tokens are rendered
+    again for each word mined from it.
+    """
     hiragana = katakana_to_hiragana(kana)
     if hiragana == surface:
-        return surface
-    return _format_furigana(surface, hiragana)
+        return surface, False
+    rendered = _format_furigana(surface, hiragana)
+    bracket = rendered.find("[")
+    space = rendered.find(" ")
+    return rendered, bracket > 0 and (space == -1 or bracket < space)
 
 
 def _source_aligned_furigana_parts(
     tokens: Iterable[Any], text: str | None
-) -> tuple[list[tuple[str, int, int, int, str]], str, int]:
-    """Pair rendered tokens with source gaps omitted by MeCab."""
-    parts: list[tuple[str, int, int, int, str]] = []
+) -> tuple[list[tuple[str, int, int, int, str, bool]], str, int]:
+    """Pair rendered tokens (and their ruby-led flag) with source gaps omitted by MeCab."""
+    parts: list[tuple[str, int, int, int, str, bool]] = []
     cursor = 0
     for token in tokens:
         surface: str = token.surface
@@ -533,7 +575,7 @@ def _source_aligned_furigana_parts(
                 idx = cursor
             gap = text[cursor:idx]
         tok_end = idx + len(surface)
-        parts.append((gap, gap_start, idx, tok_end, _render_furigana_token(token)))
+        parts.append((gap, gap_start, idx, tok_end, *_render_furigana_token(token)))
         cursor = tok_end
     trailing = "" if text is None else text[cursor:]
     return parts, trailing, cursor
@@ -558,13 +600,13 @@ def generate_furigana_from_tokens(tokens: Iterable[Any], *, text: str | None = N
     result: list[str] = []
     out_has_content = False
     parts, trailing, _ = _source_aligned_furigana_parts(tokens, text)
-    for gap, _, _, _, formatted in parts:
+    for gap, _, _, _, formatted, leads_with_ruby in parts:
         result.append(gap)
         out_has_content = out_has_content or bool(gap)
         # Source whitespace and Anki's disposable ruby delimiter are separate.
         # Yomitan likewise emits unmatched text verbatim, then one leading
         # delimiter per reading group (anki-note-builder.js:createFuriganaPlain).
-        prefix = " " if out_has_content and _leads_with_bracket(formatted) else ""
+        prefix = " " if out_has_content and leads_with_ruby else ""
         result.append(f"{prefix}{formatted}")
         out_has_content = out_has_content or bool(formatted)
     result.append(trailing)
@@ -610,7 +652,10 @@ def generate_reading_from_tokens(tokens: Iterable[Any]) -> str:
             kana = token.feature.kana
         except AttributeError:
             kana = None
-        if kana:
+        if is_plain_kana(surface):
+            # A kana surface is its own reading (unidic-lite: キツい kana=キチイ).
+            result.append(katakana_to_hiragana(surface))
+        elif kana:
             result.append(katakana_to_hiragana(kana))
         else:
             result.append(surface)
@@ -732,7 +777,7 @@ def wrap_target_furigana_from_tokens(text: str, tokens: Iterable[Any], start: in
             if source_slice:
                 bucket.append(html.escape(source_slice))
 
-    for gap, gap_start, tok_start, tok_end, formatted in parts:
+    for gap, gap_start, tok_start, tok_end, formatted, leads_with_ruby in parts:
         append_source_gap(gap, gap_start)
         out_has_content = out_has_content or bool(gap)
 
@@ -744,17 +789,24 @@ def wrap_target_furigana_from_tokens(text: str, tokens: Iterable[Any], start: in
         else:
             # Token overlaps the bold window. The window covers the mined
             # morpheme plus (for verbs/adjectives) its trailing auxiliary
-            # tokens — highlight_end is raw-token-boundary aligned, so
-            # every overlapping token is fully contained and the body may
-            # legitimately hold several tokens (蒔い + た). Partial overlap
-            # would only happen if offsets were assigned incorrectly —
-            # treat as containment to keep the output well-formed.
+            # tokens, so the body may legitimately hold several tokens
+            # (蒔い + た). A chain can end inside a kana token (やめ|とけよ
+            # ends before よ, 笑っ|たって before って): that token has no ruby,
+            # so its text is cut at ``end`` as the plain sentence is. Any
+            # other partial overlap is treated as containment, which keeps
+            # a ruby group whole and the output well-formed.
             bucket = body
+            if tok_start < end < tok_end and formatted == text[tok_start:tok_end]:
+                cut = end - tok_start
+                body.append(html.escape(formatted[:cut]))
+                post.append(html.escape(formatted[cut:]))
+                out_has_content = True
+                continue
 
         # Syntax delimiter is independent from any source gap. For a leading
         # bold ruby it must stay inside <b>, adjacent to the base, so Anki's
         # filter consumes it; the source gap remains outside the tag.
-        prefix = " " if out_has_content and _leads_with_bracket(formatted) else ""
+        prefix = " " if out_has_content and leads_with_ruby else ""
         bucket.append(prefix)
         bucket.append(html.escape(formatted))
         if formatted:

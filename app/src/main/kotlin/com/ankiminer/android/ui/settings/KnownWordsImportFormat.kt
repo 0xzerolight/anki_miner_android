@@ -21,6 +21,7 @@ internal enum class KnownWordsImportFormat(
     MIGAKU_LEGACY("migaku_legacy", R.string.known_words_format_migaku_legacy),
     ANKIMORPHS("ankimorphs", R.string.known_words_format_ankimorphs),
     MIGAKU_CSV("migaku_csv", R.string.known_words_format_migaku_csv),
+    ANKI_MINER_CSV("anki_miner_csv", R.string.known_words_format_anki_miner_csv),
     GENERIC("generic", R.string.known_words_format_generic),
     ;
 
