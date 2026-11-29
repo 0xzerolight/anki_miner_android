@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Ciutkan pratinjau video</string>
     <string name="curation_preview_expand_description">Luaskan pratinjau video</string>
     <string name="curation_preview_overlay_description">Hamparan subtitel</string>
+    <string name="curation_preview_subtitles_description">Tampilkan subtitel di atas video</string>
     <string name="curation_preview_cues_unavailable">Subtitel tidak tersedia untuk pratinjau</string>
     <string name="curation_preview_video_unsupported">Perangkat ini tidak dapat mendekode video ini (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Perangkat ini tidak dapat mendekode audio ini (%1$s)</string>
@@ -772,6 +773,15 @@
     <string name="settings_numbers">Angka</string>
     <string name="settings_mine_number_counters">Mining angka beserta kata penggolongnya</string>
     <string name="settings_mine_number_counters_help">Membuat kartu untuk angka beserta kata penggolongnya, dibaca dengan perubahan bunyinya (3本 さんぼん, 4人 よにん) dan didefinisikan oleh kata penggolong. Satu kartu per angka.</string>
+    <string name="settings_grammar">Tata bahasa</string>
+    <string name="settings_mine_grammar_points">Mining pola tata bahasa</string>
+    <string name="settings_mine_grammar_points_help">Tata bahasa kalimat seperti んだ, でしょう, dan ください menjadi kartu.</string>
+    <string name="settings_mine_interjections">Mining interjeksi</string>
+    <string name="settings_mine_interjections_help">Interjeksi yang tercantum di kamus menjadi kartu: えっと, ねえ, あっ, ははは. Gagap dan bunyi tanpa entri kamus tidak pernah.</string>
+    <string name="settings_mine_person_names">Mining nama orang</string>
+    <string name="settings_mine_person_names_help">Nama orang menjadi kartu: 佐藤, 美咲, 山田太郎. Jika nonaktif, nama tidak pernah menjadi kartu, bahkan saat nama diri di-mining. Nama dalam daftar putih tetap di-mining.</string>
+    <string name="settings_mine_te_auxiliaries">Mining kata setelah bentuk て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく, dan くださる setelah て, serta いい setelah て atau ても, menjadi kartu: 見ていただく, 渡ってもいい. ている dan てしまう tidak pernah.</string>
     <string name="settings_bold_target">Tebalkan kata target dalam kalimat</string>
     <string name="settings_max_duration">Durasi kalimat maksimum (detik)</string>
     <string name="settings_max_characters">Karakter kalimat maksimum</string>

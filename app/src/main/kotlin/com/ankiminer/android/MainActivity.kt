@@ -36,6 +36,7 @@ import com.ankiminer.android.data.resources.InstalledAudioPack
 import com.ankiminer.android.data.resources.ResourceManagerState
 import com.ankiminer.android.data.settings.AppSettings
 import com.ankiminer.android.data.settings.AppSettingsRepository
+import com.ankiminer.android.data.settings.MediaWorkers
 import com.ankiminer.android.diagnostics.AnkiFaultRecorder
 import com.ankiminer.android.diagnostics.TesterDiagnosticsBuilder
 import com.ankiminer.android.diagnostics.currentTesterBuildIdentity
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
             audioTrackProbeOpener = app.audioTrackProbeLoader,
             secondarySubtitleEnabled = settings.map { it.secondarySubtitleEnabled },
             deckName = settings.map { it.deckName ?: AnkiMinerNoteModel.DEFAULT_DECK_NAME },
+            curationPreviewSettings = app.curationPreviewSettings,
         )
     }
     private val audioViewModelFactory by lazy {
@@ -145,6 +147,7 @@ class MainActivity : ComponentActivity() {
             undoManager = MiningRunUndoManagerFactory.create(app),
             audioTrackProbeOpener = app.audioTrackProbeLoader,
             deckName = settings.map { it.deckName ?: AnkiMinerNoteModel.DEFAULT_DECK_NAME },
+            curationPreviewSettings = app.curationPreviewSettings,
         )
     }
     private val setupViewModelFactory by lazy {
@@ -173,6 +176,7 @@ class MainActivity : ComponentActivity() {
             app.languageProfileSource,
             runtimeWorkState = app.runtimeWorkState,
             dictionaryUpdateActions = app.dictionaryUpdateCoordinator,
+            mediaWorkersDefault = MediaWorkers.device(),
         )
     }
     private val readingViewModelFactory by lazy {

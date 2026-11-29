@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Réduire l\'aperçu vidéo</string>
     <string name="curation_preview_expand_description">Agrandir l\'aperçu vidéo</string>
     <string name="curation_preview_overlay_description">Superposition des sous-titres</string>
+    <string name="curation_preview_subtitles_description">Afficher les sous-titres sur la vidéo</string>
     <string name="curation_preview_cues_unavailable">Sous-titres indisponibles pour l\'aperçu</string>
     <string name="curation_preview_video_unsupported">Cet appareil ne peut pas décoder cette vidéo (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Cet appareil ne peut pas décoder cet audio (%1$s)</string>
@@ -784,6 +785,15 @@
     <string name="settings_numbers">Nombres</string>
     <string name="settings_mine_number_counters">Extraire les nombres avec leurs classificateurs</string>
     <string name="settings_mine_number_counters_help">Crée une carte pour un nombre et son classificateur, lue avec ses changements de son (3本 さんぼん, 4人 よにん) et définie par le classificateur. Une carte par nombre.</string>
+    <string name="settings_grammar">Grammaire</string>
+    <string name="settings_mine_grammar_points">Extraire les points de grammaire</string>
+    <string name="settings_mine_grammar_points_help">La grammaire de phrase comme んだ, でしょう et ください devient des cartes.</string>
+    <string name="settings_mine_interjections">Extraire les interjections</string>
+    <string name="settings_mine_interjections_help">Les interjections que le dictionnaire recense deviennent des cartes : えっと, ねえ, あっ, ははは. Les bégaiements et les sons sans entrée dans le dictionnaire, jamais.</string>
+    <string name="settings_mine_person_names">Extraire les noms de personnes</string>
+    <string name="settings_mine_person_names_help">Les noms de personnes deviennent des cartes : 佐藤, 美咲, 山田太郎. Désactivé, un nom ne devient jamais une carte, même quand les noms propres sont extraits. Les noms de la liste blanche sont extraits dans tous les cas.</string>
+    <string name="settings_mine_te_auxiliaries">Extraire les mots après une forme en て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく et くださる après て, et いい après て ou ても, deviennent des cartes : 見ていただく, 渡ってもいい. ている et てしまう, jamais.</string>
     <string name="settings_bold_target">Mettre la cible en gras dans sa phrase</string>
     <string name="settings_max_duration">Durée maximale des phrases (secondes)</string>
     <string name="settings_max_characters">Nombre maximal de caractères par phrase</string>

@@ -140,6 +140,8 @@ fun VideoMiningScreen(
     onDismissAudioTrackPickerError: () -> Unit = {},
     onReturnToActiveRun: (() -> Unit)? = null,
     onMapFields: () -> Unit = {},
+    curationSubtitlesShown: Boolean = true,
+    onCurationSubtitlesShownChange: ((Boolean) -> Unit)? = null,
     labels: MediaMiningLabels = MediaMiningLabels.VIDEO,
     playerFactory: (Context) -> CurationPreviewPlayer =
         LocalMiningContentStyle.current.audioTrackCodes.let { codes ->
@@ -426,6 +428,8 @@ fun VideoMiningScreen(
                     definitionMaxHeight = definitionMaxHeight,
                     player = player,
                     mediaMaxHeight = mediaMaxHeight,
+                    subtitlesShown = curationSubtitlesShown,
+                    onSubtitlesShownChange = onCurationSubtitlesShownChange,
                 )
             } else {
                 setupItems(
@@ -791,6 +795,8 @@ private fun LazyListScope.curationItems(
     definitionMaxHeight: Dp,
     player: CurationPreviewPlayer?,
     mediaMaxHeight: Dp,
+    subtitlesShown: Boolean,
+    onSubtitlesShownChange: ((Boolean) -> Unit)?,
 ) {
     val curation = state.curation ?: return
     val enabled = !state.curationPending && !state.cancelPending
@@ -964,6 +970,8 @@ private fun LazyListScope.curationItems(
                         playerState = inlinePlayer,
                         maxSurfaceHeight = mediaMaxHeight,
                         cuesUnavailableTestTag = VideoMiningTestTags.CUES_UNAVAILABLE,
+                        subtitlesShown = subtitlesShown,
+                        onSubtitlesShownChange = onSubtitlesShownChange,
                     )
                 }
             }

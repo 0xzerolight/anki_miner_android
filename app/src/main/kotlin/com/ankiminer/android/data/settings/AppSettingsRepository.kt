@@ -335,6 +335,10 @@ class DataStoreAppSettingsRepository internal constructor(
                 candidate.setOrRemove(Keys.knownFromReviewedCards, value.knownFromReviewedCards)
                 candidate.setOrRemove(Keys.ignoreSuspendedCards, value.ignoreSuspendedCards)
                 candidate.setOrRemove(Keys.mineNumberCounters, value.mineNumberCounters)
+                candidate.setOrRemove(Keys.mineGrammarPoints, value.mineGrammarPoints)
+                candidate.setOrRemove(Keys.mineInterjections, value.mineInterjections)
+                candidate.setOrRemove(Keys.minePersonNames, value.minePersonNames)
+                candidate.setOrRemove(Keys.mineTeAuxiliaries, value.mineTeAuxiliaries)
                 candidate[Keys.secondarySubtitleEnabled] = value.secondarySubtitleEnabled
                 candidate.setOrRemove(Keys.pitchCategoryFormat, value.pitchCategoryFormat?.wireValue)
                 candidate.setOrRemove(Keys.maxParallelWorkers, value.maxParallelWorkers)
@@ -424,12 +428,14 @@ class DataStoreAppSettingsRepository internal constructor(
                 decoder.read(Keys.fieldMap, emptyMap(), FieldMapPreferenceCodec::decode) {
                     AppSettingsValidator.validate(AppSettings(language = storedLanguage, fieldMap = it))
                 }
+            // An earlier built-in default reads as unset (desktop 14aaea729), here and so for every
+            // parked language too: a stash entry is restored through this decode.
             val storedSubtitleRegex =
                 decoder.read(Keys.subtitleRegexFilter, null, { it }) { value ->
                     value?.let {
                         AppSettingsValidator.validate(AppSettings(subtitleRegexFilter = it))
                     }
-                }
+                }?.takeUnless { it in EngineDefaults.PREVIOUS_SUBTITLE_REGEX_FILTERS }
             val settings =
                 AppSettings(
                     setupWizardSeen = decoder.read(Keys.setupWizardSeen, false, { it }),
@@ -580,6 +586,10 @@ class DataStoreAppSettingsRepository internal constructor(
                     knownFromReviewedCards = decoder.read(Keys.knownFromReviewedCards, null, { it }),
                     ignoreSuspendedCards = decoder.read(Keys.ignoreSuspendedCards, null, { it }),
                     mineNumberCounters = decoder.read(Keys.mineNumberCounters, null, { it }),
+                    mineGrammarPoints = decoder.read(Keys.mineGrammarPoints, null, { it }),
+                    mineInterjections = decoder.read(Keys.mineInterjections, null, { it }),
+                    minePersonNames = decoder.read(Keys.minePersonNames, null, { it }),
+                    mineTeAuxiliaries = decoder.read(Keys.mineTeAuxiliaries, null, { it }),
                     secondarySubtitleEnabled =
                         decoder.read(Keys.secondarySubtitleEnabled, false, { it }),
                     pitchCategoryFormat =
@@ -803,6 +813,10 @@ class DataStoreAppSettingsRepository internal constructor(
             val knownFromReviewedCards = register(booleanPreferencesKey("known_from_reviewed_cards"))
             val ignoreSuspendedCards = register(booleanPreferencesKey("ignore_suspended_cards"))
             val mineNumberCounters = register(booleanPreferencesKey("mine_number_counters"))
+            val mineGrammarPoints = register(booleanPreferencesKey("mine_grammar_points"))
+            val mineInterjections = register(booleanPreferencesKey("mine_interjections"))
+            val minePersonNames = register(booleanPreferencesKey("mine_person_names"))
+            val mineTeAuxiliaries = register(booleanPreferencesKey("mine_te_auxiliaries"))
             val secondarySubtitleEnabled =
                 register(booleanPreferencesKey("secondary_subtitle_enabled"))
             val pitchCategoryFormat = register(stringPreferencesKey("pitch_category_format"))

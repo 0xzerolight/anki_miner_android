@@ -884,6 +884,31 @@ class AppSettingsTest {
     }
 
     @Test
+    fun grammarSwitchesReachTheSnapshotOnlyWhenSet() {
+        val set =
+            EngineSettingsSnapshotMapper.map(
+                AppSettings(
+                    mineGrammarPoints = false,
+                    mineInterjections = true,
+                    minePersonNames = true,
+                    mineTeAuxiliaries = false,
+                ),
+                emptyList(),
+            ).settings
+        val unset = EngineSettingsSnapshotMapper.map(AppSettings(), emptyList()).settings
+
+        assertEquals(
+            mapOf(
+                "mine_grammar_points" to BridgeJsonValue.Bool(false),
+                "mine_interjections" to BridgeJsonValue.Bool(true),
+                "mine_person_names" to BridgeJsonValue.Bool(true),
+                "mine_te_auxiliaries" to BridgeJsonValue.Bool(false),
+            ),
+            set - unset.keys,
+        )
+    }
+
+    @Test
     fun secondarySubtitleToggleNeverReachesTheEngine() {
         // Kotlin-only: it gates the Video tab's second picker. The engine never reads it and the
         // bridge rejects it as an unknown config field.

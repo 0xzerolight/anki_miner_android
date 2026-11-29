@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">動画プレビューを折りたたむ</string>
     <string name="curation_preview_expand_description">動画プレビューを展開</string>
     <string name="curation_preview_overlay_description">字幕オーバーレイ</string>
+    <string name="curation_preview_subtitles_description">動画の上に字幕を表示</string>
     <string name="curation_preview_cues_unavailable">プレビュー用の字幕を利用できません</string>
     <string name="curation_preview_video_unsupported">この動画はこの端末でデコードできません（%1$s）</string>
     <string name="curation_preview_audio_unsupported">この音声はこの端末でデコードできません（%1$s）</string>
@@ -775,6 +776,15 @@
     <string name="settings_numbers">数字</string>
     <string name="settings_mine_number_counters">数字を助数詞と一緒にマイニング</string>
     <string name="settings_mine_number_counters_help">数字と助数詞の組み合わせのカードを作ります。読みは音の変化を反映し（3本 さんぼん、4人 よにん）、意味は助数詞で示します。数字ごとに 1 枚です。</string>
+    <string name="settings_grammar">文法</string>
+    <string name="settings_mine_grammar_points">文法項目をマイニング</string>
+    <string name="settings_mine_grammar_points_help">んだ、でしょう、ください などの文の文法をカードにします。</string>
+    <string name="settings_mine_interjections">感動詞をマイニング</string>
+    <string name="settings_mine_interjections_help">辞書に載っている感動詞をカードにします：えっと、ねえ、あっ、ははは。辞書にない言いよどみや音はカードにしません。</string>
+    <string name="settings_mine_person_names">人名をマイニング</string>
+    <string name="settings_mine_person_names_help">人名をカードにします：佐藤、美咲、山田太郎。オフにすると、固有名詞をマイニングする場合でも人名はカードになりません。ホワイトリストの名前はどちらの場合もマイニングします。</string>
+    <string name="settings_mine_te_auxiliaries">て形の後の語をマイニング</string>
+    <string name="settings_mine_te_auxiliaries_help">て の後の やる・いただく・くださる と、て や ても の後の いい をカードにします：見ていただく、渡ってもいい。ている と てしまう はカードにしません。</string>
     <string name="settings_bold_target">例文内の対象語を太字に</string>
     <string name="settings_max_duration">例文の最大再生時間(秒)</string>
     <string name="settings_max_characters">例文の最大文字数</string>

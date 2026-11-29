@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">收合影片預覽</string>
     <string name="curation_preview_expand_description">展開影片預覽</string>
     <string name="curation_preview_overlay_description">字幕疊加</string>
+    <string name="curation_preview_subtitles_description">在影片上顯示字幕</string>
     <string name="curation_preview_cues_unavailable">無可供預覽的字幕</string>
     <string name="curation_preview_video_unsupported">此裝置無法解碼此影片（%1$s）</string>
     <string name="curation_preview_audio_unsupported">此裝置無法解碼此音訊（%1$s）</string>
@@ -772,6 +773,15 @@
     <string name="settings_numbers">數字</string>
     <string name="settings_mine_number_counters">採集時把數字和量詞一起收錄</string>
     <string name="settings_mine_number_counters_help">為數字及其量詞製作卡片，讀音包含音變（3本 さんぼん、4人 よにん），釋義取自量詞。每個數字一張卡片。</string>
+    <string name="settings_grammar">文法</string>
+    <string name="settings_mine_grammar_points">採集時收錄文法點</string>
+    <string name="settings_mine_grammar_points_help">んだ、でしょう、ください 等句子文法會製成卡片。</string>
+    <string name="settings_mine_interjections">採集時收錄感嘆詞</string>
+    <string name="settings_mine_interjections_help">辭典收錄的感嘆詞會製成卡片：えっと、ねえ、あっ、ははは。結巴和辭典中沒有詞條的聲音一律不會。</string>
+    <string name="settings_mine_person_names">採集時收錄人名</string>
+    <string name="settings_mine_person_names_help">人名會製成卡片：佐藤、美咲、山田太郎。關閉時，即使採集專有名詞，人名也不會製成卡片。白名單中的人名無論如何都會採集。</string>
+    <string name="settings_mine_te_auxiliaries">採集時收錄て形後面的詞</string>
+    <string name="settings_mine_te_auxiliaries_help">て 後面的 やる、いただく、くださる，以及 て 或 ても 後面的 いい，會製成卡片：見ていただく、渡ってもいい。ている 和 てしまう 一律不會。</string>
     <string name="settings_bold_target">在句子中將目標單字加粗</string>
     <string name="settings_max_duration">最大句子時長（秒）</string>
     <string name="settings_max_characters">最大句子字元數</string>

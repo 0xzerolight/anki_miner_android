@@ -87,6 +87,12 @@ _BOOL_FIELDS = frozenset(
         # mine_number_counters the Japanese parser.
         "ignore_suspended_cards",
         "mine_number_counters",
+        # Desktop 3.14.0's Japanese Word Filters, the same default for every
+        # install; only the Japanese parser reads them.
+        "mine_grammar_points",
+        "mine_interjections",
+        "mine_person_names",
+        "mine_te_auxiliaries",
     }
 )
 _FLOAT_RANGES: Mapping[str, tuple[float | None, float | None]] = {
