@@ -13,28 +13,34 @@ block directory deletion).
 
 from __future__ import annotations
 
+import itertools
 import re
 import sqlite3
 import unicodedata
+import zlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Iterable, NamedTuple, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, NamedTuple, TypeVar, cast
 
 import anki_miner.services._sqlite_index as _sqlite_index
 from anki_miner.exceptions import OperationCancelled
 from anki_miner.languages._spaced.form_of import form_targets, is_lemma_row
 from anki_miner.services._sqlite_index import open_readonly as open_readonly
 from anki_miner.services._sqlite_index import read_meta as read_meta
-from anki_miner.utils.text_utils import _is_kana_only, _is_kanji, katakana_to_hiragana
+from anki_miner.utils.text_utils import _is_kana_only, _is_kanji, is_hiragana_only, katakana_to_hiragana
 
 if TYPE_CHECKING:
     from anki_miner.languages.profile import DictKeyFolding
 
 # v6: no table change — bumped to force a one-time reimport with NFC-normalized
 # term and reading keys.
+# v7: ``entries.content`` holds the glossary HTML deflated against the slot's
+# own preset dictionary (``content_dict``); readers decode it with the codec
+# of a connection from :func:`open_dictionary`. About a tenth of the bytes.
 # Stale (< SCHEMA_VERSION) indexes are dropped and the startup Reimport-All
 # prompt + pre-run gate act on schema_ok; reimport is the migration.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # Lone UTF-16 surrogates (U+D800–U+DFFF) have no valid UTF-8 encoding, so sqlite3
 # raises ``UnicodeEncodeError: surrogates not allowed`` the moment such text is
@@ -59,12 +65,91 @@ def _scrub_surrogates(value: str | None) -> str | None:
         return _SURROGATE_RE.sub("�", value)
 
 
+# Deflate reaches back 32 KiB at most, so a longer preset dictionary is dead
+# weight. Rows in one dictionary share most of their markup (class names, list
+# wrappers, tag spans), which is what the preset dictionary carries: with it a
+# row shrinks about tenfold, without it about threefold.
+_CONTENT_DICT_BYTES = 32 * 1024
+# Rows bulk_insert reads ahead to build a preset dictionary for importers that
+# do not bring one.
+_CONTENT_DICT_SAMPLE_ROWS = 2000
+_CONTENT_LEVEL = 6
+# Raw deflate: no zlib header, dictionary id or checksum on every row.
+_CONTENT_WBITS = -15
+
+
+def build_content_dict(samples: Sequence[str]) -> bytes:
+    """A preset dictionary from sample rows: evenly spaced rows, about 32 KiB of them."""
+    encoded = [(_scrub_surrogates(sample) or "").encode("utf-8") for sample in samples if sample]
+    if not encoded:
+        return b""
+    average = sum(map(len, encoded)) / len(encoded)
+    wanted = max(1, int(_CONTENT_DICT_BYTES / max(average, 1.0)))
+    return b"".join(encoded[:: max(1, len(encoded) // wanted)])[-_CONTENT_DICT_BYTES:]
+
+
+class ContentCodec:
+    """Deflates ``entries.content`` against one dictionary's preset dictionary."""
+
+    def __init__(self, content_dict: bytes) -> None:
+        self._content_dict = content_dict
+        # Priming a compressor with the dictionary costs more than the row it
+        # compresses; copying a primed one does not.
+        self._primed = zlib.compressobj(
+            _CONTENT_LEVEL, zlib.DEFLATED, _CONTENT_WBITS, zlib.DEF_MEM_LEVEL, zlib.Z_DEFAULT_STRATEGY, content_dict
+        )
+
+    def encode(self, content: str) -> bytes:
+        compressor = self._primed.copy()
+        data = (_scrub_surrogates(content) or "").encode("utf-8")
+        return compressor.compress(data) + compressor.flush()
+
+    def decode(self, blob: bytes) -> str:
+        decompressor = zlib.decompressobj(_CONTENT_WBITS, self._content_dict)
+        return (decompressor.decompress(blob) + decompressor.flush()).decode("utf-8")
+
+
+class DictionaryConnection(sqlite3.Connection):
+    """A read-only dictionary connection that carries its index's :class:`ContentCodec`."""
+
+    codec: ContentCodec
+
+
+def open_dictionary(db_path: Path) -> DictionaryConnection:
+    """:func:`open_readonly` for a dictionary index, carrying the codec its content is read with.
+
+    An index with no preset dictionary row has no rows either:
+    :func:`bulk_insert` writes it with the first batch.
+    """
+    conn = cast(DictionaryConnection, open_readonly(db_path, factory=DictionaryConnection))
+    try:
+        stored = conn.execute("SELECT data FROM content_dict").fetchone()
+        conn.codec = ContentCodec(stored[0] if stored is not None else b"")
+    except BaseException:
+        conn.close()
+        raise
+    return conn
+
+
+def _glossed(conn: sqlite3.Connection, rows: list[Any], column: int) -> list[tuple[Any, ...]]:
+    """``rows`` with their ``content`` column (at ``column``) decoded.
+
+    Decoded here, after the fetch, never through a Python function registered
+    in SQLite: one called mid-query deadlocks two threads sharing the
+    connection (each holds what the other waits for, the connection mutex and
+    the GIL), and providers share one connection across worker threads. A
+    connection not from :func:`open_dictionary` has no codec and fails here.
+    """
+    decode = cast(DictionaryConnection, conn).codec.decode
+    return [(*row[:column], decode(row[column]), *row[column + 1 :]) for row in rows]
+
+
 _TABLES_SQL = """
 CREATE TABLE IF NOT EXISTS entries (
     id        INTEGER PRIMARY KEY,
     term      TEXT NOT NULL,
     reading   TEXT,
-    content   TEXT NOT NULL,
+    content   BLOB NOT NULL,
     tags      TEXT NOT NULL DEFAULT '',
     rules     TEXT NOT NULL DEFAULT '',
     score     INTEGER DEFAULT 0,
@@ -82,6 +167,10 @@ CREATE TABLE IF NOT EXISTS tags (
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS content_dict (
+    data BLOB NOT NULL
 );
 """
 
@@ -170,7 +259,9 @@ class DictRow:
 
     term: str
     reading: str | None
-    content: str
+    #: Glossary HTML, or bytes a :class:`ContentCodec` built on the same
+    #: preset dictionary already encoded (the Yomitan importer's workers).
+    content: str | bytes
     tags: str = ""
     # Yomitan term-bank ``ruleIdentifiers`` (entry[3]): space-separated
     # deinflection condition flags (e.g. "v5 vs"). Stored for the schema-v3
@@ -273,38 +364,49 @@ def _homograph_keep_mask(word: str, rows: list[tuple[str, str]], lemma: str | No
       union (OVH-026): a dictionary that double-keys ONE entry under both a kanji
       term (日本語, reading にほんご) and the bare kana term (にほんご) still unions
       both rows' tags on a kana query — that reading-only row is the SAME gloss,
-      not a wrong homograph. Monotone-safe: term-exact rows always survive, so a
-      word with one can never be emptied.
-    * **Rule A′** — no term-exact row, but the caller supplied the token's
-      lemma and at least one row's term equals it ⇒ keep the lemma-exact rows
-      (plus same-content duplicates, the Rule A carve-out). This is the
-      kana-front fix: mined_form ゆう (lemma 言う) resolves purely through the
-      folded-reading scan where every ゆう-reading homograph qualifies and
-      score ranking buries 言う under 有/夕/結う — the tokenizer already chose
-      the lexeme, so its lemma names the right rows. Kanji fronts can't reach
-      this rule: a kanji query fetches no reading matches, so it either has
-      term-exact rows (Rule A) or zero rows (miss → 5.2 fallback).
+      not a wrong homograph.
+    * **Rule A′** — the caller supplied the token's lemma and at least one
+      row's term equals it ⇒ keep the lemma-exact rows (plus same-content
+      duplicates, the Rule A carve-out). The tokenizer already chose the
+      lexeme, so its lemma names the right rows: mined_form ゆう (lemma 言う)
+      resolves purely through the folded-reading scan, where every ゆう-reading
+      homograph qualifies and score ranking buries 言う under 有/夕/結う.
+
+      For a hiragana front this rule runs BEFORE Rule A: an unrelated entry
+      that happens to be spelled the same (かつ "cutlet", こと the particle)
+      would otherwise shadow the word in the sentence (且つ, 事). A term-exact
+      row of the lemma's own entry shares its content and survives through the
+      carve-out. For any other front it runs only when no term-exact row
+      exists: UniDic gives a katakana token a native lemma as often wrongly
+      (サイコ → 柴胡, ノリ → 乗り) as rightly, so the spelling stays the better
+      evidence there. Kanji fronts can't reach this rule: a kanji query fetches
+      no reading matches, so it either has term-exact rows (Rule A) or zero
+      rows (miss → 5.2 fallback).
     * **Rule B** — kana-only query with NO term-exact (or lemma-exact) row ⇒
       keep only reading matches whose term carries at least one kanji (しゃべる
       keeps 喋る, drops the kana-term シャベル). May legitimately empty a junk
       kana front (accepted). Same-script kanji-vs-kanji ordering (汁 vs 知る)
       is out of scope.
 
-    Any other case (kanji query with no term-exact row — reading matches against a
-    kanji query are impossible) leaves the set intact.
+    Rules A and A′ always keep the rows they matched on, so neither can empty a
+    word. Any other case (kanji query with no term-exact row — reading matches
+    against a kanji query are impossible) leaves the set intact.
     """
     term_exact = [term == word for term, _ in rows]
+    lemma_exact = [term == lemma for term, _ in rows] if lemma and lemma != word else []
+    if any(lemma_exact) and (is_hiragana_only(word) or not any(term_exact)):
+        return _with_same_content(rows, lemma_exact)
     if any(term_exact):
-        exact_contents = {content for (_, content), ex in zip(rows, term_exact, strict=True) if ex}
-        return [ex or content in exact_contents for (_, content), ex in zip(rows, term_exact, strict=True)]
-    if lemma and lemma != word:
-        lemma_exact = [term == lemma for term, _ in rows]
-        if any(lemma_exact):
-            lemma_contents = {content for (_, content), ex in zip(rows, lemma_exact, strict=True) if ex}
-            return [ex or content in lemma_contents for (_, content), ex in zip(rows, lemma_exact, strict=True)]
+        return _with_same_content(rows, term_exact)
     if _is_kana_only(word):
         return [any(_is_kanji(c) for c in term) for term, _ in rows]
     return [True] * len(rows)
+
+
+def _with_same_content(rows: list[tuple[str, str]], matched: list[bool]) -> list[bool]:
+    """``matched`` widened to every row whose content a matched row already carries."""
+    contents = {content for (_, content), hit in zip(rows, matched, strict=True) if hit}
+    return [hit or content in contents for (_, content), hit in zip(rows, matched, strict=True)]
 
 
 def _nfc(value: str) -> str:
@@ -463,6 +565,7 @@ def bulk_insert(
     progress: Callable[[int], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
     keys: DictKeyFolding | None = None,
+    content_dict: bytes | None = None,
 ) -> int:
     """Insert rows in batched transactions. Returns total inserted.
 
@@ -475,6 +578,12 @@ def bulk_insert(
     Whatever writes an index MUST be queried with the same folding — see
     :func:`_folders`.
 
+    ``content`` is stored deflated against the index's one preset dictionary
+    (``content_dict``), fixed by the first insert: ``content_dict`` when the
+    caller built it, else one sampled from the first
+    ``_CONTENT_DICT_SAMPLE_ROWS`` rows. A row whose content is already bytes
+    was encoded against ``content_dict`` and is stored as it is.
+
     The sqlite3 `with` context manager commits/rolls back but does NOT close
     the connection — we close explicitly so the db file is not held open
     across the importer's staging-dir cleanup (matters on Windows).
@@ -483,6 +592,19 @@ def bulk_insert(
     total = 0
     conn = _connect_for_bulk_write(db_path)
     try:
+        stored = conn.execute("SELECT data FROM content_dict").fetchone()
+        if stored is not None:
+            if content_dict is not None and content_dict != stored[0]:
+                raise ValueError(f"{db_path} already holds rows deflated against another preset dictionary")
+            content_dict = cast(bytes, stored[0])
+        else:
+            if content_dict is None:
+                rows = iter(rows)
+                head = list(itertools.islice(rows, _CONTENT_DICT_SAMPLE_ROWS))
+                content_dict = build_content_dict([row.content for row in head if isinstance(row.content, str)])
+                rows = itertools.chain(head, rows)
+            conn.execute("INSERT INTO content_dict (data) VALUES (?)", (content_dict,))
+        codec = ContentCodec(content_dict)
         batch: list[tuple] = []
 
         def flush_batch() -> None:
@@ -508,7 +630,7 @@ def bulk_insert(
                 (
                     _scrub_surrogates(fold_t(row.term)),
                     _scrub_surrogates(fold_r(row.reading)),
-                    _scrub_surrogates(row.content),
+                    row.content if isinstance(row.content, bytes) else codec.encode(row.content),
                     _scrub_surrogates(row.tags),
                     _scrub_surrogates(row.rules),
                     row.score,
@@ -633,10 +755,14 @@ def _fetch_rows_for_sequences(
     for start in range(0, len(sequences), _EXIST_CHUNK):
         chunk = sequences[start : start + _EXIST_CHUNK]
         placeholders = ", ".join("?" for _ in chunk)
-        rows = conn.execute(
-            f"SELECT id, content, tags, rules, score, sequence FROM entries WHERE sequence IN ({placeholders})",
-            chunk,
-        ).fetchall()
+        rows = _glossed(
+            conn,
+            conn.execute(
+                f"SELECT id, content, tags, rules, score, sequence FROM entries WHERE sequence IN ({placeholders})",
+                chunk,
+            ).fetchall(),
+            1,
+        )
         for row_id, content, tags, rules, score, sequence in rows:
             grouped.setdefault(sequence, []).append(
                 (
@@ -763,11 +889,15 @@ def _fetch_lemma_rows_for_terms(
     for start in range(0, len(terms), _EXIST_CHUNK):
         chunk = terms[start : start + _EXIST_CHUNK]
         placeholders = ", ".join("?" for _ in chunk)
-        rows = conn.execute(
-            f"SELECT term, content, tags, sequence, rules FROM entries WHERE term IN ({placeholders}) "
-            "ORDER BY score DESC, sequence, id",
-            chunk,
-        ).fetchall()
+        rows = _glossed(
+            conn,
+            conn.execute(
+                f"SELECT term, content, tags, sequence, rules FROM entries WHERE term IN ({placeholders}) "
+                "ORDER BY score DESC, sequence, id",
+                chunk,
+            ).fetchall(),
+            1,
+        )
         for term, content, tags, sequence, rules in rows:
             tags_val = tags if tags is not None else ""
             if is_lemma_row(tags_val):
@@ -863,7 +993,7 @@ def lookup(
     folded_word = fold_r(word)
     folded_boost = fold_r(reading)
     normalized_lemma = fold_t(lemma) if lemma else None
-    rows = conn.execute(_LOOKUP_SQL, (word, folded_word, word, folded_boost)).fetchall()
+    rows = _glossed(conn, conn.execute(_LOOKUP_SQL, (word, folded_word, word, folded_boost)).fetchall(), 0)
     # rows: (content, tags, sequence, term, reading). Scope homographs (Rule
     # A/A′/B) over the ORDER BY-sorted candidate set, THEN apply the pool cap —
     # matching the filter-before-cap order ``lookup_many`` uses. Row-for-row
@@ -916,7 +1046,7 @@ def lookup_with_rules(
     fold_t, fold_r = _folders(keys)
     word = fold_t(word)
     folded_word = fold_r(word)
-    rows = conn.execute(_LOOKUP_RULES_SQL, (word, folded_word, word)).fetchall()
+    rows = _glossed(conn, conn.execute(_LOOKUP_RULES_SQL, (word, folded_word, word)).fetchall(), 0)
     # rows: (content, tags, sequence, rules, term). Render-side, so scope
     # homographs (Rule A/B) then apply the pool cap, mirroring ``lookup``.
     keep = _keep_mask_fn(keys)(word, [(row[4], row[0]) for row in rows], None)
@@ -1055,7 +1185,7 @@ def lookup_many(
             )
             params.extend([idx, normalized, folded_term])
         sql = " UNION ALL ".join(subqueries)
-        rows = conn.execute(sql, params).fetchall()
+        rows = _glossed(conn, conn.execute(sql, params).fetchall(), 4)
 
         # Bucket each fetched row under its own req_idx-tagged word. Each entry
         # carries the sort keys that reproduce _LOOKUP_SQL's
@@ -1216,11 +1346,15 @@ def term_rows(
     for start in range(0, len(canonical_terms), _EXIST_CHUNK):
         chunk = canonical_terms[start : start + _EXIST_CHUNK]
         placeholders = ", ".join("?" for _ in chunk)
-        rows = conn.execute(
-            f"SELECT term, content, tags FROM entries WHERE term IN ({placeholders}) "
-            "ORDER BY score DESC, sequence, id",
-            chunk,
-        ).fetchall()
+        rows = _glossed(
+            conn,
+            conn.execute(
+                f"SELECT term, content, tags FROM entries WHERE term IN ({placeholders}) "
+                "ORDER BY score DESC, sequence, id",
+                chunk,
+            ).fetchall(),
+            1,
+        )
         for term, content, tags in rows:
             for requested in requested_by_term.get(term, ()):
                 found.setdefault(requested, []).append((content, tags or ""))
@@ -1245,11 +1379,15 @@ def _term_or_reading_rows(
             if reading is not None:
                 requested_by_reading.setdefault(reading, []).extend(requested_by_term[term])
         placeholders = ", ".join("?" for _ in chunk)
-        rows = conn.execute(
-            f"SELECT term, reading, content, tags FROM entries "
-            f"WHERE term IN ({placeholders}) OR reading IN ({placeholders}) ORDER BY score DESC, sequence, id",
-            (*chunk, *readings),
-        ).fetchall()
+        rows = _glossed(
+            conn,
+            conn.execute(
+                f"SELECT term, reading, content, tags FROM entries "
+                f"WHERE term IN ({placeholders}) OR reading IN ({placeholders}) ORDER BY score DESC, sequence, id",
+                (*chunk, *readings),
+            ).fetchall(),
+            2,
+        )
         in_chunk = set(chunk)
         for term, reading, content, tags in rows:
             row = (content, tags or "")
@@ -1339,12 +1477,16 @@ def exact_term_sequences(
     for start in range(0, len(terms), _EXIST_CHUNK):
         chunk = terms[start : start + _EXIST_CHUNK]
         placeholders = ", ".join("?" for _ in chunk)
-        rows = conn.execute(
-            "SELECT DISTINCT term, reading, sequence, content FROM entries "
-            f"WHERE term IN ({placeholders}) AND reading IS NOT NULL "
-            "AND reading != '' AND sequence IS NOT NULL",
-            chunk,
-        ).fetchall()
+        rows = _glossed(
+            conn,
+            conn.execute(
+                "SELECT DISTINCT term, reading, sequence, content FROM entries "
+                f"WHERE term IN ({placeholders}) AND reading IS NOT NULL "
+                "AND reading != '' AND sequence IS NOT NULL",
+                chunk,
+            ).fetchall(),
+            3,
+        )
         for term, reading, sequence, content in rows:
             folded_reading = fold_r(reading)
             if folded_reading is None:

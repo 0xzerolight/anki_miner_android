@@ -129,6 +129,7 @@
     <string name="curation_preview_collapse_description">Collapse video preview</string>
     <string name="curation_preview_expand_description">Expand video preview</string>
     <string name="curation_preview_overlay_description">Subtitle overlay</string>
+    <string name="curation_preview_subtitles_description">Show subtitles over the video</string>
     <string name="curation_preview_cues_unavailable">Subtitles unavailable for preview</string>
     <string name="curation_preview_video_unsupported">This device can\'t decode this video (%1$s)</string>
     <string name="curation_preview_audio_unsupported">This device can\'t decode this audio (%1$s)</string>
@@ -326,7 +327,7 @@
     <string name="mining_target_note_type_missing">The selected note type was not found in AnkiDroid. Choose one in Settings.</string>
     <string name="mining_target_fields_missing">The note type is missing mapped fields. Fix in Settings.</string>
     <string name="mining_target_field_map_invalid">One Anki field is used by several mappings. Fix in Settings.</string>
-    <string name="mining_target_first_field_mismatch">The note type\'s first field must hold the word. Fix in Settings.</string>
+    <string name="mining_target_first_field_mismatch">The note type\'s first field must hold the word or the sentence. Fix in Settings.</string>
     <string name="mining_target_provider_api_disabled">The AnkiDroid API is disabled</string>
     <string name="mining_target_provider_api_incompatible">The installed AnkiDroid API is incompatible</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">The AnkiDroid API became disabled or incompatible</string>
@@ -455,7 +456,7 @@
     <string name="anki_note_type_status_missing">The selected note type no longer exists in AnkiDroid. Choose another one.</string>
     <string name="anki_note_type_status_fields_missing">Required fields are not mapped.</string>
     <string name="anki_note_type_status_field_map_invalid">One Anki field is used by more than one mapping.</string>
-    <string name="anki_note_type_status_first_field">The Word field must be the note type\'s first field.</string>
+    <string name="anki_note_type_status_first_field">The note type\'s first field must hold the word or the sentence: Anki refuses cards with it empty.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid could not be read. Check it is open and access is granted.</string>
     <string name="anki_note_type_guidance">Missing required fields. Import a Japanese mining note type, then re-check.</string>
     <string name="anki_quality_limited_warning">This note type cannot hold both sentence context and a definition.</string>
@@ -628,6 +629,7 @@
     <string name="known_words_format_migaku_legacy">Migaku legacy add-on backup</string>
     <string name="known_words_format_ankimorphs">AnkiMorphs known morphs</string>
     <string name="known_words_format_migaku_csv">Migaku word export (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">Anki Miner known words export</string>
     <string name="known_words_format_generic">plain word list</string>
     <string name="known_words_format_unknown">unrecognised format</string>
     <string name="known_words_import_confirm">Import</string>
@@ -787,6 +789,13 @@
     <string name="settings_numbers">Numbers</string>
     <string name="settings_mine_number_counters">Mine numbers with their counters</string>
     <string name="settings_mine_number_counters_help">Make a card for a number and its counter, read with its sound changes (3本 さんぼん, 4人 よにん), defined by the counter. One card per number.</string>
+    <string name="settings_grammar">Grammar</string>
+    <string name="settings_mine_grammar_points">Mine grammar points</string>
+    <string name="settings_mine_grammar_points_help">Sentence grammar such as んだ, でしょう and ください becomes cards.</string>
+    <string name="settings_mine_interjections">Mine interjections</string>
+    <string name="settings_mine_interjections_help">Interjections the dictionary lists become cards: えっと, ねえ, あっ, ははは. Stammers and sounds with no dictionary entry never do.</string>
+    <string name="settings_mine_te_auxiliaries">Mine words after a て-form</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく and くださる after て, and いい after て or ても, become cards: 見ていただく, 渡ってもいい. ている and てしまう never do.</string>
     <string name="settings_bold_target">Bold the target in its sentence</string>
     <string name="settings_max_duration">Maximum sentence duration (seconds)</string>
     <string name="settings_max_characters">Maximum sentence characters</string>
@@ -979,7 +988,7 @@
     <string name="b3_wizard_skip_title">Skip setup?</string>
     <string name="b3_wizard_skip_body">Finish later in Settings › UI › Run setup wizard.</string>
     <string name="b3_wizard_confirm_skip">Skip setup</string>
-    <string name="wizard_note_type_help">Any note type works once its fields are mapped. Anki Miner puts the word in the first field and fills the fields it recognises by name, such as Word, Sentence, Reading, Definition, Picture and Audio. You can change which field gets what in Settings › Cards &amp; Anki.</string>
+    <string name="wizard_note_type_help">Any note type works once its fields are mapped. Anki Miner fills the fields it recognises by name, such as Word, Sentence, Reading, Definition, Picture and Audio. You can change which field gets what in Settings › Cards &amp; Anki.</string>
     <string name="b3_wizard_ready_title">Ready to mine</string>
     <string name="b3_wizard_incomplete_title">Setup incomplete</string>
     <string name="b3_settings_category_language">Language</string>

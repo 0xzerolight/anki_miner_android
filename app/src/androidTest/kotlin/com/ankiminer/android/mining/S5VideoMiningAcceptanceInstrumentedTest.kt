@@ -353,9 +353,9 @@ class S5VideoMiningAcceptanceInstrumentedTest {
     }
 
     /**
-     * A note type whose first field is not the mapped word must not verify: AnkiDroid dedups on
-     * field[0], so mining is blocked with [NoteTypeSetupStatus.FirstFieldMismatch] rather than
-     * silently mis-deduping into the wrong field.
+     * A note type whose first field holds neither the mapped word nor the sentence must not verify:
+     * Anki refuses a note whose first field is empty, so mining is blocked with
+     * [NoteTypeSetupStatus.FirstFieldMismatch].
      */
     private fun assertFirstFieldMismatchIsBlocked() {
         assertFalse(api.modelList.orEmpty().containsValue(REVERSED_NOTE_TYPE_NAME))
@@ -371,8 +371,8 @@ class S5VideoMiningAcceptanceInstrumentedTest {
                 0,
             ),
         )
-        // Auto-map forces word to field[0]; override it to a non-first field to model a user who
-        // mapped the word away from the dedup field.
+        // Auto-map forces word to field[0]; move it to a later field, so "Reading" holds neither the
+        // word nor the sentence.
         val mismatchedMap =
             AnkiFieldAutoMap.autoMap(REVERSED_FIELDS.toList()).toMutableMap().apply {
                 put(AnkiFieldKeys.WORD, "Expression")

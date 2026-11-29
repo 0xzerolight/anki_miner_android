@@ -58,6 +58,9 @@ class SettingsBackupCodecTest {
             knownFromReviewedCards = true,
             ignoreSuspendedCards = true,
             mineNumberCounters = true,
+            mineGrammarPoints = false,
+            mineInterjections = true,
+            mineTeAuxiliaries = false,
             secondarySubtitleEnabled = true,
             pitchCategoryFormat = PitchCategoryFormat.ROMAJI,
             maxParallelWorkers = 4,
@@ -318,15 +321,22 @@ class SettingsBackupCodecTest {
     }
 
     @Test
-    fun `a file from before languages keeps the current language`() {
+    fun `a file from before languages restores as Japanese`() {
+        // Only the Japanese-only v1.x builds wrote a file without a mining language (desktop 4bc5ec214).
         val json =
             """{"ankiMinerAndroidSettings":2,"appVersion":"0.5.0","schemaVersion":2,""" +
                 """"settings":{"deck_name":"Mining"}}"""
+        val parsed = SettingsBackupCodec.parse(json)
 
-        val applied = with(SettingsBackupCodec) { parse(json).applyTo(AppSettings(language = "he")) }
+        val applied = with(SettingsBackupCodec) { parsed.applyTo(AppSettings(language = "he")) }
 
-        assertEquals("he", applied.settings.language)
+        assertEquals("ja", parsed.miningLanguage)
+        assertEquals("ja", applied.settings.language)
+        assertEquals("Mining", applied.settings.deckName)
         assertEquals(null, applied.unknownLanguage)
+        // The language was set for the file, not read from it.
+        assertEquals(1, applied.appliedCount)
+        assertEquals(emptyList<String>(), applied.rejectedKeys)
     }
 
     @Test
@@ -598,6 +608,35 @@ class SettingsBackupCodecTest {
             }
         assertEquals(null, cleared.settings.ignoreSuspendedCards)
         assertEquals(null, cleared.settings.mineNumberCounters)
+    }
+
+    @Test
+    fun `a backup from before the Grammar switches keeps their current values`() {
+        // v2.2.x wrote format 5 at schema 4 without these keys; a file that lacks a key keeps it.
+        val json = formatFiveBackup(schemaVersion = 4, settings = """"mining_language":"ja",""")
+        val flipped =
+            AppSettings(
+                mineGrammarPoints = true,
+                mineInterjections = false,
+                mineTeAuxiliaries = true,
+            )
+
+        listOf(populated, flipped).forEach { current ->
+            val applied = with(SettingsBackupCodec) { parse(json).applyTo(current, ResourceManagerState()) }
+
+            assertEquals(current.mineGrammarPoints, applied.settings.mineGrammarPoints)
+            assertEquals(current.mineInterjections, applied.settings.mineInterjections)
+            assertEquals(current.mineTeAuxiliaries, applied.settings.mineTeAuxiliaries)
+        }
+        // A new backup carries all four, null when unset, and they apply over the current values.
+        val cleared =
+            with(SettingsBackupCodec) {
+                parse(SettingsBackupCodec.encode(AppSettings(), "2.3.0", ResourceManagerState()))
+                    .applyTo(populated, ResourceManagerState())
+            }
+        assertEquals(null, cleared.settings.mineGrammarPoints)
+        assertEquals(null, cleared.settings.mineInterjections)
+        assertEquals(null, cleared.settings.mineTeAuxiliaries)
     }
 
     @Test

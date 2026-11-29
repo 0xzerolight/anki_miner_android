@@ -58,6 +58,7 @@ from typing import Any
 
 from anki_miner.exceptions import SetupError
 from anki_miner.services.reading._util import decode_with_ladder
+from anki_miner.services.word_export import KNOWN_WORDS_COLUMNS
 from anki_miner.utils.logging_ext import log_summary
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,7 @@ FORMAT_KEYS = (
     "migaku_csv",
     "kindle_vocab",
     "lute_csv",
+    "anki_miner_csv",
     "generic",
 )
 
@@ -637,12 +639,28 @@ def _parse_delimited_or_text_streamed(
                 )
             return _result("ankimorphs", words, total)
 
+        if header[:3] == KNOWN_WORDS_COLUMNS:
+            # Manage Known Words' own CSV export: the word column, without its header.
+            for row in csv.reader(lines):
+                if not row or not _clean(row[0]):
+                    continue
+                total += 1
+                _add_bounded(
+                    words,
+                    row[0].strip(),
+                    max_words=max_words,
+                    max_word_bytes=max_word_bytes,
+                )
+            return _result("anki_miner_csv", words, total)
+
         for line in chain(() if first_line is None else (first_line,), lines):
             stripped = line.strip()
             if not stripped or stripped.startswith("#"):
                 continue
             if "," in stripped or "\t" in stripped:
-                delimiter = "," if "," in stripped else "\t"
+                # The delimiter that ends the first cell: a tab-separated gloss may
+                # itself hold commas ("食べる<TAB>to eat, to consume").
+                delimiter = min((",", "\t"), key=lambda d: (stripped.find(d) == -1, stripped.find(d)))
                 stripped = next(csv.reader([stripped], delimiter=delimiter))[0].strip()
                 if not stripped:
                     continue
@@ -750,6 +768,12 @@ def _parse_delimited_or_text(text: str, language: str | None = None) -> KnownWor
         words = {row[0].strip() for row in entries}
         return _result("ankimorphs", words, len(entries))
 
+    if header[:3] == KNOWN_WORDS_COLUMNS:
+        # Manage Known Words' own CSV export: the word column, without its header.
+        entries = [row for row in rows[1:] if row and _clean(row[0])]
+        words = {row[0].strip() for row in entries}
+        return _result("anki_miner_csv", words, len(entries))
+
     terms = _parse_term_status_table(text, language)
     if terms is not None:
         return terms
@@ -829,7 +853,9 @@ def _parse_generic(text: str) -> KnownWordsImportResult:
         if not stripped or stripped.startswith("#"):
             continue
         if "," in stripped or "\t" in stripped:
-            delimiter = "," if "," in stripped else "\t"
+            # The delimiter that ends the first cell: a tab-separated gloss may
+            # itself hold commas ("食べる<TAB>to eat, to consume").
+            delimiter = min((",", "\t"), key=lambda d: (stripped.find(d) == -1, stripped.find(d)))
             stripped = next(csv.reader([stripped], delimiter=delimiter))[0].strip()
             if not stripped:
                 continue

@@ -23,6 +23,7 @@ DEFAULTS_KT = (
     REPO_ROOT
     / "app/src/main/kotlin/com/ankiminer/android/data/settings/EngineDefaults.kt"
 )
+MEDIA_WORKERS_KT = REPO_ROOT / "app/src/main/kotlin/com/ankiminer/android/data/settings/MediaWorkers.kt"
 
 # Kotlin constant -> engine dataclass field. Every entry is checked in both directions:
 # a missing Kotlin constant and a missing engine field both fail.
@@ -60,7 +61,6 @@ MIRRORED_FIELDS = {
     "STRICT_CARD_ORDER": "strict_card_order",
     "MERGE_INCOMPLETE_CUES": "merge_incomplete_cues",
     "READING_MINIMUM_OCCURRENCE": "reading_min_occurrence",
-    "MAX_PARALLEL_WORKERS": "max_parallel_workers",
     "PITCH_CATEGORY_FORMAT": "pitch_category_format",
     "PICK_BEST_SENTENCE": "pick_best_sentence",
     "SKIP_OPENING_ENDING": "skip_opening_ending",
@@ -69,6 +69,9 @@ MIRRORED_FIELDS = {
     "KNOWN_FROM_REVIEWED_CARDS": "known_from_reviewed_cards",
     "IGNORE_SUSPENDED_CARDS": "ignore_suspended_cards",
     "MINE_NUMBER_COUNTERS": "mine_number_counters",
+    "MINE_GRAMMAR_POINTS": "mine_grammar_points",
+    "MINE_INTERJECTIONS": "mine_interjections",
+    "MINE_TE_AUXILIARIES": "mine_te_auxiliaries",
 }
 
 # Kotlin enum entry -> the wire string the engine stores. Keeps the two enum-valued mirrors
@@ -203,6 +206,46 @@ class EngineDefaultsMirrorTests(unittest.TestCase):
             "the value a blank field inherits, so a stale mirror lies to the user:\n"
             + "\n".join(mismatches),
         )
+
+    def test_the_media_workers_cap_matches_the_engine(self) -> None:
+        """max_parallel_workers has no literal default: Kotlin recomputes default_media_workers()."""
+        tree = ast.parse(CONFIG_PY.read_text(encoding="utf-8"))
+        engine = [
+            ast.literal_eval(node.value)
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            and [ast.unparse(target) for target in node.targets] == ["MEDIA_WORKERS_CAP"]
+        ]
+        kotlin = re.findall(r"const val CAP: Int = (\d+)", MEDIA_WORKERS_KT.read_text(encoding="utf-8"))
+        self.assertEqual(1, len(engine), "config.py no longer defines MEDIA_WORKERS_CAP")
+        self.assertEqual([str(engine[0])], kotlin)
+
+    def test_the_earlier_cleanup_defaults_match_the_engine(self) -> None:
+        """A stored earlier default reads as unset on both sides (desktop 14aaea729)."""
+        tree = ast.parse(CONFIG_PY.read_text(encoding="utf-8"))
+        values = [
+            node.value
+            for node in tree.body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "PREVIOUS_SUBTITLE_CLEANUP_DEFAULTS"
+        ]
+        self.assertEqual(1, len(values), "config.py no longer defines PREVIOUS_SUBTITLE_CLEANUP_DEFAULTS")
+        # A frozenset of "|".join((...)) literals: evaluated with nothing but frozenset in scope.
+        engine = eval(  # noqa: S307
+            compile(ast.Expression(values[0]), str(CONFIG_PY), "eval"),
+            {"__builtins__": {}, "frozenset": frozenset},
+        )
+        match = re.search(
+            r"val PREVIOUS_SUBTITLE_REGEX_FILTERS: Set<String> =\s*setOf\((?P<items>.*?)\)\s*$",
+            DEFAULTS_KT.read_text(encoding="utf-8"),
+            re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(match, "EngineDefaults.kt is missing PREVIOUS_SUBTITLE_REGEX_FILTERS")
+        kotlin = _KOTLIN_RAW_STRING.findall(match.group("items"))
+        self.assertEqual(len(engine), len(kotlin))
+        self.assertEqual(set(engine), set(kotlin))
+        self.assertNotIn(_kotlin_defaults()["SUBTITLE_REGEX_FILTER"], engine)
 
     def test_the_built_in_subtitle_cleanup_matches_the_engine(self) -> None:
         """The pieces the Sentences cleanup box toggles, and the default pattern they join into."""

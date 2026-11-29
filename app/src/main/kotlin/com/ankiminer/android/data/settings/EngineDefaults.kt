@@ -50,14 +50,26 @@ internal object EngineDefaults {
         listOf(
             """\([^)]*\)|（[^）]*）""",
             """\[[^\]]*\]|［[^］]*］""",
-            """[♪♬♫#～〜]+""",
-            """^[^「『:：]+[:：]\s*""",
+            """[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)""",
+            """^[^「『:：]+[:：](?!\d)\s*""",
             """(?:^|(?<=[.!?…]\s))[-–—]\s+""",
         )
 
     /** [SUBTITLE_CLEANUP_PIECES] joined with `|`: desktop's `DEFAULT_SUBTITLE_CLEANUP_PATTERN`. */
     const val SUBTITLE_REGEX_FILTER: String =
-        """\([^)]*\)|（[^）]*）|\[[^\]]*\]|［[^］]*］|[♪♬♫#～〜]+|^[^「『:：]+[:：]\s*|(?:^|(?<=[.!?…]\s))[-–—]\s+"""
+        """\([^)]*\)|（[^）]*）|\[[^\]]*\]|［[^］]*］|[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)|^[^「『:：]+[:：](?!\d)\s*|(?:^|(?<=[.!?…]\s))[-–—]\s+"""
+
+    /**
+     * Desktop's `PREVIOUS_SUBTITLE_CLEANUP_DEFAULTS` (14aaea729): v3.10.0's joined pattern and the
+     * 2026-11-12 interim one. A stored pattern equal to one is the untouched default and reads as
+     * unset, so it inherits [SUBTITLE_REGEX_FILTER]; anything else is the user's own. When the
+     * default changes again, add the outgoing string here.
+     */
+    val PREVIOUS_SUBTITLE_REGEX_FILTERS: Set<String> =
+        setOf(
+            """\([^)]*\)|（[^）]*）|\[[^\]]*\]|［[^］]*］|[♪♬♫#～〜]+|^[^「『:：]+[:：]\s*|(?:^|(?<=[.!?…]\s))[-–—]\s+""",
+            """\([^)]*\)|（[^）]*）|\[[^\]]*\]|［[^］]*］|[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)|^[^「『:：\d]+[:：](?!\d)\s*|(?:^|(?<=[.!?…]\s))[-–—]\s+""",
+        )
     const val SUBTITLE_REGEX_REPLACEMENT: String = ""
     const val USE_SUBTITLE_REGEX_FILTER: Boolean = true
 
@@ -97,9 +109,13 @@ internal object EngineDefaults {
     const val IGNORE_SUSPENDED_CARDS: Boolean = false
     const val MINE_NUMBER_COUNTERS: Boolean = false
 
+    // Desktop 3.13.0's Grammar switches, the same for every install.
+    const val MINE_GRAMMAR_POINTS: Boolean = true
+    const val MINE_INTERJECTIONS: Boolean = false
+    const val MINE_TE_AUXILIARIES: Boolean = true
+
     /** One occurrence, i.e. no minimum. */
     const val READING_MINIMUM_OCCURRENCE: Int = 1
-    const val MAX_PARALLEL_WORKERS: Int = 6
 
     val PITCH_CATEGORY_FORMAT: PitchCategoryFormat = PitchCategoryFormat.JAPANESE
 }

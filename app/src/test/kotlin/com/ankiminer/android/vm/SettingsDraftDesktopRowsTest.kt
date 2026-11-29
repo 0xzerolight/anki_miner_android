@@ -103,6 +103,34 @@ class SettingsDraftDesktopRowsTest {
     }
 
     @Test
+    fun grammarSwitchesRoundTripAndSaveImmediately() {
+        val base =
+            AppSettings(
+                mineGrammarPoints = false,
+                mineInterjections = true,
+                mineTeAuxiliaries = false,
+            )
+        val before = draft()
+
+        assertEquals(base, draft(base).toSettings(base))
+        assertEquals(
+            base,
+            before.copy(
+                mineGrammarPoints = false,
+                mineInterjections = true,
+                mineTeAuxiliaries = false,
+            ).toSettings(AppSettings()),
+        )
+        listOf(
+            before.copy(mineGrammarPoints = false),
+            before.copy(mineInterjections = true),
+            before.copy(mineTeAuxiliaries = false),
+        ).forEach { edited ->
+            assertEquals(SettingsWriteCadence.IMMEDIATE, settingsWriteCadence(before, edited))
+        }
+    }
+
+    @Test
     fun aNegativeMinimumIsReportedOnItsOwnField() {
         val edited = draft().copy(minFrequency = "-1")
 

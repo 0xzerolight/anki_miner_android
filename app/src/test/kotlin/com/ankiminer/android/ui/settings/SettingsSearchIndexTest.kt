@@ -146,6 +146,9 @@ class SettingsSearchIndexTest {
                 "word_filters.known_from_reviewed_cards",
                 "word_filters.ignore_suspended_cards",
                 "word_filters.number_counters",
+                "word_filters.grammar_points",
+                "word_filters.interjections",
+                "word_filters.te_auxiliaries",
             ),
         )
         assertEntriesOn(SettingsCategory.ANKI, listOf("anki.strict_card_order"))
@@ -263,6 +266,26 @@ class SettingsSearchIndexTest {
     }
 
     @Test
+    fun `the Grammar switches are found with their help, after Numbers`() {
+        val byId = SETTINGS_SEARCH_INDEX.associateBy { it.id }
+
+        assertEquals(
+            listOf(
+                R.string.settings_mine_grammar_points to R.string.settings_mine_grammar_points_help,
+                R.string.settings_mine_interjections to R.string.settings_mine_interjections_help,
+                R.string.settings_mine_te_auxiliaries to R.string.settings_mine_te_auxiliaries_help,
+            ),
+            GRAMMAR_ENTRY_IDS.map { byId.getValue(it).title to byId.getValue(it).detail },
+        )
+        assertTrue(GRAMMAR_ENTRY_IDS.all { byId.getValue(it).cardKey == "filtering-options" })
+        val ids = SETTINGS_SEARCH_INDEX.map { it.id }
+        assertEquals(
+            (1..GRAMMAR_ENTRY_IDS.size).map { ids.indexOf("word_filters.number_counters") + it },
+            GRAMMAR_ENTRY_IDS.map(ids::indexOf),
+        )
+    }
+
+    @Test
     fun `folded combos keep desktop's search keywords`() {
         val byId = SETTINGS_SEARCH_INDEX.associateBy { it.id }
 
@@ -293,6 +316,10 @@ class SettingsSearchIndexTest {
         // The Numbers section sits under the kana filters: Japanese only.
         assertTrue("word_filters.number_counters" in japanese)
         assertFalse("word_filters.number_counters" in chinese || "word_filters.number_counters" in hangul)
+        // So does the Grammar section, after Numbers.
+        val grammar = GRAMMAR_ENTRY_IDS
+        assertTrue(japanese.containsAll(grammar))
+        assertTrue(grammar.none { it in chinese || it in hangul })
         assertTrue(listOf(japanese, chinese, hangul).all { "word_filters.ignore_suspended_cards" in it })
         assertFalse("anki.reading_tone_color" in japanese || "word_filters.hangul_only" in japanese)
         assertTrue("anki.reading_tone_color" in chinese)
@@ -387,4 +414,13 @@ class SettingsSearchIndexTest {
             attribution = emptyList(),
             rebuildSourcePath = null,
         )
+
+    private companion object {
+        val GRAMMAR_ENTRY_IDS =
+            listOf(
+                "word_filters.grammar_points",
+                "word_filters.interjections",
+                "word_filters.te_auxiliaries",
+            )
+    }
 }

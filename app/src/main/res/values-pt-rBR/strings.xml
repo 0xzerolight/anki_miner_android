@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Recolher prévia do vídeo</string>
     <string name="curation_preview_expand_description">Expandir prévia do vídeo</string>
     <string name="curation_preview_overlay_description">Sobreposição de legendas</string>
+    <string name="curation_preview_subtitles_description">Mostrar legendas sobre o vídeo</string>
     <string name="curation_preview_cues_unavailable">Legendas indisponíveis para prévia</string>
     <string name="curation_preview_video_unsupported">Este dispositivo não consegue decodificar este vídeo (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Este dispositivo não consegue decodificar este áudio (%1$s)</string>
@@ -324,7 +325,7 @@
     <string name="mining_target_note_type_missing">O tipo de nota selecionado não foi encontrado no AnkiDroid. Escolha um em Configurações.</string>
     <string name="mining_target_fields_missing">Faltam campos mapeados no tipo de nota. Corrija em Configurações.</string>
     <string name="mining_target_field_map_invalid">Um campo do Anki é usado em vários mapeamentos. Corrija em Configurações.</string>
-    <string name="mining_target_first_field_mismatch">O primeiro campo do tipo de nota deve conter a palavra. Corrija em Configurações.</string>
+    <string name="mining_target_first_field_mismatch">O primeiro campo do tipo de nota deve conter a palavra ou a frase. Corrija em Configurações.</string>
     <string name="mining_target_provider_api_disabled">A API do AnkiDroid está desativada</string>
     <string name="mining_target_provider_api_incompatible">A API do AnkiDroid instalada é incompatível</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">A API do AnkiDroid foi desativada ou ficou incompatível</string>
@@ -452,7 +453,7 @@
     <string name="anki_note_type_status_missing">O tipo de nota selecionado não existe mais no AnkiDroid. Escolha outro.</string>
     <string name="anki_note_type_status_fields_missing">Campos obrigatórios não estão mapeados.</string>
     <string name="anki_note_type_status_field_map_invalid">Um campo do Anki é usado por mais de um mapeamento.</string>
-    <string name="anki_note_type_status_first_field">O campo Palavra deve ser o primeiro campo do tipo de nota.</string>
+    <string name="anki_note_type_status_first_field">O primeiro campo do tipo de nota deve conter a palavra ou a frase: o Anki recusa cartões com ele vazio.</string>
     <string name="anki_note_type_status_provider_error">Não foi possível ler o AnkiDroid. Verifique se está aberto e se o acesso foi concedido.</string>
     <string name="anki_note_type_guidance">Faltam campos obrigatórios. Importe um tipo de nota para mineração de japonês e verifique novamente.</string>
     <string name="anki_quality_limited_warning">Este tipo de nota não pode reter contexto de frase e definição ao mesmo tempo.</string>
@@ -625,6 +626,7 @@
     <string name="known_words_format_migaku_legacy">backup do complemento antigo do Migaku</string>
     <string name="known_words_format_ankimorphs">morfemas conhecidos do AnkiMorphs</string>
     <string name="known_words_format_migaku_csv">exportação de palavras do Migaku (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">exportação de palavras conhecidas do Anki Miner</string>
     <string name="known_words_format_generic">lista simples de palavras</string>
     <string name="known_words_format_unknown">formato não reconhecido</string>
     <string name="known_words_import_confirm">Importar</string>
@@ -783,6 +785,13 @@
     <string name="settings_numbers">Números</string>
     <string name="settings_mine_number_counters">Minerar números com seus contadores</string>
     <string name="settings_mine_number_counters_help">Cria um cartão para um número e seu contador, lido com as mudanças de som (3本 さんぼん, 4人 よにん) e definido pelo contador. Um cartão por número.</string>
+    <string name="settings_grammar">Gramática</string>
+    <string name="settings_mine_grammar_points">Minerar pontos gramaticais</string>
+    <string name="settings_mine_grammar_points_help">Gramática da frase como んだ, でしょう e ください vira cartões.</string>
+    <string name="settings_mine_interjections">Minerar interjeições</string>
+    <string name="settings_mine_interjections_help">As interjeições que o dicionário lista viram cartões: えっと, ねえ, あっ, ははは. Gaguejos e sons sem entrada no dicionário nunca viram.</string>
+    <string name="settings_mine_te_auxiliaries">Minerar palavras após uma forma て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく e くださる após て, e いい após て ou ても, viram cartões: 見ていただく, 渡ってもいい. ている e てしまう nunca viram.</string>
     <string name="settings_bold_target">Destacar o alvo na frase</string>
     <string name="settings_max_duration">Duração máxima da frase (segundos)</string>
     <string name="settings_max_characters">Máximo de caracteres na frase</string>
@@ -974,7 +983,7 @@
     <string name="b3_wizard_skip_title">Pular configuração?</string>
     <string name="b3_wizard_skip_body">Conclua depois em Configurações › Interface › Executar assistente de configuração.</string>
     <string name="b3_wizard_confirm_skip">Pular configuração</string>
-    <string name="wizard_note_type_help">Qualquer tipo de nota funciona depois que seus campos são mapeados. O Anki Miner coloca a palavra no primeiro campo e preenche os campos que reconhece pelo nome, como Word, Sentence, Reading, Definition, Picture e Audio. Você pode mudar o que cada campo recebe em Configurações › Cartões e Anki.</string>
+    <string name="wizard_note_type_help">Qualquer tipo de nota funciona depois que seus campos são mapeados. O Anki Miner preenche os campos que reconhece pelo nome, como Word, Sentence, Reading, Definition, Picture e Audio. Você pode mudar o que cada campo recebe em Configurações › Cartões e Anki.</string>
     <string name="b3_wizard_ready_title">Pronto para minerar</string>
     <string name="b3_wizard_incomplete_title">Configuração incompleta</string>
     <string name="b3_settings_category_language">Idioma</string>

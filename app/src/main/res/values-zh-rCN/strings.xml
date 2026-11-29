@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">收起视频预览</string>
     <string name="curation_preview_expand_description">展开视频预览</string>
     <string name="curation_preview_overlay_description">字幕叠加层</string>
+    <string name="curation_preview_subtitles_description">在视频上显示字幕</string>
     <string name="curation_preview_cues_unavailable">无可预览的字幕</string>
     <string name="curation_preview_video_unsupported">此设备无法解码此视频（%1$s）</string>
     <string name="curation_preview_audio_unsupported">此设备无法解码此音频（%1$s）</string>
@@ -314,7 +315,7 @@
     <string name="mining_target_note_type_missing">在 AnkiDroid 中找不到所选笔记类型。请在设置中选择一个。</string>
     <string name="mining_target_fields_missing">笔记类型缺少已映射字段。请在设置中修正。</string>
     <string name="mining_target_field_map_invalid">一个 Anki 字段被多个映射使用。请在设置中修正。</string>
-    <string name="mining_target_first_field_mismatch">笔记类型的第一个字段必须存放单词。请在设置中修正。</string>
+    <string name="mining_target_first_field_mismatch">笔记类型的第一个字段必须存放单词或句子。请在设置中修正。</string>
     <string name="mining_target_provider_api_disabled">AnkiDroid API 已禁用</string>
     <string name="mining_target_provider_api_incompatible">已安装的 AnkiDroid API 不兼容</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">AnkiDroid API 已被禁用或不兼容</string>
@@ -440,7 +441,7 @@
     <string name="anki_note_type_status_missing">所选笔记类型已不存在于 AnkiDroid。请选择其他类型。</string>
     <string name="anki_note_type_status_fields_missing">必填字段未映射。</string>
     <string name="anki_note_type_status_field_map_invalid">一个 Anki 字段被多个映射使用。</string>
-    <string name="anki_note_type_status_first_field">单词字段必须是笔记类型的第一个字段。</string>
+    <string name="anki_note_type_status_first_field">笔记类型的第一个字段必须存放单词或句子：该字段为空时，Anki 会拒绝创建卡片。</string>
     <string name="anki_note_type_status_provider_error">无法读取 AnkiDroid。请确认其已打开并已授予访问权限。</string>
     <string name="anki_note_type_guidance">缺少必填字段。导入日语挖词笔记类型，然后重新检查。</string>
     <string name="anki_quality_limited_warning">此笔记类型无法同时保留句子上下文和释义。</string>
@@ -613,6 +614,7 @@
     <string name="known_words_format_migaku_legacy">Migaku 旧插件备份</string>
     <string name="known_words_format_ankimorphs">AnkiMorphs 已知词素</string>
     <string name="known_words_format_migaku_csv">Migaku 单词导出 (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">Anki Miner 已知单词导出</string>
     <string name="known_words_format_generic">纯文本词表</string>
     <string name="known_words_format_unknown">无法识别的格式</string>
     <string name="known_words_import_confirm">导入</string>
@@ -771,6 +773,13 @@
     <string name="settings_numbers">数字</string>
     <string name="settings_mine_number_counters">挖词时把数字和量词一起收录</string>
     <string name="settings_mine_number_counters_help">为数字及其量词制作卡片，读音包含音变（3本 さんぼん、4人 よにん），释义取自量词。每个数字一张卡片。</string>
+    <string name="settings_grammar">语法</string>
+    <string name="settings_mine_grammar_points">挖词时收录语法点</string>
+    <string name="settings_mine_grammar_points_help">んだ、でしょう、ください 等句子语法会制成卡片。</string>
+    <string name="settings_mine_interjections">挖词时收录感叹词</string>
+    <string name="settings_mine_interjections_help">词典收录的感叹词会制成卡片：えっと、ねえ、あっ、ははは。口吃和词典中没有词条的声音永远不会。</string>
+    <string name="settings_mine_te_auxiliaries">挖词时收录て形后面的词</string>
+    <string name="settings_mine_te_auxiliaries_help">て 后面的 やる、いただく、くださる，以及 て 或 ても 后面的 いい，会制成卡片：見ていただく、渡ってもいい。ている 和 てしまう 永远不会。</string>
     <string name="settings_bold_target">在句中加粗目标词</string>
     <string name="settings_max_duration">最大句子时长（秒）</string>
     <string name="settings_max_characters">最大句子字符数</string>
@@ -960,7 +969,7 @@
     <string name="b3_wizard_skip_title">跳过设置？</string>
     <string name="b3_wizard_skip_body">可稍后在 设置 › 界面 › 运行设置向导 中完成。</string>
     <string name="b3_wizard_confirm_skip">跳过设置</string>
-    <string name="wizard_note_type_help">任何笔记类型在映射字段后都能使用。Anki Miner 会把单词放进第一个字段，并按名称填写它能识别的字段，例如 Word、Sentence、Reading、Definition、Picture 和 Audio。可在 设置 › 卡片和 Anki 中更改各字段的内容。</string>
+    <string name="wizard_note_type_help">任何笔记类型在映射字段后都能使用。Anki Miner 会按名称填写它能识别的字段，例如 Word、Sentence、Reading、Definition、Picture 和 Audio。可在 设置 › 卡片和 Anki 中更改各字段的内容。</string>
     <string name="b3_wizard_ready_title">准备挖词</string>
     <string name="b3_wizard_incomplete_title">设置未完成</string>
     <string name="b3_settings_category_language">语言</string>

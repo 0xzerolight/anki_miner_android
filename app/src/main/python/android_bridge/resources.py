@@ -73,7 +73,7 @@ _MAX_PENDING_RESOURCE_CANCELLATIONS = 256
 # ranges. A contract test binds each one to the vendored constant; a re-pin
 # that moves a schema is otherwise silent, because the source keeps listing
 # itself while the engine quietly refuses to load it.
-_DICTIONARY_SCHEMA_VERSION = 6
+_DICTIONARY_SCHEMA_VERSION = 7
 _FREQUENCY_SCHEMA_VERSION = 3
 _PITCH_SCHEMA_VERSION = 3
 _AUDIO_PACK_SCHEMA_VERSION = 2

@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Свернуть предпросмотр видео</string>
     <string name="curation_preview_expand_description">Развернуть предпросмотр видео</string>
     <string name="curation_preview_overlay_description">Наложение субтитров</string>
+    <string name="curation_preview_subtitles_description">Показывать субтитры поверх видео</string>
     <string name="curation_preview_cues_unavailable">Субтитры недоступны для предпросмотра</string>
     <string name="curation_preview_video_unsupported">Это устройство не может декодировать это видео (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Это устройство не может декодировать это аудио (%1$s)</string>
@@ -329,7 +330,7 @@
     <string name="mining_target_note_type_missing">Выбранный тип заметки не найден в AnkiDroid. Выберите его в настройках.</string>
     <string name="mining_target_fields_missing">В типе заметки отсутствуют сопоставленные поля. Исправьте в настройках.</string>
     <string name="mining_target_field_map_invalid">Одно поле Anki используется в нескольких сопоставлениях. Исправьте в настройках.</string>
-    <string name="mining_target_first_field_mismatch">Первое поле типа заметки должно содержать слово. Исправьте в настройках.</string>
+    <string name="mining_target_first_field_mismatch">Первое поле типа заметки должно содержать слово или предложение. Исправьте в настройках.</string>
     <string name="mining_target_provider_api_disabled">API AnkiDroid отключён</string>
     <string name="mining_target_provider_api_incompatible">Установленный API AnkiDroid несовместим</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">API AnkiDroid отключён или несовместим</string>
@@ -458,7 +459,7 @@
     <string name="anki_note_type_status_missing">Выбранный тип заметки больше не существует в AnkiDroid. Выберите другой.</string>
     <string name="anki_note_type_status_fields_missing">Обязательные поля не сопоставлены.</string>
     <string name="anki_note_type_status_field_map_invalid">Одно поле Anki используется в нескольких сопоставлениях.</string>
-    <string name="anki_note_type_status_first_field">Поле «Слово» должно быть первым полем типа заметки.</string>
+    <string name="anki_note_type_status_first_field">Первое поле типа заметки должно содержать слово или предложение: Anki не принимает карточки с пустым первым полем.</string>
     <string name="anki_note_type_status_provider_error">Не удалось прочитать AnkiDroid. Проверьте, что он открыт и доступ разрешён.</string>
     <string name="anki_note_type_guidance">Не хватает обязательных полей. Импортируйте японский тип заметки для майнинга и проверьте снова.</string>
     <string name="anki_quality_limited_warning">Этот тип заметки не хранит одновременно контекст предложения и определение.</string>
@@ -631,6 +632,7 @@
     <string name="known_words_format_migaku_legacy">резервная копия старого дополнения Migaku</string>
     <string name="known_words_format_ankimorphs">известные морфемы AnkiMorphs</string>
     <string name="known_words_format_migaku_csv">экспорт слов Migaku (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">экспорт известных слов Anki Miner</string>
     <string name="known_words_format_generic">простой список слов</string>
     <string name="known_words_format_unknown">нераспознанный формат</string>
     <string name="known_words_import_confirm">Импортировать</string>
@@ -789,6 +791,13 @@
     <string name="settings_numbers">Числа</string>
     <string name="settings_mine_number_counters">Майнить числа вместе со счётными словами</string>
     <string name="settings_mine_number_counters_help">Создаёт карточку для числа и счётного слова с чтением, учитывающим звуковые изменения (3本 さんぼん, 4人 よにん), и определением по счётному слову. Одна карточка на число.</string>
+    <string name="settings_grammar">Грамматика</string>
+    <string name="settings_mine_grammar_points">Майнить грамматические конструкции</string>
+    <string name="settings_mine_grammar_points_help">Грамматика предложения, например んだ, でしょう и ください, становится карточками.</string>
+    <string name="settings_mine_interjections">Майнить междометия</string>
+    <string name="settings_mine_interjections_help">Междометия из словаря становятся карточками: えっと, ねえ, あっ, ははは. Запинки и звуки без словарной статьи — никогда.</string>
+    <string name="settings_mine_te_auxiliaries">Майнить слова после формы на て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく и くださる после て, а также いい после て или ても становятся карточками: 見ていただく, 渡ってもいい. ている и てしまう — никогда.</string>
     <string name="settings_bold_target">Выделять целевое слово жирным в предложении</string>
     <string name="settings_max_duration">Максимальная длительность предложения (секунды)</string>
     <string name="settings_max_characters">Максимум символов в предложении</string>
@@ -981,7 +990,7 @@
     <string name="b3_wizard_skip_title">Пропустить настройку?</string>
     <string name="b3_wizard_skip_body">Завершите позже: Настройки › Интерфейс › Запустить мастер настройки.</string>
     <string name="b3_wizard_confirm_skip">Пропустить настройку</string>
-    <string name="wizard_note_type_help">Подойдёт любой тип записей, если сопоставить его поля. Anki Miner помещает слово в первое поле и заполняет поля, которые узнаёт по названию: Word, Sentence, Reading, Definition, Picture и Audio. Что получает каждое поле, можно изменить в разделе Настройки › Карточки и Anki.</string>
+    <string name="wizard_note_type_help">Подойдёт любой тип записей, если сопоставить его поля. Anki Miner заполняет поля, которые узнаёт по названию: Word, Sentence, Reading, Definition, Picture и Audio. Что получает каждое поле, можно изменить в разделе Настройки › Карточки и Anki.</string>
     <string name="b3_wizard_ready_title">Готово к майнингу</string>
     <string name="b3_wizard_incomplete_title">Настройка не завершена</string>
     <string name="b3_settings_category_language">Язык</string>

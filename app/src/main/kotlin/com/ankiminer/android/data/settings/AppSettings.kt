@@ -194,6 +194,15 @@ data class AppSettings(
     val ignoreSuspendedCards: Boolean? = null,
     val mineNumberCounters: Boolean? = null,
     /**
+     * Desktop 3.13.0's Grammar switches (Japanese only), portable and global, with no upgrader
+     * split: grammar points and the words after a て-form are on by default, interjections off.
+     * Desktop's fourth, Mine person names, is not offered: Android has no part-of-speech filter,
+     * so proper nouns stay excluded and the switch could change nothing.
+     */
+    val mineGrammarPoints: Boolean? = null,
+    val mineInterjections: Boolean? = null,
+    val mineTeAuxiliaries: Boolean? = null,
+    /**
      * Shows the Video tab's second subtitle picker. Kotlin-only: the engine now reads its own
      * `secondary_subtitle_enabled` to pick a translation track itself (through the deferred
      * `audio_condenser`), so the snapshot mapper must never emit it; `test_config_map.py` pins it.
@@ -268,6 +277,9 @@ data class AppSettings(
             knownFromReviewedCards = null,
             ignoreSuspendedCards = null,
             mineNumberCounters = null,
+            mineGrammarPoints = null,
+            mineInterjections = null,
+            mineTeAuxiliaries = null,
             secondarySubtitleEnabled = false,
             pitchCategoryFormat = null,
             maxParallelWorkers = null,
@@ -894,6 +906,9 @@ internal object EngineSettingsSnapshotMapper {
         settings.knownFromReviewedCards?.let { values["known_from_reviewed_cards"] = bool(it) }
         settings.ignoreSuspendedCards?.let { values["ignore_suspended_cards"] = bool(it) }
         settings.mineNumberCounters?.let { values["mine_number_counters"] = bool(it) }
+        settings.mineGrammarPoints?.let { values["mine_grammar_points"] = bool(it) }
+        settings.mineInterjections?.let { values["mine_interjections"] = bool(it) }
+        settings.mineTeAuxiliaries?.let { values["mine_te_auxiliaries"] = bool(it) }
         // secondarySubtitleEnabled is deliberately absent: it only gates the Video tab's picker.
         settings.pitchCategoryFormat?.let { values["pitch_category_format"] = text(it.wireValue) }
         settings.maxParallelWorkers?.let { values["max_parallel_workers"] = integer(it) }

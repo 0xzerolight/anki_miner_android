@@ -70,17 +70,51 @@ class VerifyUserNoteTypeTest {
     }
 
     @Test
-    fun `word mapped to a non-first field reports FirstFieldMismatch`() {
+    fun `a first field holding neither the word nor the sentence reports FirstFieldMismatch`() {
         val reads = readService(lapisHandler())
         val fieldMap =
             AnkiFieldAutoMap.autoMap(lapisFields).toMutableMap().apply {
-                // "Sentence" is a real field but not field[0], so dedup would key on the wrong field.
+                // Word and sentence both sit in "Sentence", so field[0] would be left empty.
                 put("word", "Sentence")
             }
 
         val status = reads.verifyUserNoteType(MODEL_NAME, fieldMap, AnkiCancellation.NONE)
 
         assertEquals(NoteTypeSetupStatus.FirstFieldMismatch, status)
+    }
+
+    @Test
+    fun `a sentence first note type with the word in a later field verifies`() {
+        val fields = listOf("Sentence", "Expression", "Meaning", "Picture")
+        val reads = readService(lapisHandler(fields))
+        val fieldMap =
+            AnkiFieldMapPolicy
+                .merge(
+                    currentNoteType = null,
+                    selectedNoteType = MODEL_NAME,
+                    fieldNames = fields,
+                    currentFieldMap = emptyMap(),
+                ).fieldMap
+
+        assertEquals("Expression", fieldMap[AnkiFieldKeys.WORD])
+        assertEquals("Sentence", fieldMap["sentence"])
+        assertEquals(
+            NoteTypeSetupStatus.Verified(MODEL_ID),
+            reads.verifyUserNoteType(MODEL_NAME, fieldMap, AnkiCancellation.NONE),
+        )
+    }
+
+    @Test
+    fun `a first field neither the word nor the sentence is mapped to reports FirstFieldMismatch`() {
+        // Anki refuses a note whose first field is empty, and nothing would fill "Notes".
+        val fields = listOf("Notes", "Expression", "Sentence")
+        val reads = readService(lapisHandler(fields))
+        val fieldMap = mapOf(AnkiFieldKeys.WORD to "Expression", "sentence" to "Sentence")
+
+        assertEquals(
+            NoteTypeSetupStatus.FirstFieldMismatch,
+            reads.verifyUserNoteType(MODEL_NAME, fieldMap, AnkiCancellation.NONE),
+        )
     }
 
     @Test
@@ -226,13 +260,13 @@ class VerifyUserNoteTypeTest {
         return AnkiProviderReadService(gateway, AnkiRunStateRegistry())
     }
 
-    private fun lapisHandler(): (ProviderQuery, AnkiCancellation) -> ProviderCursor? =
+    private fun lapisHandler(fields: List<String> = lapisFields): (ProviderQuery, AnkiCancellation) -> ProviderCursor? =
         { query, _ ->
             when (query.endpoint) {
                 ProviderEndpoint.MODELS ->
                     FakeProviderCursor(
                         query.projection,
-                        listOf(modelRow(name = MODEL_NAME, fields = lapisFields.joinToString(""))),
+                        listOf(modelRow(name = MODEL_NAME, fields = fields.joinToString(""))),
                     )
                 ProviderEndpoint.MODEL_TEMPLATES ->
                     FakeProviderCursor(query.projection, listOf(templateRow()))

@@ -180,7 +180,7 @@ class DataStoreAppSettingsRepository internal constructor(
                     candidate -= Keys.legacyExcludedWordsets
                 }
                 if (foldSentenceLength) foldSentenceLengthToggle(preferences, candidate)
-                if (keepLegacyDefaults) keepLegacyEngineDefaults(decoded.settings, candidate)
+                if (keepLegacyDefaults) keepLegacyEngineDefaults(decoded.settings, preferences, candidate)
                 if (decoded.schemaVersion == null || decoded.schemaVersion < CURRENT_SCHEMA_VERSION) {
                     candidate[Keys.schemaVersion] = CURRENT_SCHEMA_VERSION
                 }
@@ -213,16 +213,24 @@ class DataStoreAppSettingsRepository internal constructor(
         /**
          * Write [LegacyEngineDefaults] wherever [settings] leaves them unset, in the active language
          * and in every parked one, so an upgrade changes no mining output until the user opts in.
+         * An earlier cleanup default in [preferences] decodes as unset, but it is a pattern the user
+         * stored, so it keeps their cleanup switch as it is.
          */
         private fun keepLegacyEngineDefaults(
             settings: AppSettings,
+            preferences: Preferences,
             candidate: MutablePreferences,
         ) {
             val stored = encodePreferences(settings, emptyPreferences()).asMap().mapKeys { it.key.name }
             LegacyEngineDefaults.GLOBAL.forEach { (name, legacy) ->
                 if (stored[name] == null) candidate.setByName(name, legacy)
             }
-            if (LegacyEngineDefaults.pinsCleanupOff(settings.language) { stored[it] == null }) {
+            val earlierCleanupDefault =
+                preferences.asMap()[Keys.subtitleRegexFilter] in EngineDefaults.PREVIOUS_SUBTITLE_REGEX_FILTERS
+            val unset = { name: String ->
+                stored[name] == null && !(name == Keys.subtitleRegexFilter.name && earlierCleanupDefault)
+            }
+            if (LegacyEngineDefaults.pinsCleanupOff(settings.language, unset)) {
                 candidate.setByName(
                     LegacyEngineDefaults.USE_SUBTITLE_REGEX_FILTER_KEY,
                     LegacyEngineDefaults.USE_SUBTITLE_REGEX_FILTER,
@@ -335,6 +343,9 @@ class DataStoreAppSettingsRepository internal constructor(
                 candidate.setOrRemove(Keys.knownFromReviewedCards, value.knownFromReviewedCards)
                 candidate.setOrRemove(Keys.ignoreSuspendedCards, value.ignoreSuspendedCards)
                 candidate.setOrRemove(Keys.mineNumberCounters, value.mineNumberCounters)
+                candidate.setOrRemove(Keys.mineGrammarPoints, value.mineGrammarPoints)
+                candidate.setOrRemove(Keys.mineInterjections, value.mineInterjections)
+                candidate.setOrRemove(Keys.mineTeAuxiliaries, value.mineTeAuxiliaries)
                 candidate[Keys.secondarySubtitleEnabled] = value.secondarySubtitleEnabled
                 candidate.setOrRemove(Keys.pitchCategoryFormat, value.pitchCategoryFormat?.wireValue)
                 candidate.setOrRemove(Keys.maxParallelWorkers, value.maxParallelWorkers)
@@ -424,12 +435,14 @@ class DataStoreAppSettingsRepository internal constructor(
                 decoder.read(Keys.fieldMap, emptyMap(), FieldMapPreferenceCodec::decode) {
                     AppSettingsValidator.validate(AppSettings(language = storedLanguage, fieldMap = it))
                 }
+            // An earlier built-in default reads as unset (desktop 14aaea729), here and so for every
+            // parked language too: a stash entry is restored through this decode.
             val storedSubtitleRegex =
                 decoder.read(Keys.subtitleRegexFilter, null, { it }) { value ->
                     value?.let {
                         AppSettingsValidator.validate(AppSettings(subtitleRegexFilter = it))
                     }
-                }
+                }?.takeUnless { it in EngineDefaults.PREVIOUS_SUBTITLE_REGEX_FILTERS }
             val settings =
                 AppSettings(
                     setupWizardSeen = decoder.read(Keys.setupWizardSeen, false, { it }),
@@ -580,6 +593,9 @@ class DataStoreAppSettingsRepository internal constructor(
                     knownFromReviewedCards = decoder.read(Keys.knownFromReviewedCards, null, { it }),
                     ignoreSuspendedCards = decoder.read(Keys.ignoreSuspendedCards, null, { it }),
                     mineNumberCounters = decoder.read(Keys.mineNumberCounters, null, { it }),
+                    mineGrammarPoints = decoder.read(Keys.mineGrammarPoints, null, { it }),
+                    mineInterjections = decoder.read(Keys.mineInterjections, null, { it }),
+                    mineTeAuxiliaries = decoder.read(Keys.mineTeAuxiliaries, null, { it }),
                     secondarySubtitleEnabled =
                         decoder.read(Keys.secondarySubtitleEnabled, false, { it }),
                     pitchCategoryFormat =
@@ -803,6 +819,9 @@ class DataStoreAppSettingsRepository internal constructor(
             val knownFromReviewedCards = register(booleanPreferencesKey("known_from_reviewed_cards"))
             val ignoreSuspendedCards = register(booleanPreferencesKey("ignore_suspended_cards"))
             val mineNumberCounters = register(booleanPreferencesKey("mine_number_counters"))
+            val mineGrammarPoints = register(booleanPreferencesKey("mine_grammar_points"))
+            val mineInterjections = register(booleanPreferencesKey("mine_interjections"))
+            val mineTeAuxiliaries = register(booleanPreferencesKey("mine_te_auxiliaries"))
             val secondarySubtitleEnabled =
                 register(booleanPreferencesKey("secondary_subtitle_enabled"))
             val pitchCategoryFormat = register(stringPreferencesKey("pitch_category_format"))

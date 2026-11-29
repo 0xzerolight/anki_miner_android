@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Comprimi anteprima video</string>
     <string name="curation_preview_expand_description">Espandi anteprima video</string>
     <string name="curation_preview_overlay_description">Sovrapposizione dei sottotitoli</string>
+    <string name="curation_preview_subtitles_description">Mostra i sottotitoli sul video</string>
     <string name="curation_preview_cues_unavailable">Sottotitoli non disponibili per l\'anteprima</string>
     <string name="curation_preview_video_unsupported">Questo dispositivo non può decodificare questo video (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Questo dispositivo non può decodificare questo audio (%1$s)</string>
@@ -324,7 +325,7 @@
     <string name="mining_target_note_type_missing">Tipo di nota selezionato non trovato in AnkiDroid. Scegline uno in Impostazioni.</string>
     <string name="mining_target_fields_missing">Al tipo di nota mancano campi mappati. Correggi in Impostazioni.</string>
     <string name="mining_target_field_map_invalid">Un campo Anki è usato da più mappature. Correggi in Impostazioni.</string>
-    <string name="mining_target_first_field_mismatch">Il primo campo del tipo di nota deve contenere la parola. Correggilo in Impostazioni.</string>
+    <string name="mining_target_first_field_mismatch">Il primo campo del tipo di nota deve contenere la parola o la frase. Correggilo in Impostazioni.</string>
     <string name="mining_target_provider_api_disabled">API AnkiDroid disabilitata</string>
     <string name="mining_target_provider_api_incompatible">API AnkiDroid installata incompatibile</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">API AnkiDroid diventata disabilitata o incompatibile</string>
@@ -452,7 +453,7 @@
     <string name="anki_note_type_status_missing">Il tipo di nota selezionato non esiste più in AnkiDroid. Scegline un altro.</string>
     <string name="anki_note_type_status_fields_missing">I campi obbligatori non sono mappati.</string>
     <string name="anki_note_type_status_field_map_invalid">Un campo Anki è usato da più di una mappatura.</string>
-    <string name="anki_note_type_status_first_field">Il campo Parola deve essere il primo campo del tipo di nota.</string>
+    <string name="anki_note_type_status_first_field">Il primo campo del tipo di nota deve contenere la parola o la frase: Anki rifiuta le carte in cui è vuoto.</string>
     <string name="anki_note_type_status_provider_error">Impossibile leggere AnkiDroid. Verifica che sia aperto e che l\'accesso sia concesso.</string>
     <string name="anki_note_type_guidance">Campi obbligatori mancanti. Importa un tipo di nota per il mining giapponese, poi ricontrolla.</string>
     <string name="anki_quality_limited_warning">Questo tipo di nota non può conservare sia il contesto della frase sia una definizione.</string>
@@ -625,6 +626,7 @@
     <string name="known_words_format_migaku_legacy">backup del vecchio componente Migaku</string>
     <string name="known_words_format_ankimorphs">morfemi conosciuti AnkiMorphs</string>
     <string name="known_words_format_migaku_csv">esportazione parole Migaku (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">esportazione parole conosciute di Anki Miner</string>
     <string name="known_words_format_generic">elenco semplice di parole</string>
     <string name="known_words_format_unknown">formato non riconosciuto</string>
     <string name="known_words_import_confirm">Importa</string>
@@ -783,6 +785,13 @@
     <string name="settings_numbers">Numeri</string>
     <string name="settings_mine_number_counters">Estrai i numeri con i loro classificatori</string>
     <string name="settings_mine_number_counters_help">Crea una carta per un numero e il suo classificatore, letta con i suoi cambi di suono (3本 さんぼん, 4人 よにん) e definita dal classificatore. Una carta per numero.</string>
+    <string name="settings_grammar">Grammatica</string>
+    <string name="settings_mine_grammar_points">Estrai i punti grammaticali</string>
+    <string name="settings_mine_grammar_points_help">La grammatica della frase come んだ, でしょう e ください diventa carte.</string>
+    <string name="settings_mine_interjections">Estrai le interiezioni</string>
+    <string name="settings_mine_interjections_help">Le interiezioni presenti nel dizionario diventano carte: えっと, ねえ, あっ, ははは. Balbettii e suoni senza voce nel dizionario, mai.</string>
+    <string name="settings_mine_te_auxiliaries">Estrai le parole dopo una forma in て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく e くださる dopo て, e いい dopo て o ても, diventano carte: 見ていただく, 渡ってもいい. ている e てしまう, mai.</string>
     <string name="settings_bold_target">Parola di destinazione in grassetto nella frase</string>
     <string name="settings_max_duration">Durata massima della frase (secondi)</string>
     <string name="settings_max_characters">Numero massimo di caratteri della frase</string>
@@ -974,7 +983,7 @@
     <string name="b3_wizard_skip_title">Saltare la configurazione?</string>
     <string name="b3_wizard_skip_body">Completa più tardi in Impostazioni › Interfaccia › Avvia la procedura guidata di configurazione.</string>
     <string name="b3_wizard_confirm_skip">Salta configurazione</string>
-    <string name="wizard_note_type_help">Qualsiasi tipo di nota funziona una volta associati i suoi campi. Anki Miner mette la parola nel primo campo e compila i campi che riconosce dal nome, come Word, Sentence, Reading, Definition, Picture e Audio. Puoi cambiare cosa riceve ogni campo in Impostazioni › Carte e Anki.</string>
+    <string name="wizard_note_type_help">Qualsiasi tipo di nota funziona una volta associati i suoi campi. Anki Miner compila i campi che riconosce dal nome, come Word, Sentence, Reading, Definition, Picture e Audio. Puoi cambiare cosa riceve ogni campo in Impostazioni › Carte e Anki.</string>
     <string name="b3_wizard_ready_title">Pronto per il mining</string>
     <string name="b3_wizard_incomplete_title">Configurazione incompleta</string>
     <string name="b3_settings_category_language">Lingua</string>

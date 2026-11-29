@@ -486,6 +486,38 @@ def test_known_words_preview_reads_with_the_languages_ladder(home: Path, tmp_pat
     assert preview.payload["sampleWords"] == ["ספר"]
 
 
+def _preview(source: Path, source_format: str) -> dict:
+    return decode_envelope(
+        local_resources.preview_known_words(
+            {"operationId": "preview-op", "sourcePath": str(source), "sourceFormat": source_format}
+        ),
+        expected_type="resource.knownwords.previewed",
+    ).payload
+
+
+def test_a_known_words_csv_export_imports_its_words_without_its_header(home: Path, tmp_path: Path) -> None:
+    """Desktop 305cd0c60: Manage Known Words' own ``word,source,added_at_utc`` CSV, read by the bounded parser."""
+    source = tmp_path / "known.csv"
+    source.write_bytes(
+        "word,source,added_at_utc\r\n猫,user,2026-11-01T00:00:00Z\r\n犬,mined,2026-11-02T00:00:00Z\r\n".encode(
+            "utf-8-sig"
+        )
+    )
+
+    preview = _preview(source, "csv")
+
+    assert (preview["format"], preview["isGeneric"]) == ("anki_miner_csv", False)
+    assert (preview["sampleWords"], preview["totalEntries"]) == (["犬", "猫"], 2)
+
+
+def test_a_tab_separated_gloss_with_commas_imports_its_first_cell(home: Path, tmp_path: Path) -> None:
+    """Desktop 7b9fe0d5f: the delimiter is the one that ends the first cell, not the first one present."""
+    source = tmp_path / "known.tsv"
+    source.write_text("猫\tcat, feline\n食べる\tto eat, to consume\n", encoding="utf-8")
+
+    assert _preview(source, "tsv")["sampleWords"] == ["猫", "食べる"]
+
+
 # ---------------------------------------------------------------- inventory stamps
 
 

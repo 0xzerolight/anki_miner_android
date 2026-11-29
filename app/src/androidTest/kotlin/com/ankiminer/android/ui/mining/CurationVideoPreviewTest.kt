@@ -77,6 +77,48 @@ class CurationVideoPreviewTest {
     }
 
     @Test
+    fun theSubtitlesButtonHidesTheOverlayAndReportsTheChoice() {
+        val choices = mutableListOf<Boolean>()
+        composeRule.setContent {
+            AnkiMinerTheme {
+                var shown by remember { mutableStateOf(true) }
+                CurationVideoPreview(
+                    player = FakeCurationPreviewPlayer(),
+                    videoUri = VIDEO_URI,
+                    cues = listOf(SubtitleCue(0.0, 2.0, CUE_TEXT)),
+                    overlayOffsetSeconds = 0.0,
+                    subtitlesShown = shown,
+                    onSubtitlesShownChange = { value ->
+                        shown = value
+                        choices += value
+                    },
+                )
+            }
+        }
+        composeRule.onNodeWithTag(CurationPlayerTestTags.OVERLAY).assertExists()
+
+        composeRule.onNodeWithContentDescription("Show subtitles over the video").performClick()
+
+        composeRule.onNodeWithTag(CurationPlayerTestTags.OVERLAY).assertDoesNotExist()
+        composeRule.onNodeWithText(CUE_TEXT).assertDoesNotExist()
+        assertEquals(listOf(false), choices)
+
+        composeRule.onNodeWithTag(CurationPlayerTestTags.SUBTITLES).performClick()
+
+        composeRule.onNodeWithTag(CurationPlayerTestTags.OVERLAY).assertExists()
+        assertEquals(listOf(false, true), choices)
+    }
+
+    @Test
+    fun withoutASubtitlesActionThePreviewShowsNoSubtitlesButton() {
+        // The timing preview passes none: its overlay is what the user is there to check.
+        setPreview()
+
+        composeRule.onNodeWithTag(CurationPlayerTestTags.SUBTITLES).assertDoesNotExist()
+        composeRule.onNodeWithTag(CurationPlayerTestTags.OVERLAY).assertExists()
+    }
+
+    @Test
     fun videoTrackFailureRendersNoticeWithCodecLabel() {
         val fake = setPreview()
 

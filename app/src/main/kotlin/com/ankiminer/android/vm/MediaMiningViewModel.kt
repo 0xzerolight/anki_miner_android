@@ -12,6 +12,7 @@ import com.ankiminer.android.data.anki.UndoRunOutcome
 import com.ankiminer.android.data.anki.UndoneRunReceipt
 import com.ankiminer.android.data.resources.InstalledAudioPack
 import com.ankiminer.android.data.settings.AppSettingsDraftParser
+import com.ankiminer.android.data.settings.CurationPreviewSettingsRepository
 import com.ankiminer.android.data.settings.EngineDefaults
 import com.ankiminer.android.dictionary.CurationDefinition
 import com.ankiminer.android.dictionary.DefinitionLookupService
@@ -76,6 +77,7 @@ import com.ankiminer.android.ui.video.DocumentSlotState
 import com.ankiminer.android.ui.video.MiningCommandError
 import com.ankiminer.android.ui.video.TimingPreviewError
 import com.ankiminer.android.ui.video.VideoMiningUiState
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -122,6 +124,7 @@ class MediaMiningViewModel internal constructor(
     private val audioTrackProbeOpener: AudioTrackProbeOpener? = null,
     secondarySubtitleEnabled: Flow<Boolean> = flowOf(false),
     deckName: Flow<String?> = flowOf(null),
+    private val curationPreviewSettings: CurationPreviewSettingsRepository? = null,
 ) : ViewModel() {
     private val subtitleOffsetDraftKey = "${lane.savedStateKeyPrefix}.subtitleOffsetDraft"
     private val secondarySubtitleOffsetDraftKey =
@@ -226,6 +229,10 @@ class MediaMiningViewModel internal constructor(
     val timingPreviewState: StateFlow<TimingPreviewState?> = mutableTimingPreviewState
     private val mutableAudioTrackPickerState = MutableStateFlow<AudioTrackPickerState?>(null)
     val audioTrackPickerState: StateFlow<AudioTrackPickerState?> = mutableAudioTrackPickerState
+    private val mutableCurationSubtitlesShown = MutableStateFlow(true)
+
+    /** Whether curation draws the cue over the video; remembered across runs by the store. */
+    val curationSubtitlesShown: StateFlow<Boolean> = mutableCurationSubtitlesShown
     private val timingPreviewCleanupScope =
         CoroutineScope(SupervisorJob() + timingPreviewCleanupDispatcher)
     private var timingPreviewSession: TimingPreviewSession? = null
@@ -383,6 +390,11 @@ class MediaMiningViewModel internal constructor(
     init {
         if (startupPlaceholder != null || repository.state.value == MiningRunState.Idle) {
             receiptStore.restore()?.let { receipt -> localState.update { it.copy(restoredReceipt = receipt) } }
+        }
+        curationPreviewSettings?.let { store ->
+            viewModelScope.launch {
+                store.subtitlesShown.collect { mutableCurationSubtitlesShown.value = it }
+            }
         }
         viewModelScope.launch {
             effectiveSubtitleOffset.distinctUntilChanged().collect { offset ->
@@ -841,6 +853,25 @@ class MediaMiningViewModel internal constructor(
 
     fun dismissAudioTrackPicker() {
         mutableAudioTrackPickerState.value = null
+    }
+
+    /** The curation preview's CC button: applies at once and is remembered for the next run. */
+    fun setCurationSubtitlesShown(shown: Boolean) {
+        mutableCurationSubtitlesShown.value = shown
+        val store = curationPreviewSettings ?: return
+        viewModelScope.launch {
+            try {
+                store.setSubtitlesShown(shown)
+            } catch (failure: IOException) {
+                AppLog.w(
+                    LogComponent.UI,
+                    "curationSubtitles.write",
+                    failure,
+                    "shown" to shown,
+                    "outcome" to "fail",
+                )
+            }
+        }
     }
 
     fun dismissAudioTrackPickerError() {
@@ -2005,6 +2036,7 @@ class MediaMiningViewModel internal constructor(
         private val undoManager: MiningRunUndoManager? = null,
         private val secondarySubtitleEnabled: Flow<Boolean> = flowOf(false),
         private val deckName: Flow<String?> = flowOf(null),
+        private val curationPreviewSettings: CurationPreviewSettingsRepository? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(
@@ -2031,6 +2063,7 @@ class MediaMiningViewModel internal constructor(
                 audioTrackProbeOpener = audioTrackProbeOpener,
                 secondarySubtitleEnabled = secondarySubtitleEnabled,
                 deckName = deckName,
+                curationPreviewSettings = curationPreviewSettings,
             ) as T
         }
     }

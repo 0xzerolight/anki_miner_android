@@ -259,9 +259,9 @@ class AnkiFieldMapPolicyTest {
     }
 
     @Test
-    fun `word field destinations contain only the required first field and never None`() {
+    fun `word field destinations offer every field and never None`() {
         assertEquals(
-            listOf("Expression"),
+            listOf("Expression", "Meaning"),
             AnkiFieldMapPolicy.destinationOptions(
                 AnkiFieldKeys.WORD,
                 listOf("Expression", "Meaning"),
@@ -272,6 +272,108 @@ class AnkiFieldMapPolicyTest {
             AnkiFieldMapPolicy.destinationOptions(
                 "sentence",
                 listOf("Expression", "Meaning"),
+            ),
+        )
+    }
+
+    @Test
+    fun `a sentence first note type maps the word to its keyword field`() {
+        val fields = listOf("Sentence", "Expression", "Meaning", "Picture")
+
+        val merged =
+            AnkiFieldMapPolicy.merge(
+                currentNoteType = "Old",
+                selectedNoteType = "Mining",
+                fieldNames = fields,
+                currentFieldMap = mapOf("word" to "Front", "definition" to "Back"),
+            )
+        val remapped = AnkiFieldMapPolicy.remap(fieldNames = fields, currentFieldMap = mapOf("word" to "Sentence"))
+
+        listOf(merged.fieldMap, remapped.fieldMap).forEach { map ->
+            assertEquals("Expression", map["word"])
+            assertEquals("Sentence", map["sentence"])
+            assertEquals("Meaning", map["definition"])
+            assertEquals("Picture", map["picture"])
+            assertEquals(null, AnkiFieldMapPolicy.firstConflict(map))
+        }
+    }
+
+    @Test
+    fun `with no field named for it the word falls back to the first field`() {
+        val result =
+            AnkiFieldMapPolicy.merge(
+                currentNoteType = null,
+                selectedNoteType = "Basic",
+                fieldNames = listOf("Front", "Back", "Sentence"),
+                currentFieldMap = emptyMap(),
+            )
+
+        assertEquals("Front", result.fieldMap["word"])
+        assertEquals("Sentence", result.fieldMap["sentence"])
+    }
+
+    @Test
+    fun `remap keeps a manual word choice the keyword table does not match`() {
+        // Migaku-style: no field is named for the word, so the user's own pick stays.
+        val result =
+            AnkiFieldMapPolicy.remap(
+                fieldNames = listOf("Sentence", "Target Word", "Meaning"),
+                currentFieldMap = mapOf("word" to "Target Word", "sentence" to "Sentence"),
+            )
+
+        assertEquals("Target Word", result.fieldMap["word"])
+        assertEquals("Sentence", result.fieldMap["sentence"])
+    }
+
+    @Test
+    fun `a preset puts the word in the field the preset names`() {
+        val result =
+            AnkiFieldMapPolicy.applyPreset(
+                preset = LAPIS,
+                presetFields = mapOf("word" to "Word", "sentence" to "Sentence", "definition" to "Meaning"),
+                extraFields = emptyMap(),
+                fieldNames = listOf("Sentence", "Word", "Meaning"),
+                currentFieldMap = emptyMap(),
+                currentCardType = null,
+                currentBoldTargetInSentence = null,
+            )
+
+        assertEquals("Word", result.mapping.fieldMap["word"])
+        assertEquals("Sentence", result.mapping.fieldMap["sentence"])
+    }
+
+    @Test
+    fun `the word may be assigned to any field and the sentence may then take the first`() {
+        val fields = listOf("Front", "Expression", "Meaning")
+        val moved =
+            AnkiFieldMapPolicy.assign(
+                currentFieldMap = mapOf("word" to "Front"),
+                logicalKey = AnkiFieldKeys.WORD,
+                destination = "Expression",
+                fieldNames = fields,
+            )
+        assertEquals("Expression", moved?.get("word"))
+
+        val sentenceFirst =
+            AnkiFieldMapPolicy.assign(
+                currentFieldMap = checkNotNull(moved),
+                logicalKey = "sentence",
+                destination = "Front",
+                fieldNames = fields,
+            )
+        assertEquals("Front", sentenceFirst?.get("sentence"))
+        assertEquals("Expression", sentenceFirst?.get("word"))
+    }
+
+    @Test
+    fun `only the word or the sentence may take the first field`() {
+        // Anki refuses a note whose first field is empty; no other key fills it on every card.
+        assertNull(
+            AnkiFieldMapPolicy.assign(
+                currentFieldMap = mapOf("word" to "Expression"),
+                logicalKey = "definition",
+                destination = "Front",
+                fieldNames = listOf("Front", "Expression", "Meaning"),
             ),
         )
     }
@@ -576,7 +678,8 @@ class AnkiFieldMapPolicyTest {
 
     @Test
     fun `a preset keeps the first field and single owner rules`() {
-        // A fork that put its own key first: the word still owns field[0], and nothing else may.
+        // A fork that put its own key first: the word keeps the preset's field, and only the word
+        // or the sentence may own field[0]; setup then reports the unfilled first field.
         val fields = listOf("Key") + LAPIS_FIELDS
         val result =
             AnkiFieldMapPolicy.applyPreset(
@@ -589,7 +692,7 @@ class AnkiFieldMapPolicyTest {
                 currentBoldTargetInSentence = null,
             )
 
-        assertEquals("Key", result.mapping.fieldMap["word"])
+        assertEquals("Expression", result.mapping.fieldMap["word"])
         assertEquals("", result.mapping.fieldMap["source"])
         assertEquals("Sentence", result.mapping.fieldMap["sentence"])
         assertEquals(null, result.mapping.fieldMap["pos"])

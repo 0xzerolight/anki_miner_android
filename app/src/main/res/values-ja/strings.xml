@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">動画プレビューを折りたたむ</string>
     <string name="curation_preview_expand_description">動画プレビューを展開</string>
     <string name="curation_preview_overlay_description">字幕オーバーレイ</string>
+    <string name="curation_preview_subtitles_description">動画の上に字幕を表示</string>
     <string name="curation_preview_cues_unavailable">プレビュー用の字幕を利用できません</string>
     <string name="curation_preview_video_unsupported">この動画はこの端末でデコードできません（%1$s）</string>
     <string name="curation_preview_audio_unsupported">この音声はこの端末でデコードできません（%1$s）</string>
@@ -314,7 +315,7 @@
     <string name="mining_target_note_type_missing">選択したノートタイプがAnkiDroidに見つかりませんでした。設定で選択してください。</string>
     <string name="mining_target_fields_missing">ノートタイプに対応付けられたフィールドが不足しています。設定で修正してください。</string>
     <string name="mining_target_field_map_invalid">同じAnkiフィールドが複数の対応付けに使用されています。設定で修正してください。</string>
-    <string name="mining_target_first_field_mismatch">ノートタイプの最初のフィールドには単語が入っている必要があります。設定で修正してください。</string>
+    <string name="mining_target_first_field_mismatch">ノートタイプの最初のフィールドには単語か文が入っている必要があります。設定で修正してください。</string>
     <string name="mining_target_provider_api_disabled">AnkiDroid APIが無効です</string>
     <string name="mining_target_provider_api_incompatible">インストール済みのAnkiDroid APIに互換性がありません</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">AnkiDroid APIが無効化されたか、互換性がなくなりました</string>
@@ -442,7 +443,7 @@
     <string name="anki_note_type_status_missing">選択したノートタイプはAnkiDroidに存在しません。別のものを選択してください。</string>
     <string name="anki_note_type_status_fields_missing">必須フィールドが対応付けられていません。</string>
     <string name="anki_note_type_status_field_map_invalid">同じAnkiフィールドが複数の対応付けに使用されています。</string>
-    <string name="anki_note_type_status_first_field">単語フィールドは、ノートタイプの最初のフィールドである必要があります。</string>
+    <string name="anki_note_type_status_first_field">ノートタイプの最初のフィールドには単語か文が入っている必要があります。空の場合、Anki はカードを作成できません。</string>
     <string name="anki_note_type_status_provider_error">AnkiDroidを読み取れませんでした。起動していてアクセスが許可されているか確認してください。</string>
     <string name="anki_note_type_guidance">必須フィールドが不足しています。日本語マイニング用ノートタイプをインポートし、再確認してください。</string>
     <string name="anki_quality_limited_warning">このノートタイプは、例文と定義の両方を保存できません。</string>
@@ -615,6 +616,7 @@
     <string name="known_words_format_migaku_legacy">Migaku 旧アドオンのバックアップ</string>
     <string name="known_words_format_ankimorphs">AnkiMorphs の既知形態素</string>
     <string name="known_words_format_migaku_csv">Migaku の単語エクスポート (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">Anki Miner の既知単語エクスポート</string>
     <string name="known_words_format_generic">プレーンな単語リスト</string>
     <string name="known_words_format_unknown">認識できない形式</string>
     <string name="known_words_import_confirm">インポート</string>
@@ -774,6 +776,13 @@
     <string name="settings_numbers">数字</string>
     <string name="settings_mine_number_counters">数字を助数詞と一緒にマイニング</string>
     <string name="settings_mine_number_counters_help">数字と助数詞の組み合わせのカードを作ります。読みは音の変化を反映し（3本 さんぼん、4人 よにん）、意味は助数詞で示します。数字ごとに 1 枚です。</string>
+    <string name="settings_grammar">文法</string>
+    <string name="settings_mine_grammar_points">文法項目をマイニング</string>
+    <string name="settings_mine_grammar_points_help">んだ、でしょう、ください などの文の文法をカードにします。</string>
+    <string name="settings_mine_interjections">感動詞をマイニング</string>
+    <string name="settings_mine_interjections_help">辞書に載っている感動詞をカードにします：えっと、ねえ、あっ、ははは。辞書にない言いよどみや音はカードにしません。</string>
+    <string name="settings_mine_te_auxiliaries">て形の後の語をマイニング</string>
+    <string name="settings_mine_te_auxiliaries_help">て の後の やる・いただく・くださる と、て や ても の後の いい をカードにします：見ていただく、渡ってもいい。ている と てしまう はカードにしません。</string>
     <string name="settings_bold_target">例文内の対象語を太字に</string>
     <string name="settings_max_duration">例文の最大再生時間(秒)</string>
     <string name="settings_max_characters">例文の最大文字数</string>
@@ -965,7 +974,7 @@
     <string name="b3_wizard_skip_title">セットアップをスキップしますか？</string>
     <string name="b3_wizard_skip_body">後で 設定 › 表示 › セットアップウィザードを実行 から完了できます。</string>
     <string name="b3_wizard_confirm_skip">セットアップをスキップ</string>
-    <string name="wizard_note_type_help">フィールドを割り当てれば、どのノートタイプでも使えます。Anki Miner は単語を最初のフィールドに入れ、Word、Sentence、Reading、Definition、Picture、Audio など名前で分かるフィールドを埋めます。どのフィールドに何を入れるかは 設定 › カードと Anki で変更できます。</string>
+    <string name="wizard_note_type_help">フィールドを割り当てれば、どのノートタイプでも使えます。Anki Miner は Word、Sentence、Reading、Definition、Picture、Audio など名前で分かるフィールドを埋めます。どのフィールドに何を入れるかは 設定 › カードと Anki で変更できます。</string>
     <string name="b3_wizard_ready_title">マイニングの準備完了</string>
     <string name="b3_wizard_incomplete_title">セットアップ未完了</string>
     <string name="b3_settings_category_language">言語</string>

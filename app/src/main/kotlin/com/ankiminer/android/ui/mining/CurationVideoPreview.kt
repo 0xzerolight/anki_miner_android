@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -58,6 +61,7 @@ object CurationPlayerTestTags {
     const val VIDEO_FRAME = "curation_player_video_frame"
     const val PLAY_PAUSE = "curation_player_play_pause"
     const val COLLAPSE = "curation_player_collapse"
+    const val SUBTITLES = "curation_player_subtitles"
     const val OVERLAY = "curation_player_overlay"
     const val FAILURE_NOTICE = "curation_player_failure_notice"
     const val RETRY = "curation_player_retry"
@@ -76,6 +80,9 @@ fun CurationVideoPreview(
     audioTrackOverride: Long? = null,
     maxSurfaceHeight: Dp = Dp.Unspecified,
     notice: (@Composable () -> Unit)? = null,
+    subtitlesShown: Boolean = true,
+    /** Shows the CC button when set: curation hides its cue over burned-in subtitles. */
+    onSubtitlesShownChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(player, videoUri, audioTrackOverride) {
@@ -146,15 +153,17 @@ fun CurationVideoPreview(
                                 )
                             },
                         )
-                        SubtitleOverlay(
-                            text =
-                                currentCue(
-                                    cues = cues,
-                                    positionSeconds = positionSeconds,
-                                    offsetSeconds = overlayOffsetSeconds,
-                                )?.text.orEmpty(),
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
+                        if (subtitlesShown) {
+                            SubtitleOverlay(
+                                text =
+                                    currentCue(
+                                        cues = cues,
+                                        positionSeconds = positionSeconds,
+                                        offsetSeconds = overlayOffsetSeconds,
+                                    )?.text.orEmpty(),
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
                         if (failure != null) {
                             PreviewFailureShutter(
                                 failure = failure,
@@ -167,6 +176,8 @@ fun CurationVideoPreview(
                         playing = playing,
                         onTogglePlayPause = player::togglePlayPause,
                         onToggleCollapsed = onToggleCollapsed,
+                        subtitlesShown = subtitlesShown,
+                        onSubtitlesShownChange = onSubtitlesShownChange,
                     )
                 }
         }
@@ -304,7 +315,7 @@ private fun SubtitleOverlay(
         Text(
             text = text,
             color = Color.White,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.minedText(),
         )
     }
 }
@@ -314,6 +325,8 @@ private fun PreviewControls(
     playing: Boolean,
     onTogglePlayPause: () -> Unit,
     onToggleCollapsed: (() -> Unit)?,
+    subtitlesShown: Boolean,
+    onSubtitlesShownChange: ((Boolean) -> Unit)?,
 ) {
     val playPauseDescription =
         stringResource(
@@ -324,6 +337,7 @@ private fun PreviewControls(
             },
         )
     val collapseDescription = stringResource(R.string.curation_preview_collapse_description)
+    val subtitlesDescription = stringResource(R.string.curation_preview_subtitles_description)
     Row(
         modifier =
             Modifier
@@ -341,15 +355,35 @@ private fun PreviewControls(
         ) {
             PlayPauseGlyph(playing)
         }
-        if (onToggleCollapsed != null) {
-            IconButton(
-                onClick = onToggleCollapsed,
-                modifier =
-                    Modifier
-                        .testTag(CurationPlayerTestTags.COLLAPSE)
-                        .semantics { contentDescription = collapseDescription },
-            ) {
-                ChevronGlyph(pointsUp = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // At the row's end, as in a media player; checked means the cue is drawn.
+            if (onSubtitlesShownChange != null) {
+                IconToggleButton(
+                    checked = subtitlesShown,
+                    onCheckedChange = onSubtitlesShownChange,
+                    modifier =
+                        Modifier
+                            .testTag(CurationPlayerTestTags.SUBTITLES)
+                            .semantics { contentDescription = subtitlesDescription },
+                ) {
+                    Text(
+                        text = "CC",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = if (subtitlesShown) null else TextDecoration.LineThrough,
+                    )
+                }
+            }
+            if (onToggleCollapsed != null) {
+                IconButton(
+                    onClick = onToggleCollapsed,
+                    modifier =
+                        Modifier
+                            .testTag(CurationPlayerTestTags.COLLAPSE)
+                            .semantics { contentDescription = collapseDescription },
+                ) {
+                    ChevronGlyph(pointsUp = true)
+                }
             }
         }
     }

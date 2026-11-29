@@ -14,7 +14,7 @@ import logging
 import os
 import re
 import stat
-from collections.abc import Callable, Iterable, Mapping, Sequence, Set
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass
 from html import escape as html_escape
 from html import unescape as html_unescape
@@ -169,7 +169,7 @@ class _JaScriptGate:
         return _JAPANESE_RE.search(text) is not None
 
 
-def _ja_expression_field_resolver() -> Any:
+def _ja_expression_field_resolver(mapped: Mapping[str, str] | None = None) -> Any:
     """A fresh vendored ``ExpressionFieldResolver`` with ja's script and sentence rules."""
 
     from anki_miner.languages.profile import SentenceRules
@@ -184,43 +184,50 @@ def _ja_expression_field_resolver() -> Any:
             openers=sentence_splitter._OPENERS,
             closers=sentence_splitter._CLOSERS,
         ),
+        mapped=mapped,
     )
 
 
 def _expression_field_resolver(config: Any) -> Any:
     """A fresh vendored ``ExpressionFieldResolver`` for *config*'s mining language.
 
-    Desktop's AnkiService builds it from the profile's script and sentence rules.
-    Japanese keeps the spelled-out ``_ja_expression_field_resolver`` (no profile
-    import, so the host lane can scan); any other language takes its profile's.
+    Desktop's AnkiService builds it from the profile's script and sentence rules,
+    and maps the note type cards go into to its word field: a word mapped to a
+    later field is read there, unsampled. Japanese keeps the spelled-out
+    ``_ja_expression_field_resolver`` (no profile import, so the host lane can
+    scan); any other language takes its profile's.
     """
 
     from .languages import JAPANESE, config_language, get_profile
 
+    mapped = {config.anki_note_type: config.anki_fields["word"]}
     language = config_language(config)
     if language == JAPANESE:
-        return _ja_expression_field_resolver()
+        return _ja_expression_field_resolver(mapped)
     from anki_miner.services.expression_field import ExpressionFieldResolver
 
     profile = get_profile(language)
-    return ExpressionFieldResolver(script=profile.script, sentence_rules=profile.sentence_rules)
+    return ExpressionFieldResolver(script=profile.script, sentence_rules=profile.sentence_rules, mapped=mapped)
 
 
-def _expression_field_ordinals(note_types: Mapping[int, _NoteType]) -> dict[int, tuple[int, ...]]:
-    """Per note type, the fields the resolver can read: its first, then each later word-named one.
+def _expression_field_ordinals(note_types: Mapping[int, _NoteType], config: Any) -> dict[int, tuple[int, ...]]:
+    """Per note type, the fields the resolver can read (desktop ``expression_field.scan_field_names``).
 
-    ``choose_expression_field`` reads the first field and only those later fields
-    ``names_word_field`` accepts, so asking Kotlin for exactly those reaches the
-    same decision desktop takes from whole notesInfo rows while the scan stays
-    close to its first-field size. A note type with no such later field is left
-    out: Kotlin returns its first field alone, which is all the resolver reads.
+    The first field, the word's mapped field on the note type cards go into, and
+    each later word-named field: ``choose_expression_field`` reads only those, so
+    asking Kotlin for exactly those reaches the decision desktop takes from whole
+    notesInfo rows while the scan stays close to its first-field size. A note
+    type with no such later field is left out: Kotlin returns its first field
+    alone, which is all the resolver reads.
     """
 
-    from anki_miner.services.expression_field import names_word_field
+    from anki_miner.services.expression_field import scan_field_names
 
     ordinals: dict[int, tuple[int, ...]] = {}
     for model_id, note_type in sorted(note_types.items()):
-        later = tuple(index for index, name in enumerate(note_type.field_names) if index and names_word_field(name))
+        mapped = config.anki_fields["word"] if note_type.name == config.anki_note_type else ""
+        names = set(scan_field_names(note_type.field_names, mapped)[1:])
+        later = tuple(index for index, name in enumerate(note_type.field_names) if index and name in names)
         if later:
             ordinals[model_id] = (0, *later)
     return ordinals
@@ -376,6 +383,9 @@ class _PendingNote:
     first_field: str
     content_utf8_bytes: int
     source_index: int
+    # The word field, stripped like ``key``; ``key`` itself when the word is the first field. The
+    # word's duplicate identity: ``key`` and ``first_field`` stay the wire's, which Kotlin keys on.
+    word_key: str = ""
     media_bindings: tuple[tuple[str, str], ...] = ()
     # Preflight can carry an exact worst-case wire representation while the
     # logical identity above remains the one produced by the unmutated card.
@@ -942,6 +952,8 @@ class AndroidAnkiAdapter:
 
         self.anki_write_state: Any = AnkiWriteState.NO_NOTE_WRITE
         self._verified_field_names: tuple[str, ...] | None = None
+        # The verified target's model ID: the word-field walk reads that note type's rows alone.
+        self._verified_model_id: int | None = None
         self._outstanding_baseline_token: str | None = None
         self._existing_vocab_cache: set[str] | None = None
         # Desktop F-01: the same scan narrowed to notes with a reviewed card. It only scores
@@ -1003,6 +1015,7 @@ class AndroidAnkiAdapter:
             logger.exception("Failed to release Kotlin Anki run state")
         finally:
             self._verified_field_names = None
+            self._verified_model_id = None
             self._outstanding_baseline_token = None
             self._existing_vocab_cache = None
             self._reviewed_vocab_cache = None
@@ -1200,7 +1213,7 @@ class AndroidAnkiAdapter:
                 context="verifyTarget result",
             )
             _expect_positive_int(result["deckId"], context="deckId")
-            _expect_positive_int(result["modelId"], context="modelId")
+            model_id = _expect_positive_int(result["modelId"], context="modelId")
             fields = _expect_bounded_string_list(
                 result["fieldNames"],
                 context="fieldNames",
@@ -1240,6 +1253,7 @@ class AndroidAnkiAdapter:
             raise
         self._accept_terminal_payload(payload)
         self._verified_field_names = tuple(fields)
+        self._verified_model_id = model_id
 
     def _known_vocabulary_excluded_decks(self) -> list[str]:
         return _expect_bounded_string_list(
@@ -1307,6 +1321,7 @@ class AndroidAnkiAdapter:
         excluded_decks: list[str],
         field_ordinals: Mapping[int, tuple[int, ...]],
         mark_reviewed: bool,
+        ignore_suspended: bool,
     ) -> tuple[list[tuple[int, list[str], bool]], int, dict[str, Any] | None]:
         self._raise_if_cancelled("scanFirstFields")
         limits = {
@@ -1327,7 +1342,7 @@ class AndroidAnkiAdapter:
         if mark_reviewed:
             # Absent when off, so a scan without marks keeps its bytes and request digest.
             scope["markReviewed"] = True
-        if self._ignore_suspended_cards():
+        if ignore_suspended:
             # Desktop's -is:suspended on the vocab query, and so on the reviewed one. Absent when
             # off, like markReviewed.
             scope["ignoreSuspended"] = True
@@ -1423,6 +1438,71 @@ class AndroidAnkiAdapter:
                 )
             next_cursor = {"ordinal": ordinal, "token": token}
         return notes, scanned_notes, next_cursor
+
+    def _known_vocabulary_notes(
+        self,
+        excluded_decks: list[str],
+        field_ordinals: Mapping[int, tuple[int, ...]],
+        *,
+        mark_reviewed: bool,
+        ignore_suspended: bool,
+    ) -> Iterator[tuple[int, list[str], bool]]:
+        """Every ``(modelId, projected values, reviewed)`` row of one known-vocabulary walk, page by page."""
+
+        cursor: dict[str, Any] | None = None
+        seen_cursor_tokens: set[str] = set()
+        while True:
+            notes, _scanned_notes, next_cursor = self._scan_known_vocabulary_page(
+                cursor, excluded_decks, field_ordinals, mark_reviewed, ignore_suspended
+            )
+            yield from notes
+            if next_cursor is None:
+                return
+            token = next_cursor["token"]
+            if token in seen_cursor_tokens:
+                _protocol_error(
+                    "invalid_anki_response",
+                    "Known-vocabulary cursor token was reused",
+                )
+            seen_cursor_tokens.add(token)
+            cursor = next_cursor
+
+    def _word_field_forms(self) -> set[str]:
+        """Desktop ``AnkiService._word_field_forms``: the word field of every note of the target type.
+
+        Anki's duplicate rule, moved off the first field: the note type cards go
+        into, in every deck, suspended or not. Unlike the known-words scan every
+        value counts, in the mining script or not. A walk of its own, since the
+        known words leave out excluded decks and may leave out suspended notes.
+        Raises, never degrades: a duplicate check that cannot read the collection
+        must not pass every word.
+        """
+
+        from anki_miner.services.anki_note_builder import _strip_for_dedup
+        from anki_miner.utils.logging_ext import log_summary
+
+        if self._verified_field_names is None or self._verified_model_id is None:
+            _protocol_error("invalid_note", "The Anki target must be verified first")
+        model_id = self._verified_model_id
+        projection = {model_id: (0, self._verified_field_names.index(self.config.anki_fields["word"]))}
+        forms: set[str] = set()
+        notes_read = 0
+        try:
+            for note_model_id, values, _reviewed in self._known_vocabulary_notes(
+                [], projection, mark_reviewed=False, ignore_suspended=False
+            ):
+                if note_model_id != model_id:
+                    continue
+                notes_read += 1
+                if key := self._dedup_key(_strip_for_dedup(values[1])):
+                    forms.add(key)
+        except AnkiCallbackError as error:
+            _raise_callback_error(error)
+        except Exception:
+            self._callbacks.mark_response_failure()
+            raise
+        log_summary(logger, "Anki word field scan", outcome="ok", notes=notes_read, forms=len(forms))
+        return forms
 
     def set_cancelled_check(self, cancelled: Callable[[], bool] | None) -> None:
         """Install or clear the engine's own cancellation probe.
@@ -1544,34 +1624,23 @@ class AndroidAnkiAdapter:
                         reviewed.add(normalized)
 
         notes_read = 0
-        cursor: dict[str, Any] | None = None
-        seen_cursor_tokens: set[str] = set()
         try:
             note_types = self._scan_note_types()
-            field_ordinals = _expression_field_ordinals(note_types)
-            while True:
-                notes, _scanned_notes, next_cursor = self._scan_known_vocabulary_page(
-                    cursor, excluded_decks, field_ordinals, mark_reviewed
+            field_ordinals = _expression_field_ordinals(note_types, self.config)
+            for model_id, values, note_reviewed in self._known_vocabulary_notes(
+                excluded_decks,
+                field_ordinals,
+                mark_reviewed=mark_reviewed,
+                ignore_suspended=self._ignore_suspended_cards(),
+            ):
+                model, fields = _resolver_row(
+                    note_types.get(model_id),
+                    field_ordinals.get(model_id, (0,)),
+                    values,
+                    reviewed=note_reviewed,
                 )
-                for model_id, values, note_reviewed in notes:
-                    model, fields = _resolver_row(
-                        note_types.get(model_id),
-                        field_ordinals.get(model_id, (0,)),
-                        values,
-                        reviewed=note_reviewed,
-                    )
-                    collect(resolver.feed(model, fields))
-                notes_read += len(notes)
-                if next_cursor is None:
-                    break
-                token = next_cursor["token"]
-                if token in seen_cursor_tokens:
-                    _protocol_error(
-                        "invalid_anki_response",
-                        "Known-vocabulary cursor token was reused",
-                    )
-                seen_cursor_tokens.add(token)
-                cursor = next_cursor
+                collect(resolver.feed(model, fields))
+                notes_read += 1
             collect(resolver.flush())
         except AnkiCallbackError as error:
             # Desktop degrades this read to an empty set on a timeout, where a timeout means one
@@ -2978,10 +3047,13 @@ class AndroidAnkiAdapter:
                 ),
                 preflight_media_bindings=preflight_bindings,
             )
-            if pending.key in seen_outgoing:
+            # One card per word: two words of one subtitle line share a first field when the
+            # sentence comes first, and each still gets its card.
+            if pending.word_key in seen_outgoing:
                 skipped_outgoing_notes.append(pending)
                 continue
-            seen_outgoing.add(pending.key)
+            if pending.word_key:
+                seen_outgoing.add(pending.word_key)
             pending_notes.append(pending)
 
         # This is the same block planner used for provider submission. Byte
@@ -3142,6 +3214,11 @@ class AndroidAnkiAdapter:
         )
         fields, tags, content_utf8_bytes = self._validated_note_content(note, media_bindings)
         key, first_field = self._duplicate_identity(fields, first_field_name)
+        from anki_miner.services.anki_note_builder import _strip_for_dedup
+
+        word_key = (
+            _strip_for_dedup(fields.get(self.config.anki_fields["word"], "")) if self._checks_word_itself() else key
+        )
 
         wire_key: str | None = None
         wire_first_field: str | None = None
@@ -3160,6 +3237,7 @@ class AndroidAnkiAdapter:
             first_field=first_field,
             content_utf8_bytes=content_utf8_bytes,
             source_index=source_index,
+            word_key=word_key,
             media_bindings=media_bindings,
             wire_key=wire_key,
             wire_first_field=wire_first_field,
@@ -3197,6 +3275,18 @@ class AndroidAnkiAdapter:
             (self.config.excluded_decks or self._ignore_suspended_cards()) and not self.config.allow_duplicate_cards
         )
 
+    def _checks_word_itself(self) -> bool:
+        """Desktop ``AnkiService._checks_word_itself``: duplicates are judged on the word field.
+
+        Anki keys duplicates on a note type's first field only. With the word mapped to a later
+        field (a sentence-first note type), Anki would compare sentences: the second word mined
+        from one subtitle line would be refused, and a word already carded would pass. Such a
+        run adds with ``allowDuplicates`` and checks the word field itself (``_word_field_forms``).
+        """
+        return (
+            self._verified_field_names is not None and self._verified_field_names[0] != self.config.anki_fields["word"]
+        )
+
     def _admit_against_excluded_decks(
         self, pending_notes: Sequence[_PendingNote], seen: set[str]
     ) -> tuple[tuple[_PendingNote, ...], tuple[_PendingNote, ...]]:
@@ -3214,7 +3304,7 @@ class AndroidAnkiAdapter:
         admitted: list[_PendingNote] = []
         refused: list[_PendingNote] = []
         for pending in pending_notes:
-            key = self._dedup_key(pending.key)
+            key = self._dedup_key(pending.word_key)
             if not (key and (key in existing or key in seen)):
                 admitted.append(pending)
             else:
@@ -3228,7 +3318,7 @@ class AndroidAnkiAdapter:
             "maxNoteIdsPerCandidate": _MAX_DUPLICATE_HITS_PER_CANDIDATE,
             "maxTotalNoteIds": _MAX_DUPLICATE_TOTAL_HITS,
         }
-        kind = "allowDuplicates" if self._excluded_deck_admission() else "collection"
+        kind = "allowDuplicates" if self._excluded_deck_admission() or self._checks_word_itself() else "collection"
         return {"kind": kind, "limits": snapshot_limits}
 
     @staticmethod
@@ -3313,11 +3403,21 @@ class AndroidAnkiAdapter:
         )
 
     def _chunk_pending_notes(self, notes: Sequence[_PendingNote]) -> list[list[_PendingNote]]:
-        """Pack exact-size callbacks without splitting repeated identities."""
+        """Pack exact-size callbacks without splitting repeated identities.
+
+        A repeated first field stays in one callback so Kotlin's collection-scope duplicate read
+        sees it. A run that judges the word itself (``_checks_word_itself``) creates under
+        allowDuplicates with no such read, and the words of one subtitle line share their
+        sentence there, so each note is its own block.
+        """
 
         if not notes:
             return []
-        identities = [note.preflight_block_identity or (note.key, note.first_field) for note in notes]
+        identities: list[object] = (
+            list(range(len(notes)))
+            if self._checks_word_itself()
+            else [note.preflight_block_identity or (note.key, note.first_field) for note in notes]
+        )
         last_occurrence = {identity: index for index, identity in enumerate(identities)}
         blocks: list[list[_PendingNote]] = []
         start = 0
@@ -3780,7 +3880,7 @@ class AndroidAnkiAdapter:
         sub_calls = self._plan_create_sub_calls(word_data_list)
 
         all_created_ids: list[int] = []
-        created_first_fields: list[str] = []
+        created_word_keys: list[str] = []
         created_mined_forms: list[str] = []
         created_lemmas: list[str] = []
         skipped_duplicates = 0
@@ -3792,6 +3892,10 @@ class AndroidAnkiAdapter:
             progress_callback.on_start(len(word_data_list), "Creating Anki cards")
 
         allow_duplicates = self._excluded_deck_admission()
+        own_check = self._checks_word_itself()
+        # The word-field forms already carded, read once per call and only when the word is not the
+        # first field; a word let through joins them for the rest of the call.
+        carded_word_forms: set[str] | None = None
         # Call-wide, so a later sub-call neither re-admits a front an earlier
         # one took nor retries a dictionary asset whose store already failed.
         admitted_keys: set[str] = set()
@@ -3811,18 +3915,39 @@ class AndroidAnkiAdapter:
         in_flight: list[Any] = []
 
         def probe_survivors(
-            notes: Sequence[_PendingNote], probes: Sequence[_DuplicateProbeResult]
+            notes: Sequence[_PendingNote],
+            probes: Sequence[_DuplicateProbeResult],
+            *,
+            words_judged: bool = False,
         ) -> list[tuple[_PendingNote, int]]:
-            """The notes the duplicate probe admits, with their occurrences; the rest are duplicates."""
+            """The notes the duplicate probe admits, with their occurrences; the rest are duplicates.
+
+            Under the narrowed admission a probed duplicate still passes when the known-words scan
+            vouched for it. A front outside the language's script (vi ``mua``) never reaches that
+            scan, so its absence there proves nothing and Anki's duplicate rule decides (desktop
+            5e0ff6a6d). With the word off the first field that rule is the word field's
+            (``_checks_word_itself``): the probe only fetched the baseline Kotlin creates against.
+            ``words_judged`` re-probes notes whose word an earlier probe already judged.
+            """
+            nonlocal carded_word_forms
             survivors: list[tuple[_PendingNote, int]] = []
             for pending, probe in zip(notes, probes, strict=True):
-                if allow_duplicates or not probe.is_duplicate:
+                key = self._dedup_key(pending.word_key)
+                vouched = bool(allow_duplicates and key and self._is_target_script(key))
+                if not own_check:
+                    duplicate = probe.is_duplicate and not vouched
+                elif vouched or words_judged or not key:
+                    duplicate = False
+                else:
+                    if carded_word_forms is None:
+                        carded_word_forms = self._word_field_forms()
+                    duplicate = key in carded_word_forms
+                    carded_word_forms.add(key)
+                if not duplicate:
                     survivors.append((pending, probe.occurrence))
                 else:
                     record_not_created([pending.payload], "duplicate")
             return survivors
-
-        from anki_miner.services.anki_note_builder import _strip_for_dedup
 
         try:
             progress_reported = 0
@@ -3984,7 +4109,7 @@ class AndroidAnkiAdapter:
                             duplicate_probes, baseline_token = self._duplicate_first_fields(
                                 [(pending.key, pending.first_field) for pending in submit_notes]
                             )
-                            rewritten_submissions = probe_survivors(submit_notes, duplicate_probes)
+                            rewritten_submissions = probe_survivors(submit_notes, duplicate_probes, words_judged=True)
                             skipped_duplicates += len(submit_notes) - len(rewritten_submissions)
                             submit_notes = [pending for pending, _occurrence in rewritten_submissions]
                             occurrences = [occurrence for _pending, occurrence in rewritten_submissions]
@@ -4024,7 +4149,7 @@ class AndroidAnkiAdapter:
                                 )
                                 if was_successful
                             ]
-                            created_first_fields.extend(pending.first_field for pending in confirmed_notes)
+                            created_word_keys.extend(pending.word_key for pending in confirmed_notes)
                             # The payload's mined_form, not the first field: the
                             # first field is the rendered Expression, and the engine
                             # keys the known-word database on the mined form.
@@ -4071,8 +4196,8 @@ class AndroidAnkiAdapter:
             self.last_created_lemmas = created_lemmas
             self.last_skipped_duplicates = skipped_duplicates
             if self._existing_vocab_cache is not None:
-                for first_field in created_first_fields:
-                    key = self._dedup_key(_strip_for_dedup(first_field))
+                for word_key in created_word_keys:
+                    key = self._dedup_key(word_key)
                     if key and self._is_target_script(key):
                         self._existing_vocab_cache.add(key)
 

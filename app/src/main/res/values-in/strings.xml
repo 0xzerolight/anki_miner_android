@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Ciutkan pratinjau video</string>
     <string name="curation_preview_expand_description">Luaskan pratinjau video</string>
     <string name="curation_preview_overlay_description">Hamparan subtitel</string>
+    <string name="curation_preview_subtitles_description">Tampilkan subtitel di atas video</string>
     <string name="curation_preview_cues_unavailable">Subtitel tidak tersedia untuk pratinjau</string>
     <string name="curation_preview_video_unsupported">Perangkat ini tidak dapat mendekode video ini (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Perangkat ini tidak dapat mendekode audio ini (%1$s)</string>
@@ -314,7 +315,7 @@
     <string name="mining_target_note_type_missing">Tipe catatan yang dipilih tidak ditemukan di AnkiDroid. Pilih satu di Pengaturan.</string>
     <string name="mining_target_fields_missing">Tipe catatan tidak memiliki bidang yang dipetakan. Perbaiki di Pengaturan.</string>
     <string name="mining_target_field_map_invalid">Satu bidang Anki digunakan oleh beberapa pemetaan. Perbaiki di Pengaturan.</string>
-    <string name="mining_target_first_field_mismatch">Bidang pertama tipe catatan harus memuat kata. Perbaiki di Pengaturan.</string>
+    <string name="mining_target_first_field_mismatch">Bidang pertama tipe catatan harus memuat kata atau kalimat. Perbaiki di Pengaturan.</string>
     <string name="mining_target_provider_api_disabled">API AnkiDroid dinonaktifkan</string>
     <string name="mining_target_provider_api_incompatible">API AnkiDroid yang terpasang tidak kompatibel</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">API AnkiDroid menjadi dinonaktifkan atau tidak kompatibel</string>
@@ -440,7 +441,7 @@
     <string name="anki_note_type_status_missing">Tipe catatan yang dipilih tidak lagi ada di AnkiDroid. Pilih yang lain.</string>
     <string name="anki_note_type_status_fields_missing">Bidang wajib tidak dipetakan.</string>
     <string name="anki_note_type_status_field_map_invalid">Satu bidang Anki digunakan oleh lebih dari satu pemetaan.</string>
-    <string name="anki_note_type_status_first_field">Bidang Word harus menjadi bidang pertama tipe catatan.</string>
+    <string name="anki_note_type_status_first_field">Bidang pertama tipe catatan harus memuat kata atau kalimat: Anki menolak kartu jika bidang itu kosong.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid tidak dapat dibaca. Periksa bahwa AnkiDroid terbuka dan akses diberikan.</string>
     <string name="anki_note_type_guidance">Bidang wajib tidak ada. Impor tipe catatan mining bahasa Jepang, lalu periksa lagi.</string>
     <string name="anki_quality_limited_warning">Tipe catatan ini tidak dapat menyimpan konteks kalimat dan definisi sekaligus.</string>
@@ -613,6 +614,7 @@
     <string name="known_words_format_migaku_legacy">cadangan pengaya lama Migaku</string>
     <string name="known_words_format_ankimorphs">morfem dikenal AnkiMorphs</string>
     <string name="known_words_format_migaku_csv">ekspor kata Migaku (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">ekspor kata yang dikenal Anki Miner</string>
     <string name="known_words_format_generic">daftar kata biasa</string>
     <string name="known_words_format_unknown">format tidak dikenali</string>
     <string name="known_words_import_confirm">Impor</string>
@@ -771,6 +773,13 @@
     <string name="settings_numbers">Angka</string>
     <string name="settings_mine_number_counters">Mining angka beserta kata penggolongnya</string>
     <string name="settings_mine_number_counters_help">Membuat kartu untuk angka beserta kata penggolongnya, dibaca dengan perubahan bunyinya (3本 さんぼん, 4人 よにん) dan didefinisikan oleh kata penggolong. Satu kartu per angka.</string>
+    <string name="settings_grammar">Tata bahasa</string>
+    <string name="settings_mine_grammar_points">Mining pola tata bahasa</string>
+    <string name="settings_mine_grammar_points_help">Tata bahasa kalimat seperti んだ, でしょう, dan ください menjadi kartu.</string>
+    <string name="settings_mine_interjections">Mining interjeksi</string>
+    <string name="settings_mine_interjections_help">Interjeksi yang tercantum di kamus menjadi kartu: えっと, ねえ, あっ, ははは. Gagap dan bunyi tanpa entri kamus tidak pernah.</string>
+    <string name="settings_mine_te_auxiliaries">Mining kata setelah bentuk て</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく, dan くださる setelah て, serta いい setelah て atau ても, menjadi kartu: 見ていただく, 渡ってもいい. ている dan てしまう tidak pernah.</string>
     <string name="settings_bold_target">Tebalkan kata target dalam kalimat</string>
     <string name="settings_max_duration">Durasi kalimat maksimum (detik)</string>
     <string name="settings_max_characters">Karakter kalimat maksimum</string>
@@ -960,7 +969,7 @@
     <string name="b3_wizard_skip_title">Lewati penyiapan?</string>
     <string name="b3_wizard_skip_body">Selesaikan nanti di Pengaturan › UI › Jalankan wizard penyiapan.</string>
     <string name="b3_wizard_confirm_skip">Lewati penyiapan</string>
-    <string name="wizard_note_type_help">Tipe catatan apa pun bisa dipakai setelah kolomnya dipetakan. Anki Miner menaruh kata di kolom pertama dan mengisi kolom yang dikenalinya dari nama, seperti Word, Sentence, Reading, Definition, Picture, dan Audio. Anda bisa mengubah isi tiap kolom di Pengaturan › Kartu &amp; Anki.</string>
+    <string name="wizard_note_type_help">Tipe catatan apa pun bisa dipakai setelah kolomnya dipetakan. Anki Miner mengisi kolom yang dikenalinya dari nama, seperti Word, Sentence, Reading, Definition, Picture, dan Audio. Anda bisa mengubah isi tiap kolom di Pengaturan › Kartu &amp; Anki.</string>
     <string name="b3_wizard_ready_title">Siap untuk mining</string>
     <string name="b3_wizard_incomplete_title">Penyiapan belum lengkap</string>
     <string name="b3_settings_category_language">Bahasa</string>

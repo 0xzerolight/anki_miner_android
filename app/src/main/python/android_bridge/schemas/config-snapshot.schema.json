@@ -244,6 +244,9 @@
         "known_from_reviewed_cards": {"type": "boolean"},
         "ignore_suspended_cards": {"type": "boolean"},
         "mine_number_counters": {"type": "boolean"},
+        "mine_grammar_points": {"type": "boolean"},
+        "mine_interjections": {"type": "boolean"},
+        "mine_te_auxiliaries": {"type": "boolean"},
         "reading_min_occurrence": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
         "max_parallel_workers": {"type": "integer", "minimum": 1, "maximum": 32},
         "language": {

@@ -71,6 +71,8 @@ internal fun CurationInlinePreview(
     playerState: CurationPlayerUiState,
     maxSurfaceHeight: Dp,
     cuesUnavailableTestTag: String,
+    subtitlesShown: Boolean = true,
+    onSubtitlesShownChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val videoUri = remember(playerState.videoPath) { Uri.fromFile(File(playerState.videoPath)) }
@@ -95,6 +97,8 @@ internal fun CurationInlinePreview(
                     } else {
                         null
                     },
+                subtitlesShown = subtitlesShown,
+                onSubtitlesShownChange = onSubtitlesShownChange,
                 modifier =
                     Modifier.padding(
                         horizontal = AnkiMinerTokens.Space.group,

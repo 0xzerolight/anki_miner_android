@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Videovorschau einklappen</string>
     <string name="curation_preview_expand_description">Videovorschau ausklappen</string>
     <string name="curation_preview_overlay_description">Untertitelüberlagerung</string>
+    <string name="curation_preview_subtitles_description">Untertitel über dem Video anzeigen</string>
     <string name="curation_preview_cues_unavailable">Untertitel für die Vorschau nicht verfügbar</string>
     <string name="curation_preview_video_unsupported">Dieses Gerät kann dieses Video nicht dekodieren (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Dieses Gerät kann dieses Audio nicht dekodieren (%1$s)</string>
@@ -319,7 +320,7 @@
     <string name="mining_target_note_type_missing">Der ausgewählte Notiztyp wurde in AnkiDroid nicht gefunden. Wählen Sie einen in den Einstellungen.</string>
     <string name="mining_target_fields_missing">Dem Notiztyp fehlen zugeordnete Felder. Korrigieren Sie dies in den Einstellungen.</string>
     <string name="mining_target_field_map_invalid">Ein Anki-Feld wird von mehreren Zuordnungen verwendet. Korrigieren Sie dies in den Einstellungen.</string>
-    <string name="mining_target_first_field_mismatch">Das erste Feld des Notiztyps muss das Wort enthalten. Korrigieren Sie dies in den Einstellungen.</string>
+    <string name="mining_target_first_field_mismatch">Das erste Feld des Notiztyps muss das Wort oder den Satz enthalten. Korrigieren Sie dies in den Einstellungen.</string>
     <string name="mining_target_provider_api_disabled">Die AnkiDroid-API ist deaktiviert</string>
     <string name="mining_target_provider_api_incompatible">Die installierte AnkiDroid-API ist nicht kompatibel</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">Die AnkiDroid-API wurde deaktiviert oder ist nicht kompatibel</string>
@@ -446,7 +447,7 @@
     <string name="anki_note_type_status_missing">Der ausgewählte Notiztyp existiert nicht mehr in AnkiDroid. Wählen Sie einen anderen.</string>
     <string name="anki_note_type_status_fields_missing">Erforderliche Felder sind nicht zugeordnet.</string>
     <string name="anki_note_type_status_field_map_invalid">Ein Anki-Feld ist mehr als einer Zuordnung zugewiesen.</string>
-    <string name="anki_note_type_status_first_field">Das Wort-Feld muss das erste Feld des Notiztyps sein.</string>
+    <string name="anki_note_type_status_first_field">Das erste Feld des Notiztyps muss das Wort oder den Satz enthalten: Anki lehnt Karten ab, bei denen es leer ist.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid konnte nicht gelesen werden. Prüfen Sie, ob es geöffnet ist und Zugriff gewährt wurde.</string>
     <string name="anki_note_type_guidance">Erforderliche Felder fehlen. Importieren Sie einen japanischen Mining-Notiztyp und prüfen Sie erneut.</string>
     <string name="anki_quality_limited_warning">Dieser Notiztyp kann nicht gleichzeitig Satzkontext und eine Definition aufnehmen.</string>
@@ -619,6 +620,7 @@
     <string name="known_words_format_migaku_legacy">Migaku-Backup des alten Add-ons</string>
     <string name="known_words_format_ankimorphs">AnkiMorphs bekannte Morpheme</string>
     <string name="known_words_format_migaku_csv">Migaku-Wortexport (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">Anki-Miner-Export bekannter Wörter</string>
     <string name="known_words_format_generic">einfache Wortliste</string>
     <string name="known_words_format_unknown">unbekanntes Format</string>
     <string name="known_words_import_confirm">Importieren</string>
@@ -777,6 +779,13 @@
     <string name="settings_numbers">Zahlen</string>
     <string name="settings_mine_number_counters">Zahlen mit ihren Zählwörtern minen</string>
     <string name="settings_mine_number_counters_help">Erstellt eine Karte für eine Zahl samt Zählwort, gelesen mit ihren Lautänderungen (3本 さんぼん, 4人 よにん) und erklärt durch das Zählwort. Eine Karte pro Zahl.</string>
+    <string name="settings_grammar">Grammatik</string>
+    <string name="settings_mine_grammar_points">Grammatikpunkte sammeln</string>
+    <string name="settings_mine_grammar_points_help">Satzgrammatik wie んだ, でしょう und ください wird zu Karten.</string>
+    <string name="settings_mine_interjections">Interjektionen sammeln</string>
+    <string name="settings_mine_interjections_help">Interjektionen, die das Wörterbuch führt, werden zu Karten: えっと, ねえ, あっ, ははは. Stottern und Laute ohne Wörterbucheintrag nie.</string>
+    <string name="settings_mine_te_auxiliaries">Wörter nach einer て-Form sammeln</string>
+    <string name="settings_mine_te_auxiliaries_help">やる, いただく und くださる nach て sowie いい nach て oder ても werden zu Karten: 見ていただく, 渡ってもいい. ている und てしまう nie.</string>
     <string name="settings_bold_target">Zielwort im Satz fett hervorheben</string>
     <string name="settings_max_duration">Maximale Satzdauer (Sekunden)</string>
     <string name="settings_max_characters">Maximale Zeichenanzahl pro Satz</string>
@@ -967,7 +976,7 @@
     <string name="b3_wizard_skip_title">Einrichtung überspringen?</string>
     <string name="b3_wizard_skip_body">Später unter Einstellungen › UI › Einrichtungsassistent ausführen abschließen.</string>
     <string name="b3_wizard_confirm_skip">Einrichtung überspringen</string>
-    <string name="wizard_note_type_help">Jeder Notiztyp funktioniert, sobald seine Felder zugeordnet sind. Anki Miner schreibt das Wort in das erste Feld und füllt die Felder, die es am Namen erkennt, etwa Word, Sentence, Reading, Definition, Picture und Audio. Welches Feld was erhält, ändern Sie unter Einstellungen › Karten &amp; Anki.</string>
+    <string name="wizard_note_type_help">Jeder Notiztyp funktioniert, sobald seine Felder zugeordnet sind. Anki Miner füllt die Felder, die es am Namen erkennt, etwa Word, Sentence, Reading, Definition, Picture und Audio. Welches Feld was erhält, ändern Sie unter Einstellungen › Karten &amp; Anki.</string>
     <string name="b3_wizard_ready_title">Bereit zum Sammeln</string>
     <string name="b3_wizard_incomplete_title">Einrichtung unvollständig</string>
     <string name="b3_settings_category_language">Sprache</string>

@@ -38,9 +38,17 @@ internal data class ParsedSettingsBackup(
     /** The settings schema of the app that wrote the file; null when it names none. */
     val schemaVersion: Int? = null,
 ) {
-    /** The mining language the file names (format 5 on), unchecked; null when it names none. */
+    /**
+     * The mining language the file names (format 5 on), unchecked. A file that names none came from
+     * a Japanese-only v1.x build, so it restores as Japanese (desktop 4bc5ec214).
+     */
     val miningLanguage: String?
-        get() = values[SettingsBackupCodec.MINING_LANGUAGE_KEY] as? String
+        get() =
+            if (SettingsBackupCodec.MINING_LANGUAGE_KEY in values) {
+                values[SettingsBackupCodec.MINING_LANGUAGE_KEY] as? String
+            } else {
+                LanguageScope.JAPANESE
+            }
 
     /**
      * Written before the re-pin to desktop `6ca809fe`, so an unset value in it meant desktop
@@ -78,8 +86,8 @@ internal object SettingsBackupCodec {
     private const val CAPS_ONLY_SENTENCE_LENGTH_FORMAT_VERSION = 4
 
     /**
-     * Format 5 adds the mining language. A file without it (any older format) keeps the current
-     * language, and its language-scoped values land in that language, as desktop imports do.
+     * Format 5 adds the mining language. A file without it (any older format) was written by a
+     * Japanese-only build, so it restores as Japanese; see [ParsedSettingsBackup.miningLanguage].
      */
     const val MINING_LANGUAGE_KEY = "mining_language"
 
@@ -138,6 +146,9 @@ internal object SettingsBackupCodec {
             "known_from_reviewed_cards",
             "ignore_suspended_cards",
             "mine_number_counters",
+            "mine_grammar_points",
+            "mine_interjections",
+            "mine_te_auxiliaries",
             "secondary_subtitle_enabled",
             // Appearance travels: a built-in palette always resolves on the receiving device, and
             // dynamic colour simply falls back where the platform cannot supply it.
@@ -329,7 +340,10 @@ internal object SettingsBackupCodec {
         val base =
             DataStoreAppSettingsRepository.encodePreferences(current, emptyPreferences())
         val effectiveValues = values.toMutableMap()
-        val requestedLanguage = values[MINING_LANGUAGE_KEY] as? String
+        val requestedLanguage = miningLanguage
+        // Set for a file that names no language, not loaded from it, so it is not counted as applied.
+        val languageAdded =
+            requestedLanguage != null && effectiveValues.putIfAbsent(MINING_LANGUAGE_KEY, requestedLanguage) == null
         val languageRejected =
             requestedLanguage != null &&
                 (
@@ -394,7 +408,8 @@ internal object SettingsBackupCodec {
                     settings = settings,
                     // The keys the file predates were set for it, not loaded from it.
                     appliedCount =
-                        effectiveValues.size - rejectedKeys.size - legacyAdded.count { it !in rejectedNames },
+                        effectiveValues.size - rejectedKeys.size - legacyAdded.count { it !in rejectedNames } -
+                            (if (languageAdded && MINING_LANGUAGE_KEY !in rejectedNames) 1 else 0),
                     ignoredKeys = ignoredKeys,
                     rejectedKeys = rejectedKeys,
                     unknownLanguage = requestedLanguage?.takeIf { it != settings.language },

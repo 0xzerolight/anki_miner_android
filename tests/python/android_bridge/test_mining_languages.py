@@ -462,6 +462,288 @@ def test_a_japanese_run_mines_a_number_with_its_counter_only_when_asked(
         assert "4人" not in readings
 
 
+def test_a_japanese_run_never_mines_a_person_name(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Android maps no part-of-speech filter or mine_person_names: 固有名詞 stays excluded, so 佐藤 is no card."""
+    _runtime_lane()
+    sato = _tagger_token("佐藤", "名詞", "固有名詞")
+    sato.feature.pos3 = "人名"
+    sato.feature.pos4 = "姓"
+    tokens = [sato, _tagger_token("が", "助詞", "格助詞"), _tagger_token("来る", "動詞", "非自立可能")]
+
+    words = _curated_japanese_words(monkeypatch, tmp_path, "佐藤が来る", tokens)
+
+    assert "佐藤" not in {word.mined_form for word in words}
+    assert "来る" in {word.mined_form for word in words}
+
+
+class _RecordedUniDic:
+    """Parses fugashi + unidic_lite made of each text, replayed as the Android tokenizer's records.
+
+    ``fixtures/ja_recorded_parses.json`` holds ``tokenizer_contract.TokenRecord``
+    rows per text; ``TaggerAdapter`` turns them into the same fugashi-shaped
+    tokens the S1a backend gives the engine. A text with no recording is listed
+    in ``missing`` and parses as one symbol, so a test names every text it lacks.
+    """
+
+    def __init__(self) -> None:
+        import json
+
+        from android_bridge.tokenizer_contract import UNIDIC_FEATURE_FIELDS, TokenRecord
+
+        path = Path(__file__).resolve().parent / "fixtures" / "ja_recorded_parses.json"
+        width = len(UNIDIC_FEATURE_FIELDS)
+        self._parses = {
+            text: tuple(TokenRecord(*row[:6], tuple(row[6]) + (None,) * (width - len(row[6]))) for row in rows)
+            for text, rows in json.loads(path.read_text(encoding="utf-8"))["parses"].items()
+        }
+        self.missing: list[str] = []
+
+    def tokenize(self, text: str) -> tuple[object, ...]:
+        if text not in self._parses:
+            from android_bridge.tokenizer_contract import MECAB_UNKNOWN_NODE, UNIDIC_FEATURE_FIELDS, TokenRecord
+
+            self.missing.append(text)
+            size = len(text.encode("utf-8"))
+            features = ("補助記号", "一般") + (None,) * (len(UNIDIC_FEATURE_FIELDS) - 2)
+            return (TokenRecord(0, size, size, 0, 0, MECAB_UNKNOWN_NODE, features),)
+        return self._parses[text]
+
+
+def _recorded_japanese_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, content: str, **settings: object
+) -> tuple[list[Any], _RecordedUniDic]:
+    """Each word curation offers on a ja run over ``content``, tagged by recorded UniDic parses.
+
+    The tagger is wrapped in the engine's own ``LockedTagger``, as Android's
+    shared tagger is, so the parse takes the same batch-or-line path it takes on
+    a device.
+    """
+    from dataclasses import replace
+
+    import anki_miner.services.definition_service as definition_service
+    import anki_miner.services.subtitle_parser as subtitle_parser
+    from android_bridge.tokenizer_contract import TaggerAdapter
+    from anki_miner.presenters import NullPresenter
+    from anki_miner.services.tagger import LockedTagger
+
+    backend = _RecordedUniDic()
+    tagger = LockedTagger(TaggerAdapter(backend))
+    monkeypatch.setattr(subtitle_parser, "get_shared_tagger", lambda: tagger)
+    monkeypatch.setattr(definition_service, "DefinitionService", _AttestedEverywhere)
+    subtitle = tmp_path / name
+    subtitle.write_text(content, encoding="utf-8")
+    config = replace(_japanese_config(tmp_path, **settings), include_known_words=True)
+    adapters = SimpleNamespace(presenter=NullPresenter(), cancel_event=threading.Event())
+    processor = mining._build_processor(config, adapters, SimpleNamespace(verify_card_target=lambda: None))
+    curated: list[Any] = []
+
+    def curate(words: list[Any]) -> None:
+        curated.extend(words)
+        return None  # cancel: phases 3-5 never run
+
+    try:
+        processor.process_episode(tmp_path / "episode.mkv", subtitle, curation_callback=curate)
+    finally:
+        processor.close()
+    return curated, backend
+
+
+def _srt(*cues: str) -> str:
+    return "".join(
+        f"{index}\n00:00:{2 * index:02d},000 --> 00:00:{2 * index + 1:02d},000\n{cue}\n\n"
+        for index, cue in enumerate(cues, start=1)
+    )
+
+
+def test_a_japanese_run_mines_neither_a_sound_label_nor_a_chinese_credit_line(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Desktop cd2abcf5b and 58c87cc64: ja's parser strips 〔…〕 sound labels and never tags a Chinese line."""
+    _runtime_lane()
+
+    words, backend = _recorded_japanese_run(
+        monkeypatch, tmp_path, "episode.srt", _srt("〔ドアの開く音〕\n猫だ", "翻译：字幕组")
+    )
+
+    assert backend.missing == []
+    assert {word.mined_form: word.sentence for word in words} == {"猫": "猫だ"}
+
+
+_ASS_HEADER = """\
+[Script Info]
+ScriptType: v4.00+
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, \
+Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, \
+MarginV, Encoding
+Style: Dial-JP,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1
+Style: Dial-CH,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,2,8,10,10,10,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def test_a_japanese_run_skips_the_chinese_style_of_a_bilingual_ass_file_whole(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Desktop dfac94217: 中国人 holds no simplified character, but its style is the file's Chinese one."""
+    _runtime_lane()
+    chinese = ["这是什么", "我们走吧", "你说什么", "谢谢你", "没关系", "对不起", "中国人", "明白", "不要", "当然"]
+    events = ["Dialogue: 0,0:00:01.00,0:00:02.00,Dial-JP,,0,0,0,,猫だ"]
+    events += [
+        f"Dialogue: 0,0:00:{2 * index + 3:02d}.00,0:00:{2 * index + 4:02d}.00,Dial-CH,,0,0,0,,{line}"
+        for index, line in enumerate(chinese)
+    ]
+
+    words, backend = _recorded_japanese_run(
+        monkeypatch, tmp_path, "episode.ass", _ASS_HEADER + "\n".join(events) + "\n"
+    )
+
+    assert backend.missing == []
+    assert {word.mined_form for word in words} == {"猫"}
+
+
+def test_a_japanese_run_reads_words_by_their_line_on_android_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Desktop 6bec06679: 日本 before へ reads にほん and 明日 before は あした, not unidic's ニッポン and アス.
+
+    The context reading rewrites the token with ``feature._replace``, so it runs
+    only on a feature with fugashi's namedtuple protocol: the tokens
+    ``adapt_tokens`` builds on the device must have it.
+    """
+    _runtime_lane()
+
+    words, backend = _recorded_japanese_run(
+        monkeypatch, tmp_path, "episode.srt", _srt("来年は日本へ行きたい", "明日は雨だ")
+    )
+
+    by_front = {word.mined_form: word for word in words}
+    assert backend.missing == []
+    assert by_front["来年"].sentence_furigana == "来年[らいねん]は 日本[にほん]へ 行[い]きたい"
+    assert (by_front["明日"].expression_reading, by_front["明日"].sentence_furigana) == (
+        "あした",
+        "明日[あした]は 雨[あめ]だ",
+    )
+
+
+def test_the_japanese_parser_mines_no_piece_of_a_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Desktop 496a0d371: UniDic's name-forming 助 (雁|助) is no card; the ja parser alone runs the reject.
+
+    Read off the parser the bridge composes: later in a run a name wordset can
+    hide the piece anyway, so only the parse itself shows the seam.
+    """
+    _runtime_lane()
+    import anki_miner.services.subtitle_parser as subtitle_parser
+    from android_bridge.tokenizer_contract import TaggerAdapter
+    from anki_miner.services.tagger import LockedTagger
+
+    backend = _RecordedUniDic()
+    tagger = LockedTagger(TaggerAdapter(backend))
+    monkeypatch.setattr(subtitle_parser, "get_shared_tagger", lambda: tagger)
+    subtitle = tmp_path / "episode.srt"
+    subtitle.write_text(_srt("父が雁助と会う"), encoding="utf-8")
+    parser = _compose(monkeypatch, _japanese_config(tmp_path))["subtitle_parser"]
+
+    fronts = [word.mined_form for word in parser.parse_subtitle_file(subtitle)]
+
+    assert backend.missing == []
+    assert fronts == ["父", "雁", "会う"]
+
+
+def test_a_line_expanded_sentence_keeps_the_parsers_corrected_furigana(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Desktop db3be21e8: the expansion reads the parser's display stream, so お父さん stays とう, not ちち."""
+    _runtime_lane()
+    from dataclasses import replace
+
+    import anki_miner.services.definition_service as definition_service
+    import anki_miner.services.subtitle_parser as subtitle_parser
+    from android_bridge.tokenizer_contract import TaggerAdapter
+    from anki_miner.presenters import NullPresenter
+    from anki_miner.services.tagger import LockedTagger
+
+    backend = _RecordedUniDic()
+    tagger = LockedTagger(TaggerAdapter(backend))
+    monkeypatch.setattr(subtitle_parser, "get_shared_tagger", lambda: tagger)
+    monkeypatch.setattr(definition_service, "DefinitionService", _AttestedEverywhere)
+    subtitle = tmp_path / "episode.srt"
+    subtitle.write_text(_srt("ちょっと待って", "お父さんが来た"), encoding="utf-8")
+    config = _japanese_config(tmp_path, bold_target_in_sentence=True)
+    adapters = SimpleNamespace(presenter=NullPresenter(), cancel_event=threading.Event())
+    processor = mining._build_processor(config, adapters, SimpleNamespace(verify_card_target=lambda: None))
+    try:
+        parser = processor.subtitle_parser
+        word = next(word for word in parser.parse_subtitle_file(subtitle) if word.mined_form == "来る")
+        expanded = processor.word_filter.expand_word_lines(
+            replace(word, line_expansion=(1, 0)), parser.parse_raw_entries(subtitle)
+        )
+    finally:
+        processor.close()
+
+    assert backend.missing == []
+    assert word.sentence_furigana == "お 父[とう]さんが 来[き]た"
+    assert expanded.sentence_furigana == "ちょっと 待[ま]って お 父[とう]さんが 来[き]た"
+    assert expanded.sentence_furigana_bolded.endswith("お 父[とう]さんが<b> 来[き]た</b>")
+
+
+def test_the_translation_preview_keeps_a_line_the_script_gate_drops(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Desktop 5b770c92a: a translation track is another language, so ja's other-script gate skips it."""
+    _runtime_lane()
+    import anki_miner.services.subtitle_parser as subtitle_parser
+
+    monkeypatch.setattr(subtitle_parser, "get_shared_tagger", lambda: object())
+    primary = tmp_path / "episode.srt"
+    primary.write_text(_srt("猫だ"), encoding="utf-8")
+    secondary = tmp_path / "translation.srt"
+    secondary.write_text(_srt("猫だ！\nIt's a cat!"), encoding="utf-8")
+    parser = _compose(monkeypatch, _japanese_config(tmp_path))["subtitle_parser"]
+    request = SimpleNamespace(subtitle_path=primary, secondary_subtitle_path=secondary, secondary_subtitle_offset=0.0)
+    preview = mining._SentencePreview(SimpleNamespace(subtitle_parser=parser), SimpleNamespace(), request)
+    word = SimpleNamespace(line_expansion=(0, 0), start_time=2.0, end_time=3.0, sentence="猫だ")
+
+    assert preview(word, default=True).translation == "猫だ！ It's a cat!"
+
+
+def test_the_word_filter_holds_no_engine_the_parser_released(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Desktop b8f4ae41b: the filter reaches the engine through the parser, so S23's release frees it."""
+    _runtime_lane()
+    import gc
+    import weakref
+
+    from android_bridge.languages import release_other_taggers
+    from anki_miner.languages import tagger_provider
+    from anki_miner.presenters import NullPresenter
+
+    monkeypatch.setattr(tagger_provider, "_TAGGERS", {})
+    adapters = SimpleNamespace(presenter=NullPresenter(), cancel_event=threading.Event())
+    processor = mining._build_processor(_hebrew_config(tmp_path), adapters, object())
+    try:
+        engine = weakref.ref(processor.subtitle_parser.tagger)
+        processor.release_dictionary_resources()
+        release_other_taggers("id")
+        gc.collect()
+
+        assert engine() is None
+        # A reused processor re-acquires the engine through the parser.
+        assert processor.word_filter.tagger is processor.subtitle_parser.tagger is not None
+    finally:
+        processor.close()
+
+
 def test_japanese_composition_keeps_the_known_words_file_and_language(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -474,6 +756,12 @@ def test_japanese_composition_keeps_the_known_words_file_and_language(
         # The S1a tagger needs an installed UniDic; the composition does not.
         def __init__(self, config: object, **lookups: object) -> None:
             self.tagger = object()
+
+        def _tagger(self) -> object:
+            return self.tagger
+
+        def sentence_display_tokens(self, sentence: str) -> list[object]:
+            return []
 
     monkeypatch.setattr(subtitle_parser, "SubtitleParserService", JapaneseParser)
     paths = AndroidPaths(initialized_bridge_home, tmp_path / "cache", tmp_path / "native")
@@ -688,19 +976,26 @@ def test_a_hebrew_novel_is_decoded_and_split_with_the_hebrew_seams(tmp_path: Pat
     assert [unit.text for unit in document.units] == ["הילד קרא ספר.", "הוא אהב אותו."]
 
 
-def test_a_japanese_reading_run_passes_only_its_script_gate(tmp_path: Path) -> None:
-    """Desktop ``load_reading_source`` hands the loader the ja parser's script gate (4a7fa95d6).
+def test_a_japanese_reading_run_passes_only_its_parsers_line_gate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Desktop ``load_reading_source`` hands the loader the ja parser's line gate.
 
-    A volume keeps the loader's own manga-ocr block gate instead.
+    The gate is the parser's own (4a7fa95d6, 58c87cc64): a romaji line and a
+    Chinese line of a two-line cue both go. A volume keeps the loader's own
+    manga-ocr block gate instead.
     """
     _runtime_lane()
     import android_bridge.reading_mining as reading_mining
-    from anki_miner.languages.registry import get_profile
+    import anki_miner.services.subtitle_parser as subtitle_parser
 
-    config = SimpleNamespace(known_words_db_path=tmp_path / "known_words.db")
-    gate = get_profile("ja").script.contains_target_script
+    monkeypatch.setattr(subtitle_parser, "get_shared_tagger", lambda: object())
+    config = _japanese_config(tmp_path)
     for source_kind in ("txt", "text", "epub"):
-        assert reading_mining._reading_loader_kwargs(config, source_kind) == {"has_target_script": gate}
+        kwargs = reading_mining._reading_loader_kwargs(config, source_kind)
+        assert set(kwargs) == {"has_target_script"}, source_kind
+        gate = kwargs["has_target_script"]
+        assert (gate("猫だ"), gate("neko da"), gate("这是中文字幕")) == (True, False, False), source_kind
     assert reading_mining._reading_loader_kwargs(config, "mokuro") == {}
 
 
@@ -788,12 +1083,18 @@ def test_an_indonesian_mokuro_volume_yields_its_own_lines_and_drops_untouched_sf
 
 
 @pytest.mark.parametrize("language", ["ja", "id"])
-def test_a_subtitle_source_skips_non_dialogue_while_the_switch_resolves_on(tmp_path: Path, language: str) -> None:
+def test_a_subtitle_source_skips_non_dialogue_while_the_switch_resolves_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, language: str
+) -> None:
     """Desktop ``load_reading_source``: F-08 reaches Reading's subtitle files as it reaches Video."""
     _runtime_lane()
     from dataclasses import replace
 
     import android_bridge.reading_mining as reading_mining
+    import anki_miner.services.subtitle_parser as subtitle_parser
+
+    # The loader's line gate is read off a parser built like the run's.
+    monkeypatch.setattr(subtitle_parser, "get_shared_tagger", lambda: object())
 
     config = _language_config(tmp_path, language)
     # Unset on Android until the setting lands, so the engine default decides.
@@ -818,12 +1119,16 @@ Dialogue: 0,0:00:07.00,0:00:09.00,Default,,0,0,0,,犬もいる。
 """
 
 
-def test_a_japanese_subtitle_source_drops_its_opening_song(tmp_path: Path) -> None:
+def test_a_japanese_subtitle_source_drops_its_opening_song(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     _runtime_lane()
     from dataclasses import replace
 
     import android_bridge.reading_mining as reading_mining
+    import anki_miner.services.subtitle_parser as subtitle_parser
     from android_bridge.protocol import encode_message
+
+    # The loader's line gate is read off a parser built like the run's.
+    monkeypatch.setattr(subtitle_parser, "get_shared_tagger", lambda: object())
 
     job = tmp_path / "reading-job-v1-a"
     job.mkdir()
@@ -872,6 +1177,23 @@ def _cues(payload: dict[str, object]) -> dict[str, object]:
     from android_bridge.protocol import encode_message
 
     return json.loads(boundary.dispatch(encode_message("subtitle.cues", payload)))
+
+
+def test_the_japanese_cue_view_drops_a_chinese_line_and_a_sound_label(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Desktop 3de344645: the curator's cue text is cleaned as the ja run cleans it."""
+    _runtime_lane()
+    import anki_miner.services.subtitle_parser as subtitle_parser
+    from android_bridge.languages import profile_parser
+
+    monkeypatch.setattr(subtitle_parser, "get_shared_tagger", lambda: object())
+    subtitle = tmp_path / "episode.srt"
+    subtitle.write_text(_srt("猫だ\n这是中文字幕", "〔ドアの開く音〕\n待って"), encoding="utf-8")
+
+    entries = profile_parser(_japanese_config(tmp_path)).parse_raw_entries(subtitle)
+
+    assert [text for _start, _end, text in entries] == ["猫だ", "待って"]
 
 
 def test_hebrew_workbench_cues_need_no_japanese_tokenizer(tmp_path: Path) -> None:

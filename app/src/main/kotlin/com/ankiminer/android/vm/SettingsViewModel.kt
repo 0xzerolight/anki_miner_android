@@ -25,6 +25,7 @@ import com.ankiminer.android.data.settings.InvalidAppSettingCode
 import com.ankiminer.android.data.settings.InvalidAppSettingException
 import com.ankiminer.android.data.settings.LanguageDefaults
 import com.ankiminer.android.data.settings.LanguageProfileSource
+import com.ankiminer.android.data.settings.MediaWorkers
 import com.ankiminer.android.data.settings.PitchCategoryFormat
 import com.ankiminer.android.data.settings.ResourceChainSelection
 import com.ankiminer.android.data.settings.SettingsBackupCodec
@@ -257,6 +258,9 @@ internal data class SettingsDraft(
     val knownFromReviewedCards: Boolean?,
     val ignoreSuspendedCards: Boolean? = null,
     val mineNumberCounters: Boolean? = null,
+    val mineGrammarPoints: Boolean? = null,
+    val mineInterjections: Boolean? = null,
+    val mineTeAuxiliaries: Boolean? = null,
     val scriptVariant: String? = null,
     val readingToneColor: Boolean? = null,
     val secondarySubtitleEnabled: Boolean,
@@ -272,6 +276,8 @@ internal data class SettingsDraft(
     val enabledWordsets: List<String>,
     val readingTts: Boolean,
     val autoUpdateDictionaries: Boolean,
+    /** This device's engine default for [workers] ([MediaWorkers]): not edited, not stored. */
+    val mediaWorkersDefault: Int,
 ) {
     val validation: Map<SettingsFieldKey, LocalizedStringResource>
         get() =
@@ -449,6 +455,9 @@ internal data class SettingsDraft(
             knownFromReviewedCards = knownFromReviewedCards,
             ignoreSuspendedCards = ignoreSuspendedCards,
             mineNumberCounters = mineNumberCounters,
+            mineGrammarPoints = mineGrammarPoints,
+            mineInterjections = mineInterjections,
+            mineTeAuxiliaries = mineTeAuxiliaries,
             scriptVariant = scriptVariant,
             readingToneColor = readingToneColor,
             secondarySubtitleEnabled = secondarySubtitleEnabled,
@@ -470,7 +479,7 @@ internal data class SettingsDraft(
             pitchCategoryFormat = pitchFormat,
             maxParallelWorkers =
                 AppSettingsDraftParser.optionalInt(workers)
-                    ?.takeUnless { it == EngineDefaults.MAX_PARALLEL_WORKERS },
+                    ?.takeUnless { it == mediaWorkersDefault },
             dictionarySources = dictionarySources,
             frequencySources = frequencySources,
             pitchSources = pitchSources,
@@ -566,7 +575,7 @@ internal data class SettingsDraft(
             maxFrequency = if (keepPersistedBand) persistedMaxFrequency else maxFrequencyText,
             workers =
                 workers.takeIf { SettingsFieldKey.WORKERS !in validation }
-                    ?: inheritedText(base.maxParallelWorkers, EngineDefaults.MAX_PARALLEL_WORKERS),
+                    ?: inheritedText(base.maxParallelWorkers, mediaWorkersDefault),
             subtitleRegex =
                 subtitleRegex.takeUnless { keepPersistedSubtitleRegexPair }
                     ?: base.subtitleRegexFilter.orEmpty(),
@@ -614,10 +623,14 @@ internal data class SettingsDraft(
     }
 
     companion object {
-        /** Build a draft from persisted [settings], merging live [resources] into the chains. */
+        /**
+         * Build a draft from persisted [settings], merging live [resources] into the chains.
+         * [mediaWorkersDefault] is the device's ([MediaWorkers.device]); the cap stands in for tests.
+         */
         fun from(
             settings: AppSettings,
             resources: ResourceManagerState,
+            mediaWorkersDefault: Int = MediaWorkers.CAP,
         ): SettingsDraft =
             SettingsDraft(
                 deckName = inheritedText(settings.deckName, EngineDefaults.DECK_NAME),
@@ -675,7 +688,7 @@ internal data class SettingsDraft(
                 maxFrequency =
                     inheritedText(settings.maxFrequencyRank, EngineDefaults.MAX_FREQUENCY_RANK),
                 workers =
-                    inheritedText(settings.maxParallelWorkers, EngineDefaults.MAX_PARALLEL_WORKERS),
+                    inheritedText(settings.maxParallelWorkers, mediaWorkersDefault),
                 audioFormat = settings.audioFormat,
                 subtitleRegex = settings.subtitleRegexFilter.orEmpty(),
                 subtitleRegexReplacement = settings.subtitleRegexReplacement.orEmpty(),
@@ -699,6 +712,9 @@ internal data class SettingsDraft(
                 knownFromReviewedCards = settings.knownFromReviewedCards,
                 ignoreSuspendedCards = settings.ignoreSuspendedCards,
                 mineNumberCounters = settings.mineNumberCounters,
+                mineGrammarPoints = settings.mineGrammarPoints,
+                mineInterjections = settings.mineInterjections,
+                mineTeAuxiliaries = settings.mineTeAuxiliaries,
                 scriptVariant = settings.scriptVariant,
                 readingToneColor = settings.readingToneColor,
                 secondarySubtitleEnabled = settings.secondarySubtitleEnabled,
@@ -714,6 +730,7 @@ internal data class SettingsDraft(
                 enabledWordsets = settings.enabledWordsets,
                 readingTts = settings.readingTtsEnabled,
                 autoUpdateDictionaries = settings.autoUpdateDictionaries,
+                mediaWorkersDefault = mediaWorkersDefault,
             ).withInventory(resources, settings.language)
     }
 }
@@ -843,6 +860,12 @@ private fun SettingsDraft.rebaseChangesSince(
             changedValue(baseline.ignoreSuspendedCards, ignoreSuspendedCards, persisted.ignoreSuspendedCards),
         mineNumberCounters =
             changedValue(baseline.mineNumberCounters, mineNumberCounters, persisted.mineNumberCounters),
+        mineGrammarPoints =
+            changedValue(baseline.mineGrammarPoints, mineGrammarPoints, persisted.mineGrammarPoints),
+        mineInterjections =
+            changedValue(baseline.mineInterjections, mineInterjections, persisted.mineInterjections),
+        mineTeAuxiliaries =
+            changedValue(baseline.mineTeAuxiliaries, mineTeAuxiliaries, persisted.mineTeAuxiliaries),
         scriptVariant = changedValue(baseline.scriptVariant, scriptVariant, persisted.scriptVariant),
         readingToneColor =
             changedValue(baseline.readingToneColor, readingToneColor, persisted.readingToneColor),
@@ -923,6 +946,8 @@ internal class SettingsDraftStore(
     initial: SettingsDraft,
     initiallyLoaded: Boolean = true,
 ) {
+    // Fixed for the process: every draft this store hydrates keeps the first one's.
+    private val mediaWorkersDefault = initial.mediaWorkersDefault
     private val mutableState =
         MutableStateFlow(
             SettingsDraftState(
@@ -987,7 +1012,7 @@ internal class SettingsDraftStore(
                 // note-type preset also writes, or the resource-chain fields; otherwise adopt
                 // persisted state so projections cannot copy display-only inventory merges or
                 // out-of-band wizard and preset writes back into storage.
-                val persistedDraft = SettingsDraft.from(settings, resources)
+                val persistedDraft = SettingsDraft.from(settings, resources, mediaWorkersDefault)
                 val deckDirty = current.deckDirty && current.draft.deckName != persistedDraft.deckName
                 val pitchFormatDirty =
                     current.pitchFormatDirty && current.draft.pitchFormat != persistedDraft.pitchFormat
@@ -1029,7 +1054,7 @@ internal class SettingsDraftStore(
                 )
             } else {
                 SettingsDraftState(
-                    draft = SettingsDraft.from(settings, resources),
+                    draft = SettingsDraft.from(settings, resources, mediaWorkersDefault),
                     dirty = false,
                     loaded = true,
                     deckDirty = false,
@@ -1052,7 +1077,7 @@ internal class SettingsDraftStore(
     ) {
         mutableState.value =
             SettingsDraftState(
-                draft = SettingsDraft.from(settings, resources),
+                draft = SettingsDraft.from(settings, resources, mediaWorkersDefault),
                 dirty = false,
                 loaded = true,
                 deckDirty = false,
@@ -1075,7 +1100,7 @@ internal class SettingsDraftStore(
     ) {
         while (true) {
             val current = mutableState.value
-            val persistedDraft = SettingsDraft.from(settings, resources)
+            val persistedDraft = SettingsDraft.from(settings, resources, mediaWorkersDefault)
             val completed =
                 if (current.editRevision == started.editRevision) {
                     SettingsDraftState(
@@ -1261,6 +1286,8 @@ internal class SettingsViewModel(
     private val runtimeWorkState: StateFlow<RuntimeWorkCoordinator.Kind?> = MutableStateFlow(null),
     /** The dictionary-update coordinator: the Updates block's result line and Update Now. */
     private val dictionaryUpdateActions: DictionaryUpdateActions? = null,
+    /** [MediaWorkers.device] from the factory; the cap stands in for tests. */
+    private val mediaWorkersDefault: Int = MediaWorkers.CAP,
 ) : ViewModel() {
     private val settings: StateFlow<AppSettings?> =
         repository.settings
@@ -1298,7 +1325,7 @@ internal class SettingsViewModel(
     private val successfulWrites = SuccessfulSettingsWriteTracker()
     private val draftStore =
         SettingsDraftStore(
-            SettingsDraft.from(AppSettings(), resources.state.value),
+            SettingsDraft.from(AppSettings(), resources.state.value, mediaWorkersDefault),
             initiallyLoaded = false,
         )
     val draftState: StateFlow<SettingsDraftState> = draftStore.state
@@ -1849,6 +1876,7 @@ internal class SettingsViewModel(
         private val languageProfileSource: LanguageProfileSource? = null,
         private val runtimeWorkState: StateFlow<RuntimeWorkCoordinator.Kind?> = MutableStateFlow(null),
         private val dictionaryUpdateActions: DictionaryUpdateActions? = null,
+        private val mediaWorkersDefault: Int,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -1862,6 +1890,7 @@ internal class SettingsViewModel(
                 languageProfileSource = languageProfileSource,
                 runtimeWorkState = runtimeWorkState,
                 dictionaryUpdateActions = dictionaryUpdateActions,
+                mediaWorkersDefault = mediaWorkersDefault,
             ) as T
         }
     }

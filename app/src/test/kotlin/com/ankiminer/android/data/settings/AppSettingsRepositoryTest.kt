@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -426,6 +427,9 @@ class AppSettingsRepositoryTest {
             assertNull(settings.knownFromReviewedCards)
             assertNull(settings.ignoreSuspendedCards)
             assertNull(settings.mineNumberCounters)
+            assertNull(settings.mineGrammarPoints)
+            assertNull(settings.mineInterjections)
+            assertNull(settings.mineTeAuxiliaries)
             // Japanese had no built-in cleanup: the toggle goes off and the pattern stays unset, so
             // the draft's blank-to-null normalisation cannot turn it back on.
             assertEquals(false, settings.useSubtitleRegexFilter)
@@ -496,6 +500,56 @@ class AppSettingsRepositoryTest {
         assertEquals(true, settings.strictCardOrder)
         assertEquals(true, settings.useSubtitleRegexFilter)
         assertEquals("""\(.*?\)""", settings.subtitleRegexFilter)
+    }
+
+    @Test
+    fun `a stored earlier cleanup default inherits the current one, an edited pattern is kept`() {
+        // Desktop 14aaea729: an exact earlier default is the untouched default; anything else is the user's.
+        fun decode(pattern: String): String? =
+            DataStoreAppSettingsRepository.decodePreferences(
+                DataStoreAppSettingsRepository.encodePreferences(AppSettings(), emptyPreferences())
+                    .toMutablePreferences()
+                    .apply { this[stringPreferencesKey("subtitle_regex_filter")] = pattern }
+                    .toPreferences(),
+            ).subtitleRegexFilter
+
+        assertEquals(2, PREVIOUS_CLEANUP_DEFAULTS.size)
+        PREVIOUS_CLEANUP_DEFAULTS.forEach { previous -> assertNull(previous, decode(previous)) }
+        val edited = PREVIOUS_CLEANUP_DEFAULTS.first() + "|foo"
+        assertEquals(edited, decode(edited))
+        assertEquals(EngineDefaults.SUBTITLE_REGEX_FILTER, decode(EngineDefaults.SUBTITLE_REGEX_FILTER))
+    }
+
+    @Test
+    fun `a parked earlier cleanup default comes back as the current one`() {
+        val parked =
+            mapOf(
+                "ja" to mapOf<String, Any?>("subtitle_regex_filter" to PREVIOUS_CLEANUP_DEFAULTS.first()),
+                "zh" to mapOf<String, Any?>("subtitle_regex_filter" to """\(.*?\)"""),
+            )
+        val hebrew = AppSettings(language = "he", languageStash = parked)
+
+        assertNull(hebrew.switchLanguage(LanguageProfileFixtures.japanese).subtitleRegexFilter)
+        assertEquals(
+            listOf(null, """\(.*?\)"""),
+            hebrew.parkedLanguages().map { it.subtitleRegexFilter },
+        )
+    }
+
+    @Test
+    fun `an upgrader's cleanup left on over an earlier default stays on`() {
+        // v2.0's five presets ticked in order wrote exactly v3.10.0's default: a pattern, not an unset one.
+        val ticked =
+            upgradedStore(schemaVersion = 3).toMutablePreferences().apply {
+                this[booleanPreferencesKey("use_subtitle_regex_filter")] = true
+                this[stringPreferencesKey("subtitle_regex_filter")] = PREVIOUS_CLEANUP_DEFAULTS.first()
+            }.toPreferences()
+
+        val settings =
+            DataStoreAppSettingsRepository.decodePreferences(DataStoreAppSettingsRepository.migratePreferences(ticked))
+
+        assertEquals(true, settings.useSubtitleRegexFilter)
+        assertNull(settings.subtitleRegexFilter)
     }
 
     @Test
@@ -723,6 +777,9 @@ class AppSettingsRepositoryTest {
                 knownFromReviewedCards = null,
                 ignoreSuspendedCards = null,
                 mineNumberCounters = null,
+                mineGrammarPoints = null,
+                mineInterjections = null,
+                mineTeAuxiliaries = null,
                 secondarySubtitleEnabled = false,
                 pitchCategoryFormat = null,
                 maxParallelWorkers = null,
@@ -950,6 +1007,9 @@ class AppSettingsRepositoryTest {
             knownFromReviewedCards = true,
             ignoreSuspendedCards = true,
             mineNumberCounters = true,
+            mineGrammarPoints = false,
+            mineInterjections = true,
+            mineTeAuxiliaries = false,
             // Non-default, or corrupting the key would quarantine to the value already stored.
             secondarySubtitleEnabled = true,
             pitchCategoryFormat = PitchCategoryFormat.ROMAJI,
@@ -1160,6 +1220,9 @@ class AppSettingsRepositoryTest {
                 original.copy(ignoreSuspendedCards = defaults.ignoreSuspendedCards),
             ),
             corruptBoolean("mine_number_counters", original.copy(mineNumberCounters = defaults.mineNumberCounters)),
+            corruptBoolean("mine_grammar_points", original.copy(mineGrammarPoints = defaults.mineGrammarPoints)),
+            corruptBoolean("mine_interjections", original.copy(mineInterjections = defaults.mineInterjections)),
+            corruptBoolean("mine_te_auxiliaries", original.copy(mineTeAuxiliaries = defaults.mineTeAuxiliaries)),
             corruptBoolean(
                 "secondary_subtitle_enabled",
                 original.copy(secondarySubtitleEnabled = defaults.secondarySubtitleEnabled),
@@ -1269,5 +1332,24 @@ class AppSettingsRepositoryTest {
 
         /** The fixture has no zh profile; only the code matters to a switch. */
         val CHINESE = LanguageProfileFixtures.arabic.copy(code = "zh")
+
+        /** Desktop's PREVIOUS_SUBTITLE_CLEANUP_DEFAULTS, spelled out: v3.10.0's, then the 2026-11-12 interim one. */
+        val PREVIOUS_CLEANUP_DEFAULTS =
+            listOf(
+                listOf(
+                    """\([^)]*\)|（[^）]*）""",
+                    """\[[^\]]*\]|［[^］]*］""",
+                    """[♪♬♫#～〜]+""",
+                    """^[^「『:：]+[:：]\s*""",
+                    """(?:^|(?<=[.!?…]\s))[-–—]\s+""",
+                ).joinToString("|"),
+                listOf(
+                    """\([^)]*\)|（[^）]*）""",
+                    """\[[^\]]*\]|［[^］]*］""",
+                    """[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)""",
+                    """^[^「『:：\d]+[:：](?!\d)\s*""",
+                    """(?:^|(?<=[.!?…]\s))[-–—]\s+""",
+                ).joinToString("|"),
+            )
     }
 }

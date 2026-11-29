@@ -79,6 +79,48 @@ def test_tokens_match_desktop(de_home: Path) -> None:
     assert assert_tagger_matches("de", FIXTURE) > 40
 
 
+def test_a_subtitle_parse_tags_its_lines_in_one_nlp_pipe_under_the_parse_lock(
+    de_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Desktop e29398429: the _spaced overlay batches a file's lines through the by-path model's ``nlp.pipe``."""
+    del de_home
+    from android_bridge.languages import base_config
+    from anki_miner.languages.tagger_provider import get_tagger
+    from anki_miner.services.tagger import LockedTagger
+
+    engine = get_tagger("de")._inner
+    nlp = engine.nlp
+    piped: list[tuple[list[str], bool]] = []
+    called: list[str] = []
+
+    class Spy:
+        def __getattr__(self, name: str) -> object:
+            return getattr(nlp, name)
+
+        def __call__(self, text: str, *args: object, **kwargs: object) -> object:
+            called.append(text)
+            return nlp(text, *args, **kwargs)
+
+        def pipe(self, texts: object, **kwargs: object) -> object:
+            batch = list(texts)
+            piped.append((batch, LockedTagger._parse_lock._is_owned()))
+            return nlp.pipe(batch, **kwargs)
+
+    monkeypatch.setattr(engine, "nlp", Spy())
+    subtitle = tmp_path / "episode.srt"
+    subtitle.write_text(
+        "1\n00:00:01,000 --> 00:00:02,000\nEr sieht sich den Film an.\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\nDer Hund schläft.\n",
+        encoding="utf-8",
+    )
+
+    words = _profile().create_parser(base_config("de")).parse_subtitle_file(subtitle)
+
+    assert piped == [(["Er sieht sich den Film an.", "Der Hund schläft."], True)]
+    assert called == []
+    assert {"Film", "Hund"} <= {word.mined_form for word in words}
+
+
 def test_switching_to_german_applies_its_scoped_defaults(initialized_bridge_home: Path) -> None:
     del initialized_bridge_home
     from anki_miner.config import AnkiMinerConfig

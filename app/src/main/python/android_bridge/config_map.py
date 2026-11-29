@@ -87,6 +87,11 @@ _BOOL_FIELDS = frozenset(
         # mine_number_counters the Japanese parser.
         "ignore_suspended_cards",
         "mine_number_counters",
+        # Desktop 3.14.0's Japanese Word Filters, the same default for every
+        # install; only the Japanese parser reads them.
+        "mine_grammar_points",
+        "mine_interjections",
+        "mine_te_auxiliaries",
     }
 )
 _FLOAT_RANGES: Mapping[str, tuple[float | None, float | None]] = {
@@ -403,12 +408,16 @@ def validate_anki_request_config(
     _validate_unique_anki_destinations(fields, active_marker)
 
     if verified_field_names is not None:
+        if not fields["word"]:
+            raise _invalid("anki_fields.word", "must map to a field of the note type")
+        # Anki refuses a note whose first field is empty; only the word and the sentence fill it on
+        # every card (desktop ``anki_note_builder.always_filled_targets``). The word may sit in any
+        # field: card creation then judges duplicates on it (``AnkiAdapter._checks_word_itself``).
         first_field = verified_field_names[0] if verified_field_names else ""
-        word_destination = fields["word"]
-        if not first_field or word_destination != first_field:
+        if not first_field or first_field not in {fields["word"], fields["sentence"]}:
             raise _invalid(
-                "anki_fields.word",
-                f"must map to the note type's first field {first_field!r}; got {word_destination!r}",
+                "anki_fields",
+                f"the note type's first field {first_field!r} must hold the word or the sentence",
             )
     excluded = getattr(config, "excluded_decks", None)
     _excluded_decks(excluded)

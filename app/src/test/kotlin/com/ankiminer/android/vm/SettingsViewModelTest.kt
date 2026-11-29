@@ -32,6 +32,7 @@ import com.ankiminer.android.data.settings.DataStoreAppSettingsRepository
 import com.ankiminer.android.data.settings.EngineDefaults
 import com.ankiminer.android.data.settings.LanguageDefaults
 import com.ankiminer.android.data.settings.LanguageProfileFixtures
+import com.ankiminer.android.data.settings.MediaWorkers
 import com.ankiminer.android.data.settings.PitchCategoryFormat
 import com.ankiminer.android.data.settings.ResourceChainSelection
 import com.ankiminer.android.data.settings.SettingsBackupException
@@ -378,7 +379,7 @@ class SettingsViewModelTest {
             // measure the prefill instead of "invalid text never clobbers the persisted value".
             val repository =
                 FakeAppSettingsRepository(
-                    AppSettings(maxParallelWorkers = 12, dynamicColorEnabled = false),
+                    AppSettings(maxParallelWorkers = 3, dynamicColorEnabled = false),
                 )
             val viewModel = SettingsViewModel(repository, FakeResourceManager(resources("first")))
             advanceUntilIdle()
@@ -389,7 +390,7 @@ class SettingsViewModelTest {
             runCurrent()
 
             assertEquals(1, repository.writeCount)
-            assertEquals(12, repository.current.maxParallelWorkers)
+            assertEquals(3, repository.current.maxParallelWorkers)
             assertTrue(repository.current.dynamicColorEnabled)
             assertEquals("33", viewModel.draftState.value.draft.workers)
             assertEquals(SettingsSaveState.Pending(2), viewModel.saveState.value)
@@ -1072,7 +1073,7 @@ class SettingsViewModelTest {
         )
         assertEquals(EngineDefaults.MIN_FREQUENCY_RANK.toString(), draft.minFrequency)
         assertEquals(EngineDefaults.MAX_FREQUENCY_RANK.toString(), draft.maxFrequency)
-        assertEquals(EngineDefaults.MAX_PARALLEL_WORKERS.toString(), draft.workers)
+        assertEquals(MediaWorkers.CAP.toString(), draft.workers)
         // A prefilled value the validators reject would block every settings write behind a field
         // the user never touched.
         assertTrue(draft.validation.isEmpty())
@@ -1115,6 +1116,39 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun theWorkersDefaultIsTheDevicesAndOnlyItNormalizesToInherit() {
+        // Desktop 3.14.0's default_media_workers: min(online cores, 12), not a literal.
+        val base = AppSettings()
+        val draft = SettingsDraft.from(base, resources(), mediaWorkersDefault = 4)
+
+        assertEquals("4", draft.workers)
+        assertNull(draft.toSettings(base).maxParallelWorkers)
+        // The old literal default is an override like any other on a four-core device.
+        assertEquals(6, draft.copy(workers = "6").toSettings(base).maxParallelWorkers)
+        // A stored override is shown, and kept.
+        val stored = AppSettings(maxParallelWorkers = 6)
+        assertEquals("6", SettingsDraft.from(stored, resources(), mediaWorkersDefault = 4).workers)
+        assertEquals(
+            6,
+            SettingsDraft.from(stored, resources(), mediaWorkersDefault = 4).toSettings(stored).maxParallelWorkers,
+        )
+    }
+
+    @Test
+    fun theViewModelDraftsWithTheDevicesWorkersDefault() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel =
+                SettingsViewModel(
+                    FakeAppSettingsRepository(AppSettings()),
+                    FakeResourceManager(resources()),
+                    mediaWorkersDefault = 3,
+                )
+            advanceUntilIdle()
+
+            assertEquals("3", viewModel.draftState.value.draft.workers)
+        }
+
+    @Test
     fun typingANonDefaultValueStoresAnOverride() {
         val base = AppSettings()
 
@@ -1150,13 +1184,13 @@ class SettingsViewModelTest {
         runTest(mainDispatcherRule.dispatcher) {
             val repository =
                 FakeAppSettingsRepository(
-                    AppSettings(audioPaddingSeconds = 1.0, maxParallelWorkers = 12),
+                    AppSettings(audioPaddingSeconds = 1.0, maxParallelWorkers = 3),
                 )
             val viewModel = SettingsViewModel(repository, FakeResourceManager(resources("first")))
             advanceUntilIdle()
 
             assertEquals("1.0", viewModel.draftState.value.draft.audioPadding)
-            assertEquals("12", viewModel.draftState.value.draft.workers)
+            assertEquals("3", viewModel.draftState.value.draft.workers)
 
             viewModel.restoreMiningDefaults()
             advanceUntilIdle()
@@ -1168,7 +1202,7 @@ class SettingsViewModelTest {
                 viewModel.draftState.value.draft.audioPadding,
             )
             assertEquals(
-                EngineDefaults.MAX_PARALLEL_WORKERS.toString(),
+                MediaWorkers.CAP.toString(),
                 viewModel.draftState.value.draft.workers,
             )
             assertFalse(viewModel.draftState.value.dirty)
