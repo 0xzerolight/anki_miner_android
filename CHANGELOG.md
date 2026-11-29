@@ -4,6 +4,8 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-11-29
+
 ### Added
 
 - **Three Japanese grammar switches (Settings -> Word filters -> Grammar).**
