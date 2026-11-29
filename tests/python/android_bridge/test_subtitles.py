@@ -79,10 +79,17 @@ def configured_tokenizer_bridge(
     initialized_bridge_home: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Path:
+    from anki_miner.utils.ja_normalize import is_chinese_line, strip_caption_labels
+
     class _Parser:
-        def __init__(self, config: object, *, has_target_script: object) -> None:
-            # Romaji lines of a two-line cue stay out of the cue text, as in the run (4a7fa95d6).
+        def __init__(
+            self, config: object, *, has_target_script: object, skip_line: object, strip_labels: object
+        ) -> None:
+            # Romaji and Chinese lines of a two-line cue, and 〔…〕 sound labels,
+            # stay out of the cue text, as in the run (4a7fa95d6, 3de344645).
             assert has_target_script is _ja_script_gate
+            assert skip_line is is_chinese_line
+            assert strip_labels is strip_caption_labels
             self.config = config
 
         def parse_raw_entries(self, path: Path) -> list[tuple[float, float, str]]:
@@ -303,8 +310,8 @@ def test_arrow_in_cue_text_is_not_counted_as_another_cue(
     from android_bridge import subtitles
 
     class _Parser:
-        def __init__(self, config: object, *, has_target_script: object) -> None:
-            del has_target_script
+        def __init__(self, config: object, **seams: object) -> None:
+            del seams
             self.config = config
             self._filter_pattern = None
 
@@ -342,8 +349,8 @@ def test_regex_expansion_limit_rejects_before_parser_materialization(
     parser_called = False
 
     class _Parser:
-        def __init__(self, config: object, *, has_target_script: object) -> None:
-            del has_target_script
+        def __init__(self, config: object, **seams: object) -> None:
+            del seams
             self.config = config
             self._filter_pattern = re.compile("a")
 
@@ -486,8 +493,8 @@ def test_cues_unconfigured_tokenizer(
     del initialized_bridge_home
 
     class _UnconfiguredParser:
-        def __init__(self, config: object, *, has_target_script: object) -> None:
-            del config, has_target_script
+        def __init__(self, config: object, **seams: object) -> None:
+            del config, seams
             raise RuntimeError("Android tokenizer backend has not been configured")
 
     _install_subtitle_parser(monkeypatch, _UnconfiguredParser)

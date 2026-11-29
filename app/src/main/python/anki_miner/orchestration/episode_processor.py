@@ -451,6 +451,10 @@ class _EpisodeContext:
     # apart from "removed by active filters" (survivors, then filtered out).
     candidate_words_found: int = 0
     comprehension_percentage: float = 0.0
+    #: Phase 2 has computed ``comprehension_percentage``. Until then the item has
+    #: no assessed words: its results report 0 found, so a Stop during parsing or
+    #: a phase-2 failure does not count as 0% known in the run's View details.
+    known_share_assessed: bool = False
     difficulty_total_words: int = 0
     difficulty_unknown_words: int = 0
     # Every lemma the learner doesn't know, snapshotted BEFORE the optional
@@ -484,8 +488,8 @@ class _EpisodeContext:
         override the accumulated defaults (e.g. force ``errors``).
         """
         defaults: dict[str, Any] = {
-            "total_words_found": self.total_words_found,
-            "new_words_found": self.new_words_found,
+            "total_words_found": self.total_words_found if self.known_share_assessed else 0,
+            "new_words_found": self.new_words_found if self.known_share_assessed else 0,
             "cards_created": 0,
             "errors": list(self.errors),
             "elapsed_time": time.time() - self.start_time,
@@ -948,8 +952,8 @@ class EpisodeProcessor:
         """
         return self._make_cancelled_result(
             ctx.start_time,
-            total_words_found=ctx.total_words_found,
-            new_words_found=ctx.new_words_found,
+            total_words_found=ctx.total_words_found if ctx.known_share_assessed else 0,
+            new_words_found=ctx.new_words_found if ctx.known_share_assessed else 0,
             comprehension_percentage=ctx.comprehension_percentage,
         )
 
@@ -1345,6 +1349,7 @@ class EpisodeProcessor:
             )
         )
         ctx.comprehension_percentage = comprehension
+        ctx.known_share_assessed = True
 
         # Surface the "everything was already known" case explicitly. Without
         # this, users who enable a card-format option (bold target word, etc.)
@@ -1394,10 +1399,17 @@ class EpisodeProcessor:
         # duplicate collapse.
         # Gated on bypass_optional_filters so a bypass run — which already
         # includes everything — is unchanged.
+        # One exception: a kana spelling matched only through a listed lemma
+        # (丁度 forcing ちょうど) stays subject to the script filter, so it goes
+        # to the rest and is dropped there under SCRIPT_FILTER.
         forced_include: list[TokenizedWord] = []
         whitelist_service = self._active_whitelist()
         if whitelist_service is not None:
-            forced_include, unknown_words = self.word_filter.partition_whitelisted(unknown_words, whitelist_service)
+            forced_include, unknown_words = self.word_filter.partition_whitelisted(
+                unknown_words,
+                whitelist_service,
+                script_options=enabled_script_options(self.profile.script, self.config),
+            )
             counts.whitelist_force_includes = len(forced_include)
 
         unknown_words = self._phase2_coverage_filters(
@@ -2648,9 +2660,31 @@ class EpisodeProcessor:
         # stamped onto ProcessingResult.mined_forms for Undo (OVH-030).
         mined_words = set(confirmed_mined_forms)
 
+        mined_forms_for_undo = self._record_mined_receipt(mined_words)
+
+        media_failure_count = media_failures if isinstance(media_failures, int) and media_failures > 0 else 0
+        duplicate_count = skipped_duplicates if isinstance(skipped_duplicates, int) and skipped_duplicates > 0 else 0
+        log_summary(
+            logger,
+            "Phase 5 create",
+            attempted=len(card_data),
+            created=cards_created,
+            duplicates=duplicate_count,
+            failures=max(0, len(card_data) - cards_created - duplicate_count),
+            no_definition=len(skipped_words),
+            media_failures=media_failure_count,
+        )
+        return cards_created, created_note_ids, mined_forms_for_undo
+
+    def _record_mined_receipt(self, mined_words: set[str]) -> list[str]:
+        """Insert Anki-confirmed fronts as 'mined' known words; return Undo's receipt.
+
+        Shared by :meth:`_phase5_create` and :meth:`_partial_failure_result`: cards
+        Anki confirmed before a run failed are recorded like any other created card.
+        """
         # Add newly mined words to known word DB.
         # Store mined_form so the local DB matches what Anki stores in the
-        # Expression first field (POS-aware via mined_form); Issue #5.
+        # word field (POS-aware via mined_form); Issue #5.
         #
         # The cards already exist in Anki at this point. A locked DB (Anki or a
         # parallel run holding known_words.db) raises OperationalError here; do
@@ -2674,20 +2708,7 @@ class EpisodeProcessor:
                     len(mined_words),
                     e,
                 )
-
-        media_failure_count = media_failures if isinstance(media_failures, int) and media_failures > 0 else 0
-        duplicate_count = skipped_duplicates if isinstance(skipped_duplicates, int) and skipped_duplicates > 0 else 0
-        log_summary(
-            logger,
-            "Phase 5 create",
-            attempted=len(card_data),
-            created=cards_created,
-            duplicates=duplicate_count,
-            failures=max(0, len(card_data) - cards_created - duplicate_count),
-            no_definition=len(skipped_words),
-            media_failures=media_failure_count,
-        )
-        return cards_created, created_note_ids, mined_forms_for_undo
+        return mined_forms_for_undo
 
     def _loaded_frequency_source_names(self) -> list[str]:
         """Names of the frequency providers this run actually loaded.
@@ -3306,7 +3327,9 @@ class EpisodeProcessor:
         if secondary_subtitle_file is None:
             return None
         try:
-            entries = self.subtitle_parser.parse_raw_entries(secondary_subtitle_file, 0.0, encodings=())
+            entries = self.subtitle_parser.parse_raw_entries(
+                secondary_subtitle_file, 0.0, encodings=(), translation=True
+            )
         except SubtitleParseError as exc:
             # Two subtitle files are in play; the decoder's message names neither.
             raise SubtitleParseError(f"Secondary subtitle file {secondary_subtitle_file.name}: {exc}") from exc
@@ -3797,20 +3820,30 @@ class EpisodeProcessor:
         )
 
     def _partial_failure_result(self, ctx: _EpisodeContext, partial_ids: list[int]) -> ProcessingResult:
-        """Shared except-handler tail: note any partial cards and build the failure result."""
-        if partial_ids:
-            ctx.errors.append(
-                QCoreApplication.translate(
-                    "EpisodeProcessor",
-                    "Run failed after creating %n card(s); they remain in Anki and can be undone.",
-                    "",
-                    len(partial_ids),
-                )
+        """Shared except-handler tail: note any partial cards and build the failure result.
+
+        Cards Anki confirmed before the failure are recorded like any created card:
+        their 'mined' known-words receipt (for Undo) and the run's stats session.
+        """
+        if not partial_ids:
+            return ctx.build_result(cards_created=0, card_ids=[])
+        ctx.errors.append(
+            QCoreApplication.translate(
+                "EpisodeProcessor",
+                "Run failed after creating %n card(s); they remain in Anki and can be undone.",
+                "",
+                len(partial_ids),
             )
-        return ctx.build_result(
+        )
+        mined_forms = self._record_mined_receipt(set(self.anki_service.last_created_mined_forms))
+        result = ctx.build_result(
             cards_created=len(partial_ids),
             card_ids=partial_ids,
+            mined_forms=mined_forms,
+            mined_forms_language=config_language(self.config),
         )
+        self._record_session(ctx, result)
+        return result
 
     def _phase3_reading_media(
         self,

@@ -536,7 +536,7 @@
                 "script_variant": "",
                 "reading_tone_color": false,
                 "use_subtitle_regex_filter": true,
-                "subtitle_regex_filter": "\\([^)]*\\)|（[^）]*）|\\[[^\\]]*\\]|［[^］]*］|[♪♬♫#～〜]+|^[^「『:：]+[:：]\\s*|(?:^|(?<=[.!?…]\\s))[-–—]\\s+",
+                "subtitle_regex_filter": "\\([^)]*\\)|（[^）]*）|\\[[^\\]]*\\]|［[^］]*］|[♪♬♫#]+|(?<!\\d)[～〜]+|[～〜]+(?!\\d)|^[^「『:：]+[:：](?!\\d)\\s*|(?:^|(?<=[.!?…]\\s))[-–—]\\s+",
                 "subtitle_regex_replacement": "",
                 "min_frequency_rank": 0,
                 "max_frequency_rank": 0,
