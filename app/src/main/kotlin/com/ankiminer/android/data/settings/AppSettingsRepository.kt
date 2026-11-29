@@ -428,12 +428,14 @@ class DataStoreAppSettingsRepository internal constructor(
                 decoder.read(Keys.fieldMap, emptyMap(), FieldMapPreferenceCodec::decode) {
                     AppSettingsValidator.validate(AppSettings(language = storedLanguage, fieldMap = it))
                 }
+            // An earlier built-in default reads as unset (desktop 14aaea729), here and so for every
+            // parked language too: a stash entry is restored through this decode.
             val storedSubtitleRegex =
                 decoder.read(Keys.subtitleRegexFilter, null, { it }) { value ->
                     value?.let {
                         AppSettingsValidator.validate(AppSettings(subtitleRegexFilter = it))
                     }
-                }
+                }?.takeUnless { it in EngineDefaults.PREVIOUS_SUBTITLE_REGEX_FILTERS }
             val settings =
                 AppSettings(
                     setupWizardSeen = decoder.read(Keys.setupWizardSeen, false, { it }),

@@ -221,6 +221,33 @@ class EngineDefaultsMirrorTests(unittest.TestCase):
         self.assertEqual(1, len(engine), "config.py no longer defines MEDIA_WORKERS_CAP")
         self.assertEqual([str(engine[0])], kotlin)
 
+    def test_the_earlier_cleanup_defaults_match_the_engine(self) -> None:
+        """A stored earlier default reads as unset on both sides (desktop 14aaea729)."""
+        tree = ast.parse(CONFIG_PY.read_text(encoding="utf-8"))
+        values = [
+            node.value
+            for node in tree.body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "PREVIOUS_SUBTITLE_CLEANUP_DEFAULTS"
+        ]
+        self.assertEqual(1, len(values), "config.py no longer defines PREVIOUS_SUBTITLE_CLEANUP_DEFAULTS")
+        # A frozenset of "|".join((...)) literals: evaluated with nothing but frozenset in scope.
+        engine = eval(  # noqa: S307
+            compile(ast.Expression(values[0]), str(CONFIG_PY), "eval"),
+            {"__builtins__": {}, "frozenset": frozenset},
+        )
+        match = re.search(
+            r"val PREVIOUS_SUBTITLE_REGEX_FILTERS: Set<String> =\s*setOf\((?P<items>.*?)\)\s*$",
+            DEFAULTS_KT.read_text(encoding="utf-8"),
+            re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(match, "EngineDefaults.kt is missing PREVIOUS_SUBTITLE_REGEX_FILTERS")
+        kotlin = _KOTLIN_RAW_STRING.findall(match.group("items"))
+        self.assertEqual(len(engine), len(kotlin))
+        self.assertEqual(set(engine), set(kotlin))
+        self.assertNotIn(_kotlin_defaults()["SUBTITLE_REGEX_FILTER"], engine)
+
     def test_the_built_in_subtitle_cleanup_matches_the_engine(self) -> None:
         """The pieces the Sentences cleanup box toggles, and the default pattern they join into."""
         constants = _engine_constants(ast.parse(CONFIG_PY.read_text(encoding="utf-8")))
