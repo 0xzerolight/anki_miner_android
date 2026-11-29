@@ -3403,11 +3403,21 @@ class AndroidAnkiAdapter:
         )
 
     def _chunk_pending_notes(self, notes: Sequence[_PendingNote]) -> list[list[_PendingNote]]:
-        """Pack exact-size callbacks without splitting repeated identities."""
+        """Pack exact-size callbacks without splitting repeated identities.
+
+        A repeated first field stays in one callback so Kotlin's collection-scope duplicate read
+        sees it. A run that judges the word itself (``_checks_word_itself``) creates under
+        allowDuplicates with no such read, and the words of one subtitle line share their
+        sentence there, so each note is its own block.
+        """
 
         if not notes:
             return []
-        identities = [note.preflight_block_identity or (note.key, note.first_field) for note in notes]
+        identities: list[object] = (
+            list(range(len(notes)))
+            if self._checks_word_itself()
+            else [note.preflight_block_identity or (note.key, note.first_field) for note in notes]
+        )
         last_occurrence = {identity: index for index, identity in enumerate(identities)}
         blocks: list[list[_PendingNote]] = []
         start = 0

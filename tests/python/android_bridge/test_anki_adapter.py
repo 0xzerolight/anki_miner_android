@@ -7465,3 +7465,25 @@ def test_the_known_scan_reads_the_word_where_the_target_note_type_maps_it(
 
     assert adapter.get_existing_vocabulary() == {"猫", "犬"}
     assert _known_scopes(kotlin)[0]["fieldOrdinals"] == [{"modelId": _TARGET_MODEL_ID, "ordinals": [0, 1]}]
+
+
+def test_the_words_of_one_long_line_need_not_share_a_callback_when_the_sentence_comes_first(
+    initialized_bridge_home: Path,
+) -> None:
+    """Their shared first field is no duplicate identity under allowDuplicates, so callbacks may split them."""
+    kotlin = FakeKotlinAnki()
+    adapter = _sentence_first_adapter(initialized_bridge_home, kotlin)
+    kotlin.known_notes = []
+    sentence = "猫と犬と鳥と魚と馬と牛と羊と豚だ"
+    glossary = "<div>" + "意味" * 15_000 + "</div>"  # ~90 KB each: the eight outgrow one callback
+    cards = []
+    for surface in ("猫", "犬", "鳥", "魚", "馬", "牛", "羊", "豚"):
+        card = _line_card(surface, sentence)
+        cards.append(replace(card, definition=glossary))
+
+    created = adapter.create_cards_batch(cards)
+
+    assert len(created) == 8
+    requests = kotlin.requests_for("ankiCreateNotes")
+    assert len(requests) > 1
+    assert all(request["payload"]["duplicateScope"]["kind"] == "allowDuplicates" for request in requests)
