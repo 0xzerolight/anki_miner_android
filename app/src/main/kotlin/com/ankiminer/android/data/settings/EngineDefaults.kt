@@ -105,7 +105,6 @@ internal object EngineDefaults {
 
     /** One occurrence, i.e. no minimum. */
     const val READING_MINIMUM_OCCURRENCE: Int = 1
-    const val MAX_PARALLEL_WORKERS: Int = 6
 
     val PITCH_CATEGORY_FORMAT: PitchCategoryFormat = PitchCategoryFormat.JAPANESE
 }

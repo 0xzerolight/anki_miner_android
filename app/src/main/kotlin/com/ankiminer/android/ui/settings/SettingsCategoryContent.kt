@@ -1704,7 +1704,7 @@ internal fun LazyListScope.wordFilterOptions(
                 stringResource(R.string.settings_workers),
                 integer = true,
                 error = validationMessage(draft, SettingsFieldKey.WORKERS),
-                placeholder = inheritedDefault(EngineDefaults.MAX_PARALLEL_WORKERS),
+                placeholder = inheritedDefault(draft.mediaWorkersDefault),
             )
         }
     }

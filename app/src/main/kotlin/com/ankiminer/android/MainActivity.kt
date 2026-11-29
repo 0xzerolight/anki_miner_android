@@ -36,6 +36,7 @@ import com.ankiminer.android.data.resources.InstalledAudioPack
 import com.ankiminer.android.data.resources.ResourceManagerState
 import com.ankiminer.android.data.settings.AppSettings
 import com.ankiminer.android.data.settings.AppSettingsRepository
+import com.ankiminer.android.data.settings.MediaWorkers
 import com.ankiminer.android.diagnostics.AnkiFaultRecorder
 import com.ankiminer.android.diagnostics.TesterDiagnosticsBuilder
 import com.ankiminer.android.diagnostics.currentTesterBuildIdentity
@@ -175,6 +176,7 @@ class MainActivity : ComponentActivity() {
             app.languageProfileSource,
             runtimeWorkState = app.runtimeWorkState,
             dictionaryUpdateActions = app.dictionaryUpdateCoordinator,
+            mediaWorkersDefault = MediaWorkers.device(),
         )
     }
     private val readingViewModelFactory by lazy {
