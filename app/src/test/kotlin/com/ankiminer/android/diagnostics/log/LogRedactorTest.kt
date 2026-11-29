@@ -160,11 +160,11 @@ class LogRedactorTest {
     fun `an ffmpeg configuration banner hides its absolute home build path`() {
         val redacted =
             redactor().redact(
-                "configuration: --prefix=/home/light/Projects/anki_miner_android/" +
+                "configuration: --prefix=/home/zerolight/Projects/anki_miner_android/" +
                     ".android-toolchain/build/ffmpeg/arm64-v8a --enable-cross-compile",
             )
 
-        assertFalse(redacted, redacted.contains("/home/light"))
+        assertFalse(redacted, redacted.contains("/home/zerolight"))
         assertTrue(
             redacted,
             redacted.matches(

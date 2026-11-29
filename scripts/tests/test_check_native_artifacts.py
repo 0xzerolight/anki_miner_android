@@ -442,9 +442,9 @@ class NativeArtifactTest(unittest.TestCase):
             self.inspect(archive({"lib/x86_64/libffprobe.so": executable}))
 
     def test_direct_native_libraries_must_not_embed_a_home_directory(self) -> None:
-        ffmpeg = pie_cli() + b"--prefix=/home/light/.android-toolchain/build/ffmpeg/x86_64\0"
+        ffmpeg = pie_cli() + b"--prefix=/home/zerolight/.android-toolchain/build/ffmpeg/x86_64\0"
         cases = {
-            "lib/x86_64/libffmpeg.so": (ffmpeg, "'/home/light'"),
+            "lib/x86_64/libffmpeg.so": (ffmpeg, "'/home/zerolight'"),
             "lib/x86_64/libanki_miner_mecab.so": (
                 elf64() + b"/Users/maintainer/src/mecab.cpp\0",
                 "'/Users/maintainer'",
