@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import importlib.util
+import itertools
 import json
 import logging
 import subprocess
@@ -457,9 +458,10 @@ class MediaProcessCancellationTests(unittest.TestCase):
                 raise AssertionError("cancelled extraction must not report completion")
 
         words = [
-            SimpleNamespace(lemma=value, mined_form=value)
-            for value in ("one", "two", "three")
+            _window_word(value, float(start))
+            for start, value in enumerate(("one", "two", "three"))
         ]
+        service._clip_seq = itertools.count()
         service.extract_media = extract
 
         with self.assertLogs(media.logger, level=logging.INFO) as captured:
@@ -530,7 +532,8 @@ class MediaProcessCancellationTests(unittest.TestCase):
                 future.add_done_callback(complete)
                 return future
 
-        words = [SimpleNamespace(lemma=f"word-{index}") for index in range(6)]
+        words = [_window_word(f"word-{index}", float(index)) for index in range(6)]
+        service._clip_seq = itertools.count()
         results: list[object] = []
         with mock.patch.object(media, "ThreadPoolExecutor", TrackingExecutor):
             worker = threading.Thread(
@@ -554,6 +557,79 @@ class MediaProcessCancellationTests(unittest.TestCase):
 
         self.assertFalse(worker.is_alive())
         self.assertEqual(6, len(results[0]))
+
+    def _window_batch(self, words: list[object], *, workers: int, animated_format: str | None):
+        """Run the batch over *words*; returns (result, extract calls) with a fake encode per call."""
+        import tempfile
+
+        media = self._media_extractor()
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        folder = Path(temporary.name)
+        service = object.__new__(media.MediaExtractorService)
+        service.config = SimpleNamespace(
+            max_parallel_workers=workers, media_temp_folder=folder, screenshot_animated=animated_format is not None
+        )
+        service._clip_seq = itertools.count()
+        calls: list[tuple[str, int, int | None]] = []
+        calls_lock = threading.Lock()
+
+        def extract_media(_video: Path, word: object, temp_folder: Path, **kwargs: object) -> object:
+            with calls_lock:
+                calls.append((word.mined_form, kwargs["seq"], kwargs["threads"]))
+            stem = media._media_stem(word, kwargs["seq"])
+            shot, clip = temp_folder / f"{stem}.jpg", temp_folder / f"{stem}.mp3"
+            shot.write_bytes(b"jpg:" + stem.encode())
+            clip.write_bytes(b"mp3:" + stem.encode())
+            return media.MediaData(
+                screenshot_path=shot, audio_path=clip, screenshot_filename=shot.name, audio_filename=clip.name
+            )
+
+        service.extract_media = extract_media
+        with mock.patch.object(media, "MediaData", _MediaData), mock.patch.object(media.os, "cpu_count", lambda: 8):
+            result = service.extract_media_batch(
+                Path("video.mkv"), words, temp_folder=folder, animated_format=animated_format
+            )
+        return result, calls
+
+    def test_words_of_one_line_share_one_encode_and_keep_their_own_files(self) -> None:
+        # Desktop 474282d59, inside Android's worker-bounded submission window.
+        words = [_window_word("one", 1.0), _window_word("two", 1.0), _window_word("three", 5.0)]
+        result, calls = self._window_batch(words, workers=1, animated_format=None)
+
+        self.assertEqual([("one", 0, None), ("three", 2, None)], calls)
+        self.assertEqual(["one", "two", "three"], [kept.mined_form for kept, _media in result])
+        copy = result[1][1]
+        self.assertEqual("two_1000_1.jpg", copy.screenshot_filename)
+        self.assertEqual(b"jpg:one_1000_0", copy.screenshot_path.read_bytes())
+        self.assertEqual(b"mp3:one_1000_0", copy.audio_path.read_bytes())
+
+    def test_each_encode_gets_its_share_of_the_cores_the_animated_gate_admits(self) -> None:
+        # Desktop d0f1bb272 sizes the share by the encodes that run at once:
+        # every worker for stills, at most _ANIMATED_ENCODE_GATE for clips.
+        words = [_window_word(f"w{index}", float(index)) for index in range(6)]
+        _result, stills = self._window_batch(words, workers=6, animated_format=None)
+        _result, clips = self._window_batch(words, workers=6, animated_format="webp")
+
+        self.assertEqual({2}, {threads for _form, _seq, threads in stills})
+        self.assertEqual({4}, {threads for _form, _seq, threads in clips})
+
+
+def _window_word(form: str, start: float) -> SimpleNamespace:
+    """A word as extract_media_batch reads it: its name and the fields that key its media window."""
+    return SimpleNamespace(
+        mined_form=form, lemma=form, start_time=start, duration=1.0, clip_override=None, screenshot_override=None
+    )
+
+
+class _MediaData(SimpleNamespace):
+    @property
+    def has_screenshot(self) -> bool:
+        return self.screenshot_path is not None
+
+    @property
+    def has_audio(self) -> bool:
+        return self.audio_path is not None
 
 
 class AnimatedEncoderOverlayTests(unittest.TestCase):
@@ -609,6 +685,13 @@ class AnimatedEncoderOverlayTests(unittest.TestCase):
         avif = self._animated_command("avif")
         self.assertEqual("8", avif[avif.index("-cpu-used") + 1])
         self.assertEqual("1", avif[avif.index("-row-mt") + 1])
+
+    def test_a_clip_is_laid_in_square_pixels_without_svt_av1_options(self) -> None:
+        # Desktop fc23cbb70 and d0f1bb272; libaom takes no -svtav1-params.
+        for fmt in ("avif", "webp"):
+            cmd = self._animated_command(fmt)
+            self.assertEqual("fps=20,scale=iw*sar:ih,setsar=1,scale=-2:720", cmd[cmd.index("-vf") + 1], fmt)
+            self.assertNotIn("-svtav1-params", cmd, fmt)
 
     def test_both_formats_abort_on_empty_output(self) -> None:
         # A clip window past EOF encodes nothing.  libwebp_anim exits non-zero on
@@ -1000,10 +1083,34 @@ class ClipCommandOverlayTests(unittest.TestCase):
         self.assertEqual("320k", mp3[mp3.index("-b:a") + 1])
 
     def test_still_scales_to_at_most_720_without_enlarging(self) -> None:
+        # Square pixels first (desktop fc23cbb70): a DVD remux (720x480, SAR
+        # 32:27) is laid out at its display width before the height cap.
         cmd = self._still(None)
-        self.assertEqual("scale=-2:'min(720,ih)'", cmd[cmd.index("-vf") + 1])
+        self.assertEqual("scale=iw*sar:ih,setsar=1,scale=-2:'min(720,ih)'", cmd[cmd.index("-vf") + 1])
         cmd = self._still(480)
-        self.assertEqual("scale=-2:480", cmd[cmd.index("-vf") + 1])
+        self.assertEqual("scale=iw*sar:ih,setsar=1,scale=-2:480", cmd[cmd.index("-vf") + 1])
+
+    def test_padding_zero_gives_a_zero_length_line_the_shortest_clip(self) -> None:
+        # Desktop f7a09bd86: a 0 s window is ffmpeg's "-t 0", read as no limit,
+        # which put the rest of the episode on the card.
+        media = _load_media_extractor()
+        word = SimpleNamespace(clip_override=None, start_time=-0.5, duration=0.0)
+        self.assertEqual((0.0, media.MIN_CLIP_SECONDS), media.resolve_audio_window(word, 0.0))
+        word = SimpleNamespace(clip_override=None, start_time=12.0, duration=0.0)
+        self.assertEqual((12.0, media.MIN_CLIP_SECONDS), media.resolve_audio_window(word, 0.0))
+
+    def test_a_clip_time_a_hair_above_zero_has_no_exponent(self) -> None:
+        # Desktop e773746cd: ffmpeg's time parser takes digits and one dot only.
+        media = _load_media_extractor()
+        service = self._service(media)
+
+        def extract(run) -> bool:
+            service._run_ffmpeg = run
+            return service._extract_audio(Path("video.mkv"), 5.551115123125783e-17, 2.5, Path("clip.mp3"))
+
+        cmd = self._command(extract)
+        self.assertEqual("0.00000000000000005551115123125783", cmd[cmd.index("-ss") + 1])
+        self.assertEqual("2.5", cmd[cmd.index("-t") + 1])
 
 
 if __name__ == "__main__":

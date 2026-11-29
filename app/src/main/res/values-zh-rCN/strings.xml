@@ -613,6 +613,7 @@
     <string name="known_words_format_migaku_legacy">Migaku 旧插件备份</string>
     <string name="known_words_format_ankimorphs">AnkiMorphs 已知词素</string>
     <string name="known_words_format_migaku_csv">Migaku 单词导出 (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">Anki Miner 已知单词导出</string>
     <string name="known_words_format_generic">纯文本词表</string>
     <string name="known_words_format_unknown">无法识别的格式</string>
     <string name="known_words_import_confirm">导入</string>

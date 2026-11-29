@@ -60,7 +60,6 @@ MIRRORED_FIELDS = {
     "STRICT_CARD_ORDER": "strict_card_order",
     "MERGE_INCOMPLETE_CUES": "merge_incomplete_cues",
     "READING_MINIMUM_OCCURRENCE": "reading_min_occurrence",
-    "MAX_PARALLEL_WORKERS": "max_parallel_workers",
     "PITCH_CATEGORY_FORMAT": "pitch_category_format",
     "PICK_BEST_SENTENCE": "pick_best_sentence",
     "SKIP_OPENING_ENDING": "skip_opening_ending",
@@ -70,6 +69,10 @@ MIRRORED_FIELDS = {
     "IGNORE_SUSPENDED_CARDS": "ignore_suspended_cards",
     "MINE_NUMBER_COUNTERS": "mine_number_counters",
 }
+
+# Kotlin constants with no literal engine default to compare against: since desktop 3.14.0 the
+# engine computes max_parallel_workers (``default_media_workers``, min(cpu_count, 12)).
+UNMIRRORED_CONSTANTS = {"MAX_PARALLEL_WORKERS": "max_parallel_workers"}
 
 # Kotlin enum entry -> the wire string the engine stores. Keeps the two enum-valued mirrors
 # comparable with the plain literals.
@@ -219,7 +222,7 @@ class EngineDefaultsMirrorTests(unittest.TestCase):
 
     def test_mirror_declares_nothing_the_map_does_not_cover(self) -> None:
         """A new constant must be mapped, or it is guarded by nothing."""
-        unmapped = sorted(set(_kotlin_defaults()) - set(MIRRORED_FIELDS))
+        unmapped = sorted(set(_kotlin_defaults()) - set(MIRRORED_FIELDS) - set(UNMIRRORED_CONSTANTS))
         self.assertEqual([], sorted(set(_kotlin_lists()) - set(MIRRORED_LISTS)))
         self.assertEqual(
             [],

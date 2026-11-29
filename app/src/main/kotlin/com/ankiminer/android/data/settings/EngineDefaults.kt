@@ -50,14 +50,14 @@ internal object EngineDefaults {
         listOf(
             """\([^)]*\)|（[^）]*）""",
             """\[[^\]]*\]|［[^］]*］""",
-            """[♪♬♫#～〜]+""",
-            """^[^「『:：]+[:：]\s*""",
+            """[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)""",
+            """^[^「『:：]+[:：](?!\d)\s*""",
             """(?:^|(?<=[.!?…]\s))[-–—]\s+""",
         )
 
     /** [SUBTITLE_CLEANUP_PIECES] joined with `|`: desktop's `DEFAULT_SUBTITLE_CLEANUP_PATTERN`. */
     const val SUBTITLE_REGEX_FILTER: String =
-        """\([^)]*\)|（[^）]*）|\[[^\]]*\]|［[^］]*］|[♪♬♫#～〜]+|^[^「『:：]+[:：]\s*|(?:^|(?<=[.!?…]\s))[-–—]\s+"""
+        """\([^)]*\)|（[^）]*）|\[[^\]]*\]|［[^］]*］|[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)|^[^「『:：]+[:：](?!\d)\s*|(?:^|(?<=[.!?…]\s))[-–—]\s+"""
     const val SUBTITLE_REGEX_REPLACEMENT: String = ""
     const val USE_SUBTITLE_REGEX_FILTER: Boolean = true
 

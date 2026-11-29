@@ -1,5 +1,6 @@
 """Configuration classes for Anki Miner."""
 
+import os
 import tempfile
 import types
 from dataclasses import dataclass, field, fields
@@ -72,13 +73,57 @@ _ENUM_RESETS: dict[str, tuple[frozenset[str], str]] = {
 SUBTITLE_CLEANUP_PIECES: tuple[str, ...] = (
     r"\([^)]*\)|（[^）]*）",
     r"\[[^\]]*\]|［[^］]*］",
-    r"[♪♬♫#～〜]+",
-    r"^[^「『:：]+[:：]\s*",
+    # A wave dash between two digits is a range (2〜3日), not a music mark.
+    r"[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)",
+    # A colon followed by a digit is a time (10:30) and never ends a speaker label;
+    # a label itself may contain digits (男1：). Owner ruling of 2026-11-13.
+    r"^[^「『:：]+[:：](?!\d)\s*",
     # A dash that opens a speaker turn ("- Hi. - Hello."): at the line start or after
     # a sentence terminator. Hyphenated words and a mid-sentence dash are untouched.
     r"(?:^|(?<=[.!?…]\s))[-–—]\s+",
 )
 DEFAULT_SUBTITLE_CLEANUP_PATTERN = "|".join(SUBTITLE_CLEANUP_PIECES)
+# Earlier defaults of the joined pattern: the v3.10.0 one and the 2026-11-12 interim
+# one. A saved subtitle_regex_filter equal to one of them is the untouched default
+# and loads as the current one; any other value is the user's own and is kept
+# (GUIConfigManager._refresh_cleanup_default). Owner ruling of 2026-11-13. When the
+# default changes again, add the outgoing string here.
+PREVIOUS_SUBTITLE_CLEANUP_DEFAULTS: frozenset[str] = frozenset(
+    {
+        "|".join(
+            (
+                r"\([^)]*\)|（[^）]*）",
+                r"\[[^\]]*\]|［[^］]*］",
+                r"[♪♬♫#～〜]+",
+                r"^[^「『:：]+[:：]\s*",
+                r"(?:^|(?<=[.!?…]\s))[-–—]\s+",
+            )
+        ),
+        "|".join(
+            (
+                r"\([^)]*\)|（[^）]*）",
+                r"\[[^\]]*\]|［[^］]*］",
+                r"[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)",
+                r"^[^「『:：\d]+[:：](?!\d)\s*",
+                r"(?:^|(?<=[.!?…]\s))[-–—]\s+",
+            )
+        ),
+    }
+)
+
+# Card media's ffmpeg pool (max_parallel_workers) defaults to one ffmpeg per CPU
+# core, at most MEDIA_WORKERS_CAP; the old fixed six left most cores idle on
+# bigger machines. Owner ruling of 2026-11-29. A saved value of exactly the old
+# default 6 is the untouched default (no screen writes the field) and loads as
+# the current one (GUIConfigManager._refresh_media_workers_default).
+PREVIOUS_MEDIA_WORKERS_DEFAULT = 6
+MEDIA_WORKERS_CAP = 12
+
+
+def default_media_workers() -> int:
+    """One ffmpeg per CPU core for card media, at most :data:`MEDIA_WORKERS_CAP`."""
+    return min(os.cpu_count() or 1, MEDIA_WORKERS_CAP)
+
 
 # Discrete whole-UI zoom presets (whole percents) offered in the Zoom dropdown
 # (gui/widgets/panels/ui_settings_panel.py) and used to snap a folded legacy
@@ -168,20 +213,25 @@ class AudioSourceEntry:
     enabled: bool = True
 
 
-def insert_above_first_enabled_jpod101(
+def insert_above_first_enabled_fallback(
     chain: Sequence[AudioSourceEntry],
     new_entries: Sequence[AudioSourceEntry],
 ) -> tuple[AudioSourceEntry, ...]:
-    """Splice *new_entries* above the first enabled jpod101 entry (else append).
+    """Splice *new_entries* above the first enabled always-available entry (else append).
 
     The chain is first-hit-wins, so anything the user adds — a pack or a custom
-    URL source — must outrank the always-available jpod101 fallback or it is
-    never consulted for any word jpod101 can serve. A disabled jpod101 is not
+    URL source — must outrank the always-available fallback (jpod101, or the
+    Google/Edge synthetic voice, which speaks every word) or it is never
+    consulted for any word that fallback can serve. A disabled fallback is not
     an anchor: nothing needs to outrank it.
     """
     out = list(chain)
     insert_at = next(
-        (index for index, entry in enumerate(out) if entry.kind == "jpod101" and entry.enabled),
+        (
+            index
+            for index, entry in enumerate(out)
+            if entry.kind in ("jpod101", "googletts", "edgetts") and entry.enabled
+        ),
         len(out),
     )
     out[insert_at:insert_at] = new_entries
@@ -559,6 +609,42 @@ class AnkiMinerConfig:
     # reads it, so it is in PARSE_RELEVANT_CONFIG_FIELDS.
     mine_number_counters: bool = False
 
+    # Grammar point cards (んだ, でしょう, ください): the kana word list rows marked
+    # "grammar" (services/kana_words.py), which LexicalJoiner skips when off. On
+    # by default; some learners want words only. Japanese only (Word Filters
+    # shows it under the kana filters); the parser reads it, so it is in
+    # PARSE_RELEVANT_CONFIG_FIELDS.
+    mine_grammar_points: bool = True
+
+    # Interjection cards (えっと, ねえ, あっ, ははは): every interjection the
+    # dictionary lists, standing alone in its line (SubtitleParserService.
+    # _is_listed_interjection), and the kana word list rows marked
+    # "interjection" (あのね, しまった). A stammer or a cry with no dictionary
+    # entry is never mined. Off by default (owner): most learners do not want a
+    # card for a gasp. Japanese only (Word Filters shows it under the kana
+    # filters); the parser reads it, so it is in PARSE_RELEVANT_CONFIG_FIELDS.
+    mine_interjections: bool = False
+
+    # Person name cards (佐藤, 美咲, 山田太郎): a word the tagger tags as a
+    # person's name, a place or firm name right before a name honorific (奈良
+    # ちゃん), and a full name the matcher joined from name tokens
+    # (SubtitleParserService._is_person_name). Off by default: a name is no card
+    # even where the proper-noun settings mine proper nouns, as most learners
+    # want no card for a character. A whitelisted name is mined either way.
+    # Japanese only (Word Filters shows it under the kana filters); the parser
+    # reads it, so it is in PARSE_RELEVANT_CONFIG_FIELDS.
+    mine_person_names: bool = False
+
+    # Cards for the words after a て-form that the verb's chain leaves out: やる,
+    # いただく and くださる right after て (混ぜてやれ, 見ていただく), いい and
+    # よい after て, ても and でも (渡ってもいい)
+    # (SubtitleParserService._is_te_auxiliary_card). ている, てしまう and the
+    # other shading auxiliaries are never cards. On by default: on the
+    # benchmark it adds cards and no junk; some learners call them grammar.
+    # Japanese only (Word Filters shows it under the kana filters); the parser
+    # reads it, so it is in PARSE_RELEVANT_CONFIG_FIELDS.
+    mine_te_auxiliaries: bool = True
+
     # Language-scoped display/content preferences (multi-language transition).
     # Deliberately generic rather than zh-prefixed: they are carried per
     # language by LANGUAGE_SCOPED_FIELDS, so ja/ko keep "" / False and zh gets
@@ -684,7 +770,8 @@ class AnkiMinerConfig:
     first_run_setup_done: bool = False
 
     # Performance settings
-    max_parallel_workers: int = 6  # Number of parallel ffmpeg processes
+    # Number of parallel ffmpeg processes for card media (default_media_workers).
+    max_parallel_workers: int = field(default_factory=default_media_workers)
 
     # Analytics settings
     stats_db_path: Path = field(default_factory=lambda: ANKI_MINER_HOME / "stats.db")

@@ -1,10 +1,11 @@
 """Service for parsing subtitles and extracting vocabulary."""
 
 import collections
+import html
 import logging
 import re
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -18,6 +19,7 @@ from anki_miner.models.reading import ReadingUnit
 from anki_miner.models.word import resolve_pronoun_fold_reading, select_mined_form
 from anki_miner.services.compound_matcher import (
     CompoundDictionaryMatcher,
+    CompoundSyntheticToken,
     NameLookup,
     NameSpanMatcher,
     TermLookup,
@@ -26,11 +28,15 @@ from anki_miner.services.deinflection import (
     TermCommonLookup,
     TermRulesLookup,
     _is_pure_hiragana,
+    chain_spelling,
     find_highlight_end,
     find_highlight_end_with_trace,
+    get_highlight_deinflector,
     resolve_dictionary_form,
+    shadow_span,
+    stretched_highlight_end,
 )
-from anki_miner.services.kana_words import is_kanji_spelled, is_listed
+from anki_miner.services.kana_words import is_interjection_or_adjective, is_kanji_spelled, is_listed
 from anki_miner.services.lexical_joiner import LexicalJoiner
 from anki_miner.services.lrc_format import register_lrc_format
 from anki_miner.services.masu_stem_nominalizer import MasuStemNominalizer
@@ -48,6 +54,7 @@ from anki_miner.services.morphology import (
     _edit_distance,
     apply_special_readings,
     attest_merged_readings,
+    clear_token_spans,
     drain_attribute_guard_counts,
     extract_lemma,
     extract_orth_base,
@@ -55,14 +62,26 @@ from anki_miner.services.morphology import (
     iter_token_spans,
     merge_compound_suffixes,
     mining_base,
+    read_variants,
+    recut_unlisted_kanji_tokens,
+    rejoin_adjective_stem_cries,
+    rejoin_contracted_adjectives,
     replace_overridden_spans,
+    reread_daku_tokens,
+    reread_in_context,
+    reread_omote_tokens,
     resolve_attested_reading,
     resolve_reading_override,
+    retag_mistagged_tokens,
+    short_causative_bases,
+    source_spelling_fold,
+    spoken_front,
+    word_surface,
 )
 from anki_miner.services.number_counters import merge_number_counters
 from anki_miner.services.reading.ruby_hints import apply_author_ruby
 from anki_miner.services.subtitle_cleaner import midpoint_in_ranges, mining_events
-from anki_miner.services.tagger import get_shared_tagger
+from anki_miner.services.tagger import PREFETCH_BATCH, LockedTagger, get_shared_tagger
 from anki_miner.utils import (
     clean_subtitle_text,
     generate_furigana,
@@ -73,6 +92,7 @@ from anki_miner.utils import (
     wrap_target_plain,
 )
 from anki_miner.utils.ja_normalize import (
+    is_cjk_ideograph,
     normalize_for_tokenization,
     standardize_kanji_variants,
 )
@@ -85,6 +105,8 @@ from anki_miner.utils.text_utils import (
     generate_furigana_from_tokens,
     generate_reading_from_tokens,
     is_kana_only,
+    strip_format_chars,
+    strip_subtitle_markup,
     wrap_target_furigana_from_tokens,
 )
 
@@ -127,6 +149,14 @@ PARSE_RELEVANT_CONFIG_FIELDS = (
     "skip_opening_ending",
     # A number and its counter merge into one cached token (3人).
     "mine_number_counters",
+    # A grammar point joins into one cached token (行く|んだ).
+    "mine_grammar_points",
+    # An interjection row joins into one cached token (あの|ね).
+    "mine_interjections",
+    # A person's name is a card or not (佐藤, 山田|太郎).
+    "mine_person_names",
+    # The word after a て-form is a card or not (見て|いただく).
+    "mine_te_auxiliaries",
 )
 
 # Dictionary-attested compound matching (Yomitan longest-match principle):
@@ -150,6 +180,11 @@ _LINE_CACHE_MAX_FILES: int = 256
 # keeps a whole-corpus run from growing without limit (mirrors the compound
 # matcher's existence cache).
 _FRONT_CACHE_CAP: int = 200_000
+
+# Bound for the per-parse display-stream memo (_display_tokens_memo): one token list per
+# distinct line, so a novel (~6,400 lines) fits many times over; past the cap a line is
+# rebuilt on each call, as without the memo.
+_DISPLAY_MEMO_CAP: int = 50_000
 
 
 # Term-OR-reading offline existence probe (DefinitionService.has_offline_definitions:
@@ -178,11 +213,176 @@ _KANA_RECOVER_POS1: frozenset[str] = frozenset({"動詞", "形容詞", "形状�
 #   lexical, so 見ている's いる and 猫がいる's いる are byte-identical tokens — no
 #   token-local rule can split aux from main-verb use, and recovering the class
 #   would mint an いる card from every ている line (the dominant kana-recovery
-#   junk source). Rejecting wholesale is the deliberate precision-over-recall
-#   call: standalone kana いる/ある are N5 basics that were never mined pre-WS2
-#   either. Kanji-spelled 非自立可能 tokens (見る, 来る) are untouched — they pass
+#   junk source). Only the words of _KANA_AUX_WORDS come back, and only where
+#   the token before them shows the main-word use (_used_as_auxiliary).
+#   Kanji-spelled 非自立可能 tokens (見る, 来る) are untouched — they pass
 #   should_include and never reach this path.
 _KANA_RECOVER_REJECT_POS2: frozenset[str] = frozenset({"助動詞語幹", "非自立可能"})
+
+# The auxiliary-capable kana words mined where the line uses them as its main
+# verb or adjective (猫がいる, 時間がない, 水がほしい). する takes a second test,
+# as after a noun it is that noun's verb (勉強する), and so do the humble verbs
+# おる, いたす, いただく and まいる: _is_not_main_verb. Left out: the honorific
+# なさる and くださる; and the aspect auxiliaries (しまう, おく, みる), whose bare
+# kana is the auxiliary.
+_KANA_AUX_WORDS: frozenset[str] = frozenset(
+    {
+        "いる",
+        "ある",
+        "なる",
+        "できる",
+        "くる",
+        "いく",
+        "やる",
+        "くれる",
+        "もらう",
+        "ない",
+        "いい",
+        "よい",
+        "ほしい",
+        "する",
+    }
+    | {"おる", "いたす", "いただく", "まいる"}
+)
+
+# The only surfaces that are おる and いたす: おりゃ is a shout, and いた|い
+# ('ouch') and other stray いた are read as いたす.
+_ORU_FORMS: tuple[str, ...] = ("おら", "おり", "おる", "おれ", "おっ", "おろ")
+_ITASU_FORMS: tuple[str, ...] = ("いたし", "いたす", "いたせ", "いたさ", "いたそ")
+
+# The other auxiliary-capable kana verbs (あげる, かける, つく, すぎる, みせる) come
+# back as a class, under the same test and the full window check. Not these:
+# forms of する the tagger lemmatises apart (さす is its Kansai causative), the
+# honorific and aspect verbs whose bare kana is the auxiliary, the literary あり
+# (the word is ある, above), だす, which is the Kansai です as often as 出す, and
+# short verbs the tagger gives to name pieces and dialect endings (きっちゃん,
+# えるちゃん, さって, 行かぬか, つくしちゃん, いねがった). A potential of one of
+# them or of a word above stays out too (なれる, いける, おれる: the card would
+# show 慣れる, 行ける, 折れる). くださる is not named here: _used_as_auxiliary
+# refuses it wherever it stands, and only the て-auxiliary switch mines it
+# (_is_te_auxiliary_card). いらっしゃる is a word of the class: the honorific
+# 'to be, to come, to go' where it is the line's own verb (校長先生がいらっしゃる),
+# grammar after て / で as the others are.
+_KANA_AUX_CLASS_DENY: frozenset[str] = frozenset(
+    {"される", "させる", "せる", "す", "したい", "さす", "ござる", "みる", "しまう", "なさる", "おく"}
+    | {"いただける", "くだされる", "らっしゃる"}
+    | {"たまう", "あそばす", "やがる", "なはる", "おわす"}
+    | {"あり", "だす", "きる", "える", "さる", "ぬく", "つくす", "ねがう"}
+)
+_POTENTIAL_E_TO_U: dict[str, str] = dict(zip("えけげせてねべめれ", "うくぐすつぬぶむる", strict=True))
+
+# Particles after which する belongs to the phrase before it and is no verb of
+# its own: the quoted try or thought (行こうとした, 帰るってした), the listed act
+# (見たりした, 掃除とかする) and the choice (行くかしないか).
+_SURU_AFTER_PARTICLES: frozenset[str] = frozenset({"と", "って", "たり", "だり", "か", "とか", "やら", "なり"})
+
+# Forms of する the tagger also gives to a piece of another word: しい is the tail
+# of an adjective it does not know (キビしい) far more often than the Kansai
+# imperative, せい the end of a shout (どっせい), しょう a Sino-Japanese reading.
+# Each is the verb only with its particle before it (いいかげんにせい, どれにしょうか).
+_SURU_PIECE_FORMS: frozenset[str] = frozenset({"しい", "せい", "せえ", "しょう"})
+_SURU_FRAME_PARTICLES: frozenset[str] = frozenset({"格助詞", "係助詞", "副助詞"})
+
+# How a form of する (した, すれば, させ, せず) or its potential できる can start right
+# after a noun: where the bold of a する noun may run on (``_suru_noun_highlight_end``).
+_SURU_NOUN_TAIL_HEADS: tuple[str, ...] = ("し", "す", "さ", "せ", "でき", "出来")
+
+# What the token before an auxiliary-capable word is when the word is grammar:
+# a verb, an adjective or an auxiliary (よくない, 行かなくなる, 静かである), or a
+# conjunctive particle (見ている, 来てくれた, やればいい).
+_AUX_AFTER_POS1: frozenset[str] = frozenset({"動詞", "形容詞", "助動詞"})
+
+# A joined word ending in the て of する or やる (どうして, として, どうやって) hides
+# that て from the check above, so どうしている would card いる. Owner's decision
+# of 2026-11-20: after such a join refuse only the words that follow a て as
+# grammar; できる, なる and the rest stay the line's own (どうしてできないの).
+# Other て-final joins (について, によって) keep これについていい案's いい.
+_AUX_AFTER_TE_JOIN: frozenset[str] = frozenset({"いる", "いい", "くれる", "ほしい"})
+_TE_JOIN_ENDINGS: tuple[str, ...] = ("して", "やって")
+
+# Cries the tagger reads as an auxiliary-capable word, by their tokens: やった
+# ('yes!', not 'did') and いてっ/いたっ ('ouch', 痛っ). Each is a cry only alone
+# between pauses: after a line start, a punctuation mark or an interjection.
+_AUX_CRIES: tuple[tuple[str, ...], ...] = (
+    ("やっ", "た"),
+    ("やっ", "たー"),
+    ("やっ", "たぁ"),
+    ("い", "て", "っ"),
+    ("い", "た", "っ"),
+)
+_AUX_CRY_AFTER_POS1: frozenset[str] = frozenset({"補助記号", "感動詞", "フィラー"})
+
+# Kana verbs the tagger makes by gluing two words together, named by the lemma
+# it gives the result: 逸る is は + やる (オレはやる, やる時はやるやつ) and 抗する is
+# こう + する (こうするつもり). Each glue shows up only in some contexts, and a real
+# 流行る (はやってる) carries its own lemma, so the lemma tells them apart. The
+# cost is a real 逸る written in kana (はやる気持ち), which is no longer mined.
+# 痛む is いた + んだ/みたい (彼氏いたんだ), 買う the かっ/かい of 違かった, からかう
+# and 芝居がかって, 逸する the いっす of ういっす; each costs the kana spelling of
+# the real verb (恨みをかう).
+_KANA_FUSED_LEMMAS: frozenset[str] = frozenset({"逸る", "抗する", "痛む", "買う", "逸する"}) | frozenset(
+    # 凍てる is the cry いてて and the Kansai いてる (いる), 憩う the いこう of
+    # 〜といこう, 干る the Kansai negative ひん (できひん), 忌む the いん of いるん
+    # (彼氏いんだ), 経る the ふ of ふぬ！ and ちはやふる.
+    {"凍てる", "憩う", "干る", "忌む", "経る"}
+)
+
+# Cries, dialect words and word pieces the tagger reads as one form of a kana
+# verb or adjective, by (token surface, lemma). Only that form is turned away,
+# so the word keeps its others (うって, こくなる, あらい, せってる, ほったら): うりゃ
+# ('take that!') as 売る, こい (来い) and the dialect けえ as 濃い, the あら of
+# あら そう as 粗い, the ぜっ of ぜってえ (絶対) as 競る, ほら and ほりゃ as 放る, and
+# as 知れる the tail of a かもしれない that a space or a variant keeps from
+# joining (かも しれねえ, やもしれません, かもしんない). A bare ぬ (ぬん！, うぬぬ) is
+# read as the classical 寝, and the あしい of じゃかあしい as 悪しい.
+_KANA_FUSED_FORMS: frozenset[tuple[str, str]] = frozenset(
+    {("うりゃ", "売る"), ("こい", "濃い"), ("けえ", "濃い"), ("あら", "粗い"), ("ぜっ", "競る")}
+    | {("ほら", "放る"), ("ほりゃ", "放る"), ("しれ", "知れる"), ("しん", "知れる")}
+    | {("ぬ", "寝る"), ("あしい", "悪しい")}
+)
+
+# Kana verbs that are mostly a piece of another word, by lemma, with what the
+# line names before the token when the verb is the real one: 孵る is
+# お|かえんなさい and 帰る in kana unless an egg or a chick comes first, 吊る is
+# っつって (と言って), つられて (釣られる) and つりそう (攣る) unless an object or a
+# neck does, 繰る is しくった, くっだらない and 停学くった unless an object does
+# (ネタをくる), and 生る is 成る and 鳴る in kana unless a fruit does (実がなる).
+_KANA_FUSED_UNLESS_AFTER: dict[str, tuple[str, ...]] = {
+    "孵る": ("卵", "たまご", "タマゴ", "雛", "ひな", "ヒナ"),
+    "吊る": ("を", "首"),
+    "繰る": ("を",),
+    "生る": ("実",),
+}
+
+# Kanji tokens the tagger cuts out of a name, by the lemma it gives them. 助 is
+# UniDic's name-forming すけ, whose surfaces 介, 助, 亮 and 佐 end given names
+# (雁助, 欧介) and court ranks (上総介); no word a learner wants is spelled with
+# it (助手 and 紹介 are their own tokens), and 介 would take JMdict's かい
+# 'shell'. The katakana slang スケ shares the lemma and stays.
+_KANJI_NAME_PIECE_LEMMAS: frozenset[str] = frozenset({"助"})
+
+# Kanji verbs the tagger makes by gluing a suffix to what follows, by their
+# orthBase: 犯る (vulgar やる) is the crime suffix 犯 glued to what follows
+# (殺人犯ったら); the verb itself never stands alone in a line. Before a quoting
+# って the pair is re-cut on the raw stream instead (morphology._MISSPLITS).
+_KANJI_FUSED_ORTH_BASES: frozenset[str] = frozenset({"犯る"})
+
+# Honorific compounds the tagger (or the noun-suffix merge) makes from a name's
+# last kanji: 夜|神さん is no 神さん 'wife', 夜|神君 no 神君 'deified Ieyasu',
+# 快|人君, 伊豆|守殿. Turned away only right after a kanji, where they are the
+# tail of a name; at a clause start (神さん！) they are the word.
+_NAME_HONORIFIC_TAILS: frozenset[str] = frozenset({"神さん", "神君", "人君", "守殿", "主殿", "左殿", "内君"})
+
+# An interjection the tagger reads as a kana verb when it stands alone: いえ ('no')
+# as the potential いえる or the imperative of 言う. The verb inflects on (いえない,
+# いえば, いえます); a bare いえ with nothing after it is the interjection, so only
+# the bare token is turned away. The cost is a bare kana imperative いえ ('say it').
+_KANA_BARE_INTERJECTIONS: frozenset[str] = frozenset({"いえ"})
+
+# What continues a verb's 促音便 stem (待っ|て, 取っ|たって, 行っ|ちゃう, 放っ|とこ). A
+# recovered kana stem cut at っ with none of these after it is a filler or a
+# stutter (まっ いいか, もっ もちろん), not the verb.
+_SOKUON_CONTINUATIONS: frozenset[str] = frozenset("たてだでちじと")
 
 # How _kana_recovery brought a hiragana word back: by the content gate, or by
 # name from the kana word list (services/kana_words.py). A recovered word takes
@@ -190,6 +390,8 @@ _KANA_RECOVER_REJECT_POS2: frozenset[str] = frozenset({"助動詞語幹", "非�
 # word (ご|ちそう, お|しまい); a word JMdict writes in kana does not, as its
 # longer expressions are listed spans, merged or joined before it is judged alone.
 _KANA_RECOVERED = "recovered"
+_KANA_AUX = "aux"
+_KANA_AUX_CLASS = "aux class"
 _KANA_LISTED = "listed"
 _KANA_LISTED_SPELLING = "listed spelling"
 
@@ -322,7 +524,7 @@ def compile_subtitle_regex_filter(pattern: str, replacement: str) -> re.Pattern[
     try:
         compiled = re.compile(pattern)
         compiled.sub(replacement, "")
-    except (re.error, IndexError) as e:
+    except (re.error, IndexError, OverflowError) as e:
         raise ValueError(str(e)) from e
     if _NESTED_UNBOUNDED_REPEAT_RE.search(pattern):
         raise ValueError("nested unbounded repeats are not allowed")
@@ -404,6 +606,51 @@ def _is_all_katakana(surface: str) -> bool:
     """
     non_ws = [c for c in surface if not c.isspace()]
     return bool(non_ws) and all(_is_katakana_surface_char(c) for c in non_ws)
+
+
+def _cue_line_gate(
+    has_target_script: Callable[[str], bool] | None, skip_line: Callable[[str], bool] | None
+) -> Callable[[str], bool] | None:
+    """The bilingual-cue line gate: a line in the mining script that ``skip_line`` does not name."""
+    if has_target_script is None or skip_line is None:
+        return has_target_script
+    return lambda line: has_target_script(line) and not skip_line(line)
+
+
+def _is_godan_imperative(feature: Any) -> bool:
+    """Whether the tagger read the token as a godan verb's 命令形 (持て, 従え)."""
+    ctype = getattr(feature, "cType", None)
+    cform = getattr(feature, "cForm", None)
+    return isinstance(ctype, str) and ctype.startswith("五段") and isinstance(cform, str) and cform.startswith("命令形")
+
+
+# Godan 未然形 endings before the passive auxiliary れる (刺さ|れ|た, 抜か|れ|た).
+_GODAN_MIZEN_A_ROW: frozenset[str] = frozenset("かがさざただなばまらわぱ")
+# Honorifics a 未然形 + れ spells by their own conjugation (来て下された is 下さる).
+_HONORIFIC_ARU_VERBS: frozenset[str] = frozenset({"下さる"})
+
+
+def _godan_passive_aru_verb(token: Any, inflected_surface: str) -> str:
+    """The -aru verb a godan passive spells (刺さ|れ|た → 刺さる), or ``""``.
+
+    Only a kanji-stem godan 未然形 the tagger split from a れ that inflects on:
+    a kana stem is left out (なされた is mostly the honorific なさる), and so are
+    the honorific 下さる and a span that ends at れ.
+    """
+    feature = getattr(token, "feature", None)
+    ctype = getattr(feature, "cType", None)
+    cform = getattr(feature, "cForm", None)
+    surface = getattr(token, "surface", None)
+    if not (isinstance(ctype, str) and ctype.startswith("五段") and isinstance(cform, str)):
+        return ""
+    if not cform.startswith("未然形") or not isinstance(surface, str) or len(surface) < 2:
+        return ""
+    if surface[-1] not in _GODAN_MIZEN_A_ROW or _is_pure_hiragana(surface):
+        return ""
+    if not (inflected_surface.startswith(surface + "れ") and len(inflected_surface) > len(surface) + 1):
+        return ""
+    aru_verb = surface + "る"
+    return "" if aru_verb in _HONORIFIC_ARU_VERBS else aru_verb
 
 
 def _token_morph(token: Any) -> str:
@@ -491,6 +738,10 @@ class SubtitleParserService:
         token_post_pass: TokenPostPass | None = None,
         normalize: Callable[[str], str] | None = None,
         has_target_script: Callable[[str], bool] | None = None,
+        skip_line: Callable[[str], bool] | None = None,
+        strip_labels: Callable[[str], str] | None = None,
+        skip_style_lines: Callable[[Sequence[tuple[str, str]]], Sequence[bool]] | None = None,
+        name_piece_rejects: bool = False,
         ellipsis_fragment_guard: bool = True,
         sentence_annotation: bool = True,
         attested_reading_fallback: bool = False,
@@ -602,6 +853,30 @@ class SubtitleParserService:
                 multi-line cue written in another script — the English half of
                 a bilingual zh subtitle. ``None`` — every ja/ko path — keeps
                 every physical line of every cue.
+            skip_line: True for a cleaned line that shares the mining language's
+                script but is another language (a Chinese line in a Japanese
+                file). Such a line is listed and previewed like any other and
+                never tokenized, so no word is mined from it. ``None`` — every
+                language but ja — tokenizes every line.
+            strip_labels: Rewrites a cue's normalized text, its physical lines
+                still apart, deleting labels that are not speech (ja: a 〔…〕
+                group that names a sound; :func:`clean_subtitle_text`).
+                ``None`` — every language but ja — changes nothing.
+            skip_style_lines: Given every cue of one file as ``(style, cleaned
+                text)``, says for each whether its style marks it as another
+                language (ja: a kana-less line in the Chinese style of a
+                bilingual ASS file, which ``skip_line`` judges alone and
+                misses). Such a cue is listed and never tokenized, like one
+                ``skip_line`` names. ``None`` — every language but ja — asks
+                nothing.
+            name_piece_rejects: Whether a token UniDic cut out of a Japanese
+                name is turned away (``_is_kanji_glue``,
+                ``_is_name_honorific_tail``): its tables read UniDic lemmas and
+                orthBases. ``True`` from the ja factory only; another
+                segmenter's 助 or 主殿 is an ordinary word. The same holds for a
+                piece UniDic cut out of a run of Latin letters
+                (``_is_letter_run_fragment``, ＣＨ|ＰＰ): a Latin-script
+                segmenter's gon|na is two pieces of one word, each a card.
             ellipsis_fragment_guard: Whether the U8 truncation-fragment reject
                 (``_is_ellipsis_truncation_fragment``) runs at all. Both of its
                 signals read Japanese: a severed conjugation is recognised by a
@@ -667,10 +942,21 @@ class SubtitleParserService:
         # U8 truncation-fragment reject; False ⇒ skipped outright, both of its
         # signals being unidic-shaped (see _mine_token).
         self._ellipsis_fragment_guard = ellipsis_fragment_guard
+        # UniDic name-piece rejects; False ⇒ skipped (see _mine_token).
+        self._name_piece_rejects = name_piece_rejects
         # Bilingual-cue line gate; None ⇒ every physical line of a cue is kept.
         # Injected once per instance, so the per-FILE line cache below can never
         # replay line state tokenized under a different gate.
-        self._has_target_script = has_target_script
+        # In a multi-line cue a line skip_line names goes with the other-script
+        # lines: it is judged per physical line here, before the cue is flattened.
+        self._has_target_script = _cue_line_gate(has_target_script, skip_line)
+        # Same-script foreign-line reject for the flattened cue (see the
+        # skip_line argument): what is left for it is a cue of such lines only.
+        self._skip_line = skip_line
+        # Non-speech label strip, run inside the text cleaning (see the strip_labels argument).
+        self._strip_labels = strip_labels
+        # Per-file style reject (see the skip_style_lines argument).
+        self._skip_style_lines = skip_style_lines
         # Sentence furigana/reading generation (spec 6.1 #2); False ⇒ the three
         # annotation fields stay "".
         self._sentence_annotation = sentence_annotation
@@ -770,9 +1056,18 @@ class SubtitleParserService:
         # Grammar-cut words (思わず, 実は, くだらない; see services/lexical_joiner.py).
         # Attested through the term-OR-reading probe because the kana adjectives
         # are JMdict readings; None without one keeps the no-dict output unchanged.
+        # Settings → Word Filters → Mine grammar points decides the list's grammar rows (んだ, ください),
+        # Mine interjections its interjection rows (あのね, しまった).
         self._lexical_joiner: LexicalJoiner | None = None
         if kana_attest_lookup is not None:
-            self._lexical_joiner = LexicalJoiner(kana_attest_lookup, self._inclusion_rule.allowed_pos)
+            self._lexical_joiner = LexicalJoiner(
+                kana_attest_lookup,
+                self._inclusion_rule.allowed_pos,
+                grammar_points=config.mine_grammar_points,
+                interjections=config.mine_interjections,
+            )
+        # The same setting decides the kanji spelling of the ください row (下さい; see _kanji_request_front).
+        self._grammar_points: bool = config.mine_grammar_points
         # Name resources define raw-source boundaries independently of the
         # ordinary dictionary. This pass runs before dictionary matching so an
         # exact name remains available to the late exact name-wordset filter;
@@ -825,23 +1120,51 @@ class SubtitleParserService:
         # like _line_cache): the deinflect + offline existence lookup is
         # deterministic per (inflected_surface, orth_base, cType), so it survives
         # across parse_* calls and is bounded by clear-on-cap (_FRONT_CACHE_CAP).
-        self._front_cache: dict[tuple[str, str, str], str] = {}
+        self._front_cache: dict[tuple[str, str, str, bool, str], str] = {}
         # Kana-recovery memo (same lifetime/bounding rationale as _front_cache):
         # the recovery decision — content_gate_ok + the SQLite existence probe —
-        # is deterministic per (surface, pos1), so _should_include_word runs it
-        # once per distinct token instead of once per occurrence (count_lemmas is
-        # a hot path: tens of thousands of tokens). Caches misses too.
-        self._kana_recover_cache: dict[tuple[str, str, str | None, bool], str | None] = {}
+        # is deterministic per token shape (the key _kana_recovery builds), so
+        # _should_include_word runs it once per distinct token instead of once
+        # per occurrence (count_lemmas is a hot path: tens of thousands of
+        # tokens). Caches misses too.
+        self._kana_recover_cache: dict[tuple[str, str, str | None, bool, str, str, bool], str | None] = {}
         # U4 lexicalized-window attestation memo (see _rejected_by_lexicalized_window).
         # Keyed on the JOINED WINDOW STRING, never on (surface, pos1): the window
         # verdict is context-dependent, so the same recovery candidate can be
         # rejected in one line (すみません) and recovered in another (すみます). Same
         # clear-on-cap bounding as the caches above.
         self._kana_window_cache: dict[str, bool] = {}
+        # Whether a word before する takes it (_takes_suru), by that word's front.
+        self._takes_suru_memo: dict[str, bool | None] = {}
+        self._variant_headword_memo: dict[str, int] = {}
+        # The line last asked for an emission highlight end, with the ends found on it:
+        # (raw tokens, text, {(start, end): (token, highlight end)}). See _emission_highlight_end.
+        self._emission_end_line: tuple[Any, str, dict[tuple[int, int], tuple[Any, int]]] = (None, "", {})
         # F-08 step 2: per-file cue spans to leave out, on the file's own
         # timeline (set_skip_ranges). Like _line_cache it survives parse_* calls;
         # unlike it, it is applied at yield, so the cached line states stay whole.
         self._skip_ranges: dict[Path, tuple[tuple[float, float], ...]] = {}
+        # The per-file name pass (_name_merged_line_states), which runs where the
+        # ja factory passes name_piece_rejects. A plain attribute, so that a
+        # measurement can switch the pass off; no setting reads it.
+        self._file_name_list: bool = True
+        # Verdicts of _katakana_run_is_words, keyed by the run and the shape of its
+        # tokens and never by a file's names; bounded like _exist_memo. It also
+        # holds _fold_katakana_native_front's dictionary verdict, by surface.
+        self._katakana_run_memo: dict[tuple[Any, ...], bool] = {}
+        # Whether the dictionary tags a surface as an interjection (_is_listed_interjection),
+        # by surface and never by the switch; bounded like _front_cache.
+        self._interjection_memo: dict[str, bool] = {}
+        # Mine the interjections the dictionary lists (_is_listed_interjection): Settings → Word
+        # Filters → Mine interjections. Read at every token, so it can be set after construction.
+        self._mine_interjections: bool = config.mine_interjections
+        # Mine the words after a て-form that the verb's chain does not take in (_is_te_auxiliary_card:
+        # 混ぜてやれ, 渡ってもいい, 研いでくださった): Settings → Word Filters → Mine words after a て-form.
+        # Read at every token, so it can be set after construction.
+        self._mine_te_auxiliaries: bool = config.mine_te_auxiliaries
+        # A person's name as a card (_is_person_name): Settings → Word Filters → Mine person names. Off:
+        # a name is no card, even where the subtype settings mine proper nouns. Read at every token.
+        self._mine_person_names: bool = config.mine_person_names
 
     # ------------------------------------------------------------------
     # Per-parse memoization helpers
@@ -871,11 +1194,19 @@ class SubtitleParserService:
         # parses, so EpisodeProcessor reads it straight after phase 1.
         self.last_parse_rejects: dict[str, NotMinedReason] = {}
         self._reset_perf_counters()
+        self._takes_suru_memo = {}
+        self._variant_headword_memo = {}
+        clear_token_spans()
+        self._handed_included: tuple[str, list, list, dict | None, tuple[list, list]] | None = None
+        # sentence_display_tokens by stored line (see _remember_display), and the reading parse's own
+        # line streams (parse_text_units). A new dict per parse, never cleared in place.
+        self._display_tokens_memo: dict[str, list] = {}
 
     def _reset_perf_counters(self) -> None:
         """Zero the per-parse probe/tokenize cumulative counters (Task 28)."""
         self._probe_time_s = 0.0
         self._tokenize_time_s = 0.0
+        self._emission_end_line = (None, "", {})
 
     def _log_parse_probe_timing(self, subtitle_file: Path | None = None) -> None:
         """DEBUG receipt of this parse's probe-vs-tokenize cost breakdown.
@@ -1011,6 +1342,21 @@ class SubtitleParserService:
         self._prefetch_attested_readings([headword])
         return self._attested_readings_cache.get(headword, [])
 
+    def _token_attested_readings(self, word_token: Any, headword: str) -> list[str]:
+        """The dictionary readings a real token's card and sentence readings are checked against.
+
+        JMdict writes a capital-letter word's reading with ・ between the letter
+        names (ＣＤ シー・ディー). The dot marks a boundary, is not read, and the
+        tagger leaves it out (シーディー), so for those words it is dropped: the
+        tagger's reading then matches, and a reading taken from the dictionary
+        carries no dot onto the card or the sentence. Every other word's
+        readings come back as the dictionary writes them.
+        """
+        readings = self._attested_readings(headword)
+        if not self._is_attested_acronym(word_token):
+            return readings
+        return [reading.replace("・", "") for reading in readings]
+
     def _entry_tags(self, terms: list[str]) -> dict[str, set[str]]:
         """Each term's dictionary entry tags (adv, exp, n, …), for the compound matcher."""
         if self._form_lookup is None:
@@ -1023,33 +1369,54 @@ class SubtitleParserService:
         if s not in self._fg_cache:
             if len(self._fg_cache) >= _FRONT_CACHE_CAP:
                 self._fg_cache.clear()
-            self._fg_cache[s] = generate_furigana(s, self._tagger())
+            self._fg_cache[s] = generate_furigana(s, self._reread_tagger())
         return self._fg_cache[s]
+
+    def _reread_tagger(self) -> Callable[[str], list]:
+        """The tagger with ``reread_in_context`` applied to its tokens.
+
+        A headword read alone (``_furigana``, ``_reading``) takes the readings
+        a line's own tokens take, so a card whose reading is re-derived from
+        its headword agrees with the sentence.
+        """
+        tagger = self._tagger()
+        return lambda text: reread_in_context(list(tagger(text)))
 
     @staticmethod
     def _own_base_reading(word_token: Any, mined: str) -> str:
         """Hiragana ``kanaBase`` of a real token whose card front is its own orthBase.
 
-        Returns ``""`` for synthetic/compound tokens, a front that is not the
-        token's own ``orthBase`` (folded or resolver-overridden), or a missing /
-        ``*`` / non-string ``kanaBase``; the caller then re-derives the reading.
+        A front that is the token's potential folded on its own stem takes the
+        lemma reading instead. Returns ``""`` for synthetic/compound tokens, any
+        other front that is not the token's own ``orthBase`` (folded or
+        resolver-overridden), or a missing / ``*`` / non-string ``kanaBase``;
+        the caller then re-derives the reading.
         """
         if isinstance(word_token, SyntheticToken) or getattr(word_token, "compound", False) is True:
             return ""
         feature = getattr(word_token, "feature", None)
+        orth_base = getattr(feature, "orthBase", None)
         kana_base = getattr(feature, "kanaBase", None)
-        if getattr(feature, "orthBase", None) != mined or not isinstance(kana_base, str):
+        if not isinstance(kana_base, str) or kana_base in ("", "*"):
             return ""
-        if kana_base in ("", "*"):
+        if orth_base == mined:
+            return katakana_to_hiragana(kana_base)
+        # A potential folded on its own stem (帰せる → 帰す): the fold exists only
+        # because the same swap on kanaBase gives the lemma's reading, so that
+        # reading is the front's. Tagged alone, 帰す reads きす and 見出す みだす.
+        l_form = getattr(feature, "lForm", None)
+        if not isinstance(orth_base, str) or not isinstance(l_form, str):
             return ""
-        return katakana_to_hiragana(kana_base)
+        if source_spelling_fold(orth_base, l_form, kana_base) != mined:
+            return ""
+        return katakana_to_hiragana(l_form)
 
     def _reading(self, s: str) -> str:
         """Return generate_reading(s, tagger), memoized within the current parse pass."""
         if s not in self._rd_cache:
             if len(self._rd_cache) >= _FRONT_CACHE_CAP:
                 self._rd_cache.clear()
-            self._rd_cache[s] = generate_reading(s, self._tagger())
+            self._rd_cache[s] = generate_reading(s, self._reread_tagger())
         return self._rd_cache[s]
 
     def _attested_headword_reading(self, headword: str) -> str | None:
@@ -1061,7 +1428,9 @@ class SubtitleParserService:
         (手っ取り早い), which the dictionary attests (てっとりばやい). Same
         selection policy as ``attest_merged_readings``, anchored on the
         headword re-tokenize concat: keep it when attested, else the single or
-        edit-distance-closest attested reading. Returns hiragana. ``None``
+        edit-distance-closest attested reading, then the curated
+        ``resolve_reading_override`` keyed on the headword (an inflected span's
+        surface, そう言っ, is no table key). Returns hiragana. ``None``
         when no reading_lookup is wired or the dictionary attests nothing —
         callers fall back to the re-tokenize reading. Only ever called for
         compound synthetics, so plain tokens add zero lookups.
@@ -1078,6 +1447,7 @@ class SubtitleParserService:
                     result = folded[0]
                 else:
                     result = min(folded, key=lambda r: (_edit_distance(r, concat), folded.index(r)))
+                result = resolve_reading_override(headword, result) or result
             self._hw_reading_cache[headword] = result
         return self._hw_reading_cache[headword]
 
@@ -1147,20 +1517,36 @@ class SubtitleParserService:
         """
         return text if self._normalize is None else fold_no_break_spaces(text)
 
-    def _clean_line_text(self, raw_text: str) -> str:
+    def _clean_line_text(self, raw_text: str, *, translation: bool = False) -> str:
         """Full per-line text pipeline shared by the mining and display paths.
 
-        Order: markup strip → JP normalization → per-physical-line annotation
+        Order: markup strip → JP normalization → the language's label strip
+        (only where one was injected) → per-physical-line annotation
         strip (always on) → other-script line drop (only where a language
         injected the gate) → whitespace collapse → ``_apply_text_filter``.
         Applied identically
         by ``_iter_parsed_lines`` (mining) and ``parse_raw_entries`` (display) so
         the shown cue text matches what mining tokenizes. A line that collapses
         to empty is skipped by each caller's existing ``if not text: continue``
-        guard.
+        guard. A *translation* line is another language's text, so it skips
+        the other-script gate.
         """
-        cleaned = clean_subtitle_text(raw_text, normalize=self._normalize, has_target_script=self._has_target_script)
+        gate = None if translation else self._has_target_script
+        labels = None if translation else self._strip_labels
+        cleaned = clean_subtitle_text(raw_text, normalize=self._normalize, has_target_script=gate, strip_labels=labels)
+        if not translation and self._skips_as_written(cleaned):
+            return cleaned
         return self._apply_text_filter(cleaned)
+
+    def _skips_as_written(self, text: str) -> bool:
+        """Whether ``skip_line`` names a cue before the regex filter runs, so the cue is kept unfiltered.
+
+        The default filter's speaker-label piece deletes a leading ``role：``, and a
+        one-role fansub credit (翻译：小明) has its only Chinese in that label: judged
+        after the filter it was mined. Kept as written, the cue is listed as the
+        file has it and _build_line_state skips it as before.
+        """
+        return self._skip_line is not None and self._skip_line(self._tokenizer_text(text))
 
     def _load_subs(self, subtitle_file: Path, *, encodings: tuple[str, ...] | None = None):
         """Load a subtitle file via pysubs2 with normalized error wrapping.
@@ -1181,30 +1567,46 @@ class SubtitleParserService:
         # module-level registry import here is a circular one.
         from anki_miner.languages.registry import config_language, get_profile
 
+        def by_extension_on_sniff_failure(load: Callable[[str | None], Any]) -> Any:
+            """``load(None)``; on a failed sniff, ``load`` with the extension's format.
+
+            A UTF-8 BOM, a lowercase <sami> or a leading comment defeats the
+            sniffer; the extension names the format, as on the Reading path
+            (reading/subtitle_source.py). Shared by the UTF-8 and fallback legs.
+            """
+            try:
+                return load(None)
+            except pysubs2.exceptions.FormatAutodetectionError as autodetect_error:
+                try:
+                    format_ = pysubs2.formats.get_format_identifier(Path(subtitle_file).suffix.lower())
+                except pysubs2.exceptions.UnknownFileExtensionError:
+                    raise autodetect_error from None
+                if format_ not in _PREFIX_SNIFFED_FORMATS:
+                    raise
+                return load(format_)
+
         try:
             try:
-                try:
-                    subs = pysubs2.load(str(subtitle_file))
-                except pysubs2.exceptions.FormatAutodetectionError as autodetect_error:
-                    # A UTF-8 BOM, a lowercase <sami> or a leading comment defeats
-                    # the sniffer; the extension names the format, as on the
-                    # Reading path (reading/subtitle_source.py).
-                    try:
-                        format_ = pysubs2.formats.get_format_identifier(Path(subtitle_file).suffix.lower())
-                    except pysubs2.exceptions.UnknownFileExtensionError:
-                        raise autodetect_error from None
-                    if format_ not in _PREFIX_SNIFFED_FORMATS:
-                        raise
-                    subs = pysubs2.load(str(subtitle_file), format_=format_)
+                subs = by_extension_on_sniff_failure(
+                    lambda format_: (
+                        pysubs2.load(str(subtitle_file))
+                        if format_ is None
+                        else pysubs2.load(str(subtitle_file), format_=format_)
+                    )
+                )
             except UnicodeDecodeError as utf8_error:
                 profile = get_profile(config_language(self.config))
-                subs = load_with_fallback_encoding(
-                    subtitle_file,
-                    utf8_error,
-                    encodings=profile.import_encodings if encodings is None else encodings,
-                    # An explicit caller ladder (a secondary track, encodings=())
-                    # is not in the mining language, so its script says nothing.
-                    **(script_check_kwarg(profile.import_encodings, profile.script) if encodings is None else {}),
+                decode_error = utf8_error
+                subs = by_extension_on_sniff_failure(
+                    lambda format_: load_with_fallback_encoding(
+                        subtitle_file,
+                        decode_error,
+                        encodings=profile.import_encodings if encodings is None else encodings,
+                        # An explicit caller ladder (a secondary track, encodings=())
+                        # is not in the mining language, so its script says nothing.
+                        **(script_check_kwarg(profile.import_encodings, profile.script) if encodings is None else {}),
+                        format_=format_,
+                    )
                 )
             else:
                 # The ladder writes its own receipt only when UTF-8 failed; the
@@ -1335,6 +1737,7 @@ class SubtitleParserService:
                 self._line_cache.pop(key)
 
         subs = self._load_subs(subtitle_file)
+        unmined = self._style_skipped_events(subs)
 
         # Tokenize lazily and yield each line as it is produced — preserving the
         # exact interleaving of tokenizer calls with any per-word tagger work a
@@ -1343,27 +1746,46 @@ class SubtitleParserService:
         # committed once the generator is fully consumed, so a consumer that
         # abandons iteration early does not leave a truncated entry.
         line_states: list[tuple[str, list, list, float, float, float]] = []
-        for line in subs:
-            # Skip ASS/SSA Comment events (karaoke, sign TL, staff credits…).
-            # pysubs2 SSAEvent.is_comment is a bool; we check ``is True`` (strict
-            # identity) so that a missing attribute (SRT/VTT, or a mock object
-            # whose auto-created attr is a truthy non-bool) never triggers the skip.
-            if getattr(line, "is_comment", None) is True:
-                continue
-            text = self._clean_line_text(line.text)
-            if not text:
-                continue
-
-            # Convert timing from milliseconds to seconds. The offset is NOT
-            # applied here: what the cache stores must stay offset-neutral so a
-            # later parse at a different offset can replay it.
-            line_state = self._build_line_state(text, line.start / 1000.0, line.end / 1000.0)
-            line_states.append(line_state)
-            # The cache keeps every line; registered chapter spans (F-08) apply
-            # here, on the file's own timeline, as in the replay above.
-            if skip and midpoint_in_ranges(line_state[3], line_state[4], skip):
-                continue
-            yield self._shifted_line_state(line_state, offset)
+        if self._name_piece_rejects and self._file_name_list:
+            # The name pass reads the whole file before it gives out a line
+            # (_name_merged_line_states), so nothing is left for the lazy loop.
+            line_states = self._name_merged_line_states(subs, unmined)
+            for line_state in line_states:
+                if skip and midpoint_in_ranges(line_state[3], line_state[4], skip):
+                    continue
+                yield self._shifted_line_state(line_state, offset)
+            subs = ()
+        # A batching engine (spaCy, Kiwi) tags the lines a chunk ahead instead,
+        # one call per chunk (_prefetch_chunks); every other engine keeps the lazy
+        # order just described, each cue cleaned only when the loop reaches it.
+        batch = self._batch_tagger() if subs else None
+        cues: Iterable[tuple[Any, str]] = self._cleaned_cues(subs)
+        chunks: dict[int, list[str]] = {}
+        if batch is not None:
+            cues = list(cues)
+            chunks = self._prefetch_chunks([None if id(line) in unmined else text for line, text in cues])
+        try:
+            for position, (line, text) in enumerate(cues):
+                if batch is not None and position in chunks:
+                    batch.prefetch(chunks[position])
+                # Convert timing from milliseconds to seconds. The offset is NOT
+                # applied here: what the cache stores must stay offset-neutral so a
+                # later parse at a different offset can replay it.
+                start, end = line.start / 1000.0, line.end / 1000.0
+                if id(line) in unmined:
+                    # Listed like any other cue and never tokenized, as a line skip_line names.
+                    line_state = (text, [], [], start, end, end - start)
+                else:
+                    line_state = self._build_line_state(text, start, end)
+                line_states.append(line_state)
+                # The cache keeps every line; registered chapter spans (F-08) apply
+                # here, on the file's own timeline, as in the replay above.
+                if skip and midpoint_in_ranges(line_state[3], line_state[4], skip):
+                    continue
+                yield self._shifted_line_state(line_state, offset)
+        finally:
+            if batch is not None:
+                batch.discard_prefetch()
 
         # fingerprint is None only when stat() failed, in which case _load_subs
         # above already raised, so this assignment is reachable only with a real
@@ -1376,6 +1798,612 @@ class SubtitleParserService:
             if len(self._line_cache) >= _LINE_CACHE_MAX_FILES:
                 self._line_cache.pop(next(iter(self._line_cache)))
             self._line_cache[key] = (fingerprint, line_states)
+
+    def _cleaned_cues(self, subs: Iterable[Any]) -> Iterator[tuple[Any, str]]:
+        """Each cue of a loaded file the parse lists, with its cleaned text, one at a time."""
+        for line in subs:
+            # Skip ASS/SSA Comment events (karaoke, sign TL, staff credits…).
+            # pysubs2 SSAEvent.is_comment is a bool; we check ``is True`` (strict
+            # identity) so that a missing attribute (SRT/VTT, or a mock object
+            # whose auto-created attr is a truthy non-bool) never triggers the skip.
+            if getattr(line, "is_comment", None) is True:
+                continue
+            text = self._clean_line_text(line.text)
+            if text:
+                yield line, text
+
+    def _batch_tagger(self) -> LockedTagger | None:
+        """The engine when it tags many lines in one call (spaCy, Kiwi), else ``None``.
+
+        fugashi (ja) and every test double tag line by line, interleaved with
+        the consumer's own tagger calls as before. A bare test double answers
+        every attribute, hence the ``isinstance`` before ``can_prefetch``.
+        """
+        tagger = self._tagger()
+        return tagger if isinstance(tagger, LockedTagger) and tagger.can_prefetch else None
+
+    def _prefetch_chunks(self, lines: Sequence[str | None]) -> dict[int, list[str]]:
+        """The tagger inputs of the lines a loop will tag, in chunks: chunk start position -> inputs.
+
+        ``lines[i]`` is the stored line at position ``i`` of the caller's loop,
+        ``None`` where the loop never tags it (a cue of an unmined style). A
+        line ``skip_line`` names is left out as well: ``_build_line_state``
+        never tags it. The loop prefetches each chunk when it reaches the
+        chunk's first line, so at most one chunk of results is held.
+        """
+        tagged: list[tuple[int, str]] = []
+        for position, line in enumerate(lines):
+            if line is None:
+                continue
+            text = self._tokenizer_text(line)
+            if self._skip_line is None or not self._skip_line(text):
+                tagged.append((position, text))
+        return {
+            tagged[start][0]: [text for _position, text in tagged[start : start + PREFETCH_BATCH]]
+            for start in range(0, len(tagged), PREFETCH_BATCH)
+        }
+
+    #: A speaker label at the start of a caption row that carries speech: （凛堂）…, (凛堂)…, 凛堂：…
+    _SPEAKER_LABEL_RE = re.compile(r"\s*(?:[（(]([^（）()]{1,14})[）)]|([^「『:：（()）\s]{1,10})[:：](?!\d))\s*\S")
+    #: Several speakers on one label (凛堂・瞳), and what a label adds to a name (凛堂の声, 凛堂Ｍ).
+    _SPEAKER_LABEL_SPLIT_RE = re.compile(r"[・／/＆&、,]")
+    _SPEAKER_LABEL_TAIL_RE = re.compile(r"(?:の声|の心の声|[ＭMＮN])$")
+    #: A label for several people names a kind of person far more often than a person (生徒たち).
+    _SPEAKER_LABEL_GROUP_RE = re.compile(r"(?:たち|達|ら)$")
+    #: One-kanji words for a rank, a kin, a house or a group that follow a name the tagger knows
+    #: (葛城|王, 倉本|組): the word stays a word.
+    _NAME_TITLE_TAILS: frozenset[str] = frozenset("兄姉父母爺婆姫嬢殿公卿妃帝君様氏王家屋店組隊団軍社会部")
+    #: What a name of the file's list is written with, and the kanji it must hold.
+    _FILE_NAME_RE = re.compile(r"[ぁ-ゖァ-ヺー一-鿿々〆]{2,6}")
+    _FILE_NAME_KANJI_RE = re.compile(r"[一-鿿々〆]")
+    #: Parts of speech no piece of a labelled name has.
+    _NAME_PIECE_EXCLUDED_POS1: frozenset[str] = frozenset({"助詞", "助動詞", "代名詞", "補助記号", "記号", "空白"})
+    #: What links the parts of a name (一ノ瀬, 茅ヶ崎).
+    _NAME_CONNECTORS: frozenset[str] = frozenset("ノ之乃ヶケ")
+    #: What a name is called with: a suffix (水竜さん) or a title noun (瑠偉斗先生).
+    _NAME_HONORIFIC_SUFFIXES: frozenset[str] = frozenset({"さん", "くん", "君", "ちゃん", "様", "さま", "殿", "氏"})
+    _NAME_HONORIFIC_NOUNS: frozenset[str] = frozenset({"先生", "先輩"})
+    #: A raw token that can be a piece of a name: kanji only, or katakana only.
+    _NAME_PIECE_RE = re.compile(r"[一-鿿々〆]+|[ァ-ヺー]+")
+    #: Parts of speech of the pieces of a name that only an honorific vouches for.
+    _NAME_HONORIFIC_PIECE_POS1: frozenset[str] = frozenset({"名詞", "接尾辞", "形状詞"})
+    #: A line that may call a name: kanji or katakana alone between pauses, with an honorific at most.
+    _CALLED_NAME_HINT_RE = re.compile(
+        r"(?<![ぁ-ゖァ-ヺー一-鿿々〆])[ァ-ヺー一-鿿々〆]{2,7}(?:さん|くん|ちゃん|さま)?(?![ぁ-ゖァ-ヺー一-鿿々〆])"
+    )
+    _NAME_PAUSE_POS1: frozenset[str] = frozenset({"補助記号", "記号", "空白"})
+    #: A katakana run as the fragment guard reads one (no ・, no ゠), and the honorific after a name.
+    _KATAKANA_RUN_RE = re.compile(r"[ァ-ヺー-ヿ]{2,}")
+    _NAME_HONORIFIC_RE = re.compile(
+        "|".join(sorted(_NAME_HONORIFIC_SUFFIXES | _NAME_HONORIFIC_NOUNS, key=len, reverse=True))
+    )
+
+    class _NameRunTokens(list[Any]):
+        """A line's merged tokens, with the katakana runs of that line which its file uses as names."""
+
+        name_runs: frozenset[str] = frozenset()
+        #: Where the file's sentence-end tic starts in this line (``_with_line_end_tic``).
+        tic_starts: frozenset[int] = frozenset()
+
+    class _FileNameToken(CompoundSyntheticToken):
+        """A name its file vouches for, joined from the tagger's pieces (``_merge_file_names``).
+
+        It keeps the pieces from being carded and is never a card itself,
+        whatever the subtype settings (``_mine_token``): ``_file_names`` lists
+        only names no dictionary has, so there is no definition for it, and its
+        kana is the pieces' readings joined (雷|凰 gives かみなり凰), not the name's.
+        """
+
+        __slots__ = ()
+        file_name = True
+
+    #: One-kanji words that start a word, not a name that is only called (元|父, 新|店).
+    _NAME_PREFIX_HEADS: frozenset[str] = frozenset("元新前現全各両副総大小旧故某同本当")
+
+    def _name_merged_line_states(
+        self, subs: Any, unmined: frozenset[int]
+    ) -> list[tuple[str, list, list, float, float, float]]:
+        """Every line state of a file, each name the file itself vouches for joined to one token.
+
+        A name UniDic does not know comes out in pieces (凛|堂), and each piece
+        is carded as a common noun. The file says who its people are (on its
+        speaker labels, where it calls them さん or 先生, and where it calls
+        them by name and nothing else), so the evidence
+        is collected over the whole file before any line is given out, and a
+        listed name becomes one proper noun wherever it stands
+        (``_merge_file_names``).
+
+        One parser serves a batch of files, so everything here is local to one
+        call: the list of names is never stored on the parser or under a memo
+        key, and a line state is replaced by a new one before it is yielded or
+        cached, never changed afterwards. The lines are read exactly as the
+        lazy loop of ``_iter_parsed_lines`` reads them; a line the style rule
+        skipped gives no evidence.
+        """
+        line_states: list[tuple[str, list, list, float, float, float]] = []
+        labels: collections.Counter[str] = collections.Counter()
+        honorifics: collections.Counter[str] = collections.Counter()
+        called: collections.Counter[str] = collections.Counter()
+        katakana: collections.Counter[str] = collections.Counter()
+        repeated: collections.Counter[str] = collections.Counter()
+        endings: collections.Counter[str] = collections.Counter()
+        ending_lines: collections.defaultdict[str, set[str]] = collections.defaultdict(set)
+        shorts: collections.Counter[str] = collections.Counter()
+        for line in subs:
+            if getattr(line, "is_comment", None) is True:
+                continue
+            text = self._clean_line_text(line.text)
+            if not text:
+                continue
+            start, end = line.start / 1000.0, line.end / 1000.0
+            if id(line) in unmined:
+                line_states.append((text, [], [], start, end, end - start))
+                continue
+            line_state = self._build_line_state(text, start, end)
+            line_states.append(line_state)
+            if line_state[1]:
+                labels.update(self._speaker_label_names(line.text))
+                honorifics.update(self._names_before_honorifics(line_state))
+                called.update(self._names_called(line_state))
+                katakana.update(self._katakana_runs_named(self._tokenizer_text(text)))
+                repeated.update(self._one_kanji_runs(line_state))
+                for surface, _start in self._sentence_end_katakana(line_state):
+                    endings[surface] += 1
+                    ending_lines[surface].add(text)
+                shorts.update(
+                    run.group()
+                    for run in self._KATAKANA_RUN_RE.finditer(self._tokenizer_text(text))
+                    if len(run.group()) <= 4
+                )
+        names = self._file_names(labels, honorifics, called, repeated)
+        if names:
+            line_states = [self._merge_file_names(line_state, names) for line_state in line_states]
+        # A katakana name is known by the same evidence, whatever its length and its tokens:
+        # twice before an honorific or called, or once on a label.
+        runs = {run for run, count in katakana.items() if count >= 2}
+        runs.update(name for name in labels if self._KATAKANA_RUN_RE.fullmatch(name))
+        if runs:
+            line_states = [self._with_name_runs(line_state, runs) for line_state in line_states]
+        # A way of speaking: a short katakana word that ends eight different lines right after a
+        # predicate, and stands that way in three of five of its uses. A noun at the end of a
+        # relative clause does the same a few times in a file, and a sung line many times over.
+        tics = {word for word, count in endings.items() if len(ending_lines[word]) >= 8 and count >= 0.6 * shorts[word]}
+        if tics:
+            line_states = [self._with_line_end_tic(line_state, tics) for line_state in line_states]
+        return line_states
+
+    def _katakana_runs_named(self, line: str) -> list[str]:
+        """Each katakana run of a line that is used as a name: once for an honorific after it, once for standing alone.
+
+        The run is the whole stretch of katakana, so the count is the same
+        evidence ``_names_before_honorifics`` and ``_names_called`` read for a
+        kanji name. A pause is the line's edge or anything that is no letter.
+        """
+        named: list[str] = []
+        for run in self._KATAKANA_RUN_RE.finditer(line):
+            honorific = self._NAME_HONORIFIC_RE.match(line, run.end())
+            if honorific is not None:
+                named.append(run.group())
+            end = run.end() if honorific is None else honorific.end()
+            if (run.start() == 0 or not line[run.start() - 1].isalnum()) and (
+                end == len(line) or not line[end].isalnum()
+            ):
+                named.append(run.group())
+        return named
+
+    def _with_name_runs(
+        self, line_state: tuple[str, list, list, float, float, float], runs: set[str]
+    ) -> tuple[str, list, list, float, float, float]:
+        """``line_state`` with the file's katakana name runs that stand in the line noted on its merged tokens.
+
+        A new state with a new list (``_NameRunTokens``) of the same tokens.
+        ``_katakana_run_is_words`` reads the note and leaves such a run in
+        pieces, so the file's verdict travels with the file's own states and is
+        never part of a memo key.
+        """
+        text, raw_tokens, merged_tokens, start, end, duration = line_state
+        present = frozenset(
+            run.group() for run in self._KATAKANA_RUN_RE.finditer(self._tokenizer_text(text)) if run.group() in runs
+        )
+        if not present or not merged_tokens:
+            return line_state
+        noted = self._NameRunTokens(merged_tokens)
+        noted.name_runs = present
+        return (text, raw_tokens, noted, start, end, duration)
+
+    def _with_line_end_tic(
+        self, line_state: tuple[str, list, list, float, float, float], tics: set[str]
+    ) -> tuple[str, list, list, float, float, float]:
+        """``line_state`` with the places of the file's sentence-end tics in this line noted on its merged tokens.
+
+        A new state with a new list of the same tokens, as in
+        ``_with_name_runs`` (whose note it keeps). ``_is_katakana_run_fragment``
+        turns the token at such a place away; the same word standing anywhere
+        else, in this file or another, is a word.
+        """
+        places = frozenset(
+            start for surface, start in self._sentence_end_katakana(line_state, known=True) if surface in tics
+        )
+        if not places:
+            return line_state
+        text, raw_tokens, merged_tokens, start, end, duration = line_state
+        noted = self._NameRunTokens(merged_tokens)
+        noted.name_runs = getattr(merged_tokens, "name_runs", noted.name_runs)
+        noted.tic_starts = places
+        return (text, raw_tokens, noted, start, end, duration)
+
+    def _speaker_label_names(self, raw_text: str) -> list[str]:
+        """What the speaker labels of one cue name (（凛堂）森へ行こう gives 凛堂).
+
+        Read from the cue as the label strip receives it (markup gone,
+        normalized, rows apart), because the cleanup pattern deletes a label
+        before the line is tokenized. A group alone on its row names a sound,
+        not a speaker.
+        """
+        if not any(mark in raw_text for mark in "（(：:"):
+            return []
+        text = html.unescape(strip_subtitle_markup(re.sub(r"\\[nN]|\r\n?", "\n", raw_text)))
+        text = standardize_kanji_variants(normalize_for_tokenization(strip_format_chars(text)))
+        names: list[str] = []
+        for row in text.split("\n"):
+            label = self._SPEAKER_LABEL_RE.match(row)
+            if label is None:
+                continue
+            for part in self._SPEAKER_LABEL_SPLIT_RE.split(label.group(1) or label.group(2)):
+                name = self._SPEAKER_LABEL_TAIL_RE.sub("", part.strip())
+                if not self._SPEAKER_LABEL_GROUP_RE.search(name):
+                    names.append(name)
+        return names
+
+    def _names_before_honorifics(self, line_state: tuple[str, list, list, float, float, float]) -> list[str]:
+        """Each name of two raw tokens or more that stands right before an honorific (瑠偉|斗 in 瑠偉斗先生).
+
+        The name is the whole run of kanji-only or katakana-only tokens that
+        ends at the honorific, with no space inside and its parts linked by
+        ノ, 之, 乃 or ヶ at most. A run of more than 4 tokens or 7 characters is
+        no name, and one token before an honorific (社長さん) is a word.
+        """
+        raw_tokens = line_state[1]
+        if not any(self._is_name_honorific(token) for token in raw_tokens):
+            return []
+        spans = list(self._iter_token_spans(self._tokenizer_text(line_state[0]), raw_tokens))
+        names: list[str] = []
+        for index, (token, _start, _end) in enumerate(spans):
+            if not self._is_name_honorific(token):
+                continue
+            first = index
+            while (
+                first > 0
+                and spans[first - 1][2] == spans[first][1]
+                and self._is_name_piece(spans[first - 1][0], linking=first < index)
+            ):
+                first -= 1
+            while first < index and spans[first][0].surface in self._NAME_CONNECTORS:
+                first += 1
+            name = "".join(piece.surface for piece, _piece_start, _piece_end in spans[first:index])
+            if 2 <= index - first <= 4 and len(name) <= 7:
+                names.append(name)
+        return names
+
+    def _names_called(self, line_state: tuple[str, list, list, float, float, float]) -> list[str]:
+        """Each name of two raw tokens or more that stands alone between pauses (雷|凰 in 雷凰！ 逃げるな).
+
+        A pause is the line's start or end, a space or a punctuation mark. What
+        stands between two pauses is a called name when it is nothing but
+        kanji-only or katakana-only tokens (linked by ノ, 之, 乃 or ヶ at most),
+        with an honorific after them at most, and 7 characters or fewer.
+        """
+        line = self._tokenizer_text(line_state[0])
+        if self._CALLED_NAME_HINT_RE.search(line) is None:
+            return []
+        names: list[str] = []
+        between: list[Any] = []
+        previous_end = 0
+        for token, start, end in [*self._iter_token_spans(line, line_state[1]), (None, -1, -1)]:
+            pause = token is None or getattr(getattr(token, "feature", None), "pos1", None) in self._NAME_PAUSE_POS1
+            if pause or start != previous_end:
+                if between and self._is_name_honorific(between[-1]):
+                    between.pop()
+                name = "".join(piece.surface for piece in between)
+                if (
+                    len(between) >= 2
+                    and len(name) <= 7
+                    and not {between[0].surface, between[-1].surface} & self._NAME_CONNECTORS
+                    and all(self._is_name_piece(piece, linking=True) for piece in between)
+                ):
+                    names.append(name)
+                between = []
+            if not pause:
+                between.append(token)
+            previous_end = end
+        return names
+
+    #: A line that can hold a run of one-kanji tokens: two kanji side by side.
+    _ONE_KANJI_RUN_HINT_RE = re.compile(r"[一-鿿々〆]{2}")
+
+    def _one_kanji_runs(self, line_state: tuple[str, list, list, float, float, float]) -> list[str]:
+        """Each unspaced run of two to four one-kanji nouns of a line (嵐|牙 in 嵐牙が来た).
+
+        A name no dictionary has, that no label and no honorific marks, still
+        comes out as a row of one-kanji nouns, each carded as a word. A file
+        that writes the same row three times uses it as one word
+        (``_file_names``, class ``R``). Read from the merged tokens, where a
+        compound the dictionary lists is one token already, and from the tokens
+        rather than the cards: every piece is ONE kanji and a noun that is no
+        numeral (a pronoun is no noun), and a suffix may close the run, as the
+        tagger files the last kanji of many names (蒼|刃). The run is the whole
+        row: a longer one is no name, and a part of one is not counted. What
+        follows a number is its counter and starts no run (３|年|前).
+        """
+        line = self._tokenizer_text(line_state[0])
+        if self._ONE_KANJI_RUN_HINT_RE.search(line) is None:
+            return []
+        # A run needs two one-kanji tokens in a row: most lines have none, and need no token spans.
+        kanji = self._FILE_NAME_KANJI_RE.match
+        single = [len(token.surface) == 1 and kanji(token.surface) is not None for token in line_state[2]]
+        if not any(left and right for left, right in zip(single, single[1:], strict=False)):
+            return []
+        runs: list[str] = []
+        run: list[str] = []
+        closed = counter = False
+        previous_end = -1
+        for token, start, end in [*self._iter_token_spans(line, line_state[2]), (None, -1, -1)]:
+            feature = getattr(token, "feature", None)
+            pos1, numeral = getattr(feature, "pos1", None), getattr(feature, "pos2", None) == "数詞"
+            noun = pos1 == "名詞" and not numeral
+            piece = (
+                token is not None
+                and (noun or pos1 == "接尾辞")
+                and len(token.surface) == 1
+                and self._FILE_NAME_KANJI_RE.match(token.surface) is not None
+            )
+            if run and (not piece or closed or start != previous_end):
+                if 2 <= len(run) <= 4:
+                    runs.append("".join(run))
+                run = []
+            if piece and (run or (noun and not counter)):
+                run.append(token.surface)
+                closed = not noun
+            counter = numeral
+            previous_end = end
+        return runs
+
+    #: A line that may hold a way of speaking: a letter, two to four katakana, and no letter after them.
+    _SENTENCE_END_KATAKANA_RE = re.compile(
+        r"[ぁ-ゖ一-鿿々][ァ-ヺー]{2,4}(?![ぁ-ゖァ-ヺー一-鿿々〆0-9０-９A-Za-zＡ-Ｚａ-ｚ])"
+    )
+    #: What a sentence-end tic follows: a predicate, or the particle that closes or links one.
+    _TIC_AFTER_POS1: frozenset[str] = frozenset({"動詞", "形容詞", "助動詞"})
+    _TIC_AFTER_PARTICLES: frozenset[str] = frozenset({"終助詞", "接続助詞"})
+    #: What a word already known as the file's tic also follows (そうゲス, 元気ゲス).
+    _TIC_AFTER_LOOSE_POS1: frozenset[str] = frozenset({"副詞", "感動詞", "接続詞", "形状詞"})
+
+    def _sentence_end_katakana(
+        self, line_state: tuple[str, list, list, float, float, float], *, known: bool = False
+    ) -> list[tuple[str, int]]:
+        """Each katakana noun that ends a sentence right after a predicate, with its place (ゲス in 行くでゲス).
+
+        Some characters end their sentences with a word of their own, and the
+        tagger reads it as a noun (ゲス, ゾイ). It is one noun token of two to
+        four katakana with no space before it and a pause after it (the line's
+        end, a space, a punctuation mark), and what stands before it is a verb,
+        an adjective, an auxiliary, a sentence-final or conjunctive particle,
+        or か (the で of 見たでゲス is a conjunction to the tagger). A noun after
+        の, を, が or another noun is the sentence's own last word (私のパン) and
+        is not read. ``known``: the word is the file's tic already, and an
+        adverb, an interjection, a conjunction or an adjectival noun before it
+        will do.
+        """
+        line = self._tokenizer_text(line_state[0])
+        if self._SENTENCE_END_KATAKANA_RE.search(line) is None:
+            return []
+        found: list[tuple[str, int]] = []
+        spans = list(self._iter_token_spans(line, line_state[2]))
+        for index, (token, start, end) in enumerate(spans):
+            surface = token.surface
+            if not (index and 2 <= len(surface) <= 4 and spans[index - 1][2] == start and _is_all_katakana(surface)):
+                continue
+            if getattr(getattr(token, "feature", None), "pos1", None) != "名詞" or getattr(token, "compound", False):
+                continue
+            if index + 1 < len(spans) and spans[index + 1][1] == end:
+                after = getattr(getattr(spans[index + 1][0], "feature", None), "pos1", None)
+                if after not in self._NAME_PAUSE_POS1:
+                    continue
+            before = spans[index - 1][0]
+            feature = getattr(before, "feature", None)
+            pos1, pos2 = getattr(feature, "pos1", None), getattr(feature, "pos2", None)
+            if (
+                pos1 in self._TIC_AFTER_POS1
+                or (pos1 == "助詞" and (pos2 in self._TIC_AFTER_PARTICLES or before.surface == "か"))
+                or (pos1 == "接続詞" and before.surface == "で")
+                or (known and pos1 in self._TIC_AFTER_LOOSE_POS1)
+            ):
+                found.append((surface, start))
+        return found
+
+    def _is_name_honorific(self, token: Any) -> bool:
+        """Whether a raw token is what a name is called with: さん and its kin as a suffix, 先生, 先輩."""
+        surface = token.surface
+        if surface in self._NAME_HONORIFIC_NOUNS:
+            return True
+        return (
+            surface in self._NAME_HONORIFIC_SUFFIXES
+            and getattr(getattr(token, "feature", None), "pos1", None) == "接尾辞"
+        )
+
+    def _is_name_piece(self, token: Any, *, linking: bool) -> bool:
+        """Whether a raw token can be part of a name: kanji only or katakana only, or (``linking``) a link."""
+        surface = token.surface
+        if linking and surface in self._NAME_CONNECTORS:
+            return True
+        return (
+            surface != "ー"
+            and self._NAME_PIECE_RE.fullmatch(surface) is not None
+            and getattr(getattr(token, "feature", None), "pos1", None) not in self._NAME_PIECE_EXCLUDED_POS1
+        )
+
+    def _file_names(
+        self,
+        labels: collections.Counter[str],
+        honorifics: collections.Counter[str],
+        called: collections.Counter[str],
+        repeated: collections.Counter[str],
+    ) -> dict[str, str]:
+        """The names one file vouches for, each with its kind of evidence.
+
+        ``L``: two speaker labels, or one label and two of the others. ``H``:
+        the name stands twice before an honorific. ``V``: it is called by name
+        and stands before an honorific (水竜さん！ alone is both). A name that is
+        only shouted is not listed: a move's name is shouted the same way, and
+        its pieces are words. ``R``: a run of one-kanji nouns the file writes
+        three times (``_one_kanji_runs``). A name is 2 to 6 characters with
+        a kanji and no dictionary headword as written: a role (店員) and a word
+        that is also a name (森) stay words. Without a dictionary there is no
+        list.
+        """
+        if self._term_lookup is None:
+            return {}
+        names: dict[str, str] = {}
+        for name in sorted({*labels, *honorifics, *called, *repeated}):
+            if not (self._FILE_NAME_RE.fullmatch(name) and self._FILE_NAME_KANJI_RE.search(name)):
+                continue
+            if labels[name] >= 2 or (labels[name] and honorifics[name] + called[name] >= 2):
+                names[name] = "L"
+            elif honorifics[name] >= 2:
+                names[name] = "H"
+            elif called[name] and honorifics[name]:
+                names[name] = "V"
+            elif repeated[name] >= 3:
+                names[name] = "R"
+        if not names:
+            return {}
+        listed = self._memoized_attest(sorted(names))
+        return {name: kind for name, kind in names.items() if name not in listed}
+
+    def _merge_file_names(
+        self, line_state: tuple[str, list, list, float, float, float], names: dict[str, str]
+    ) -> tuple[str, list, list, float, float, float]:
+        """``line_state`` with each listed name that the tagger cut into pieces as ONE proper-noun token.
+
+        A new state with a new merged list: the raw tokens are the same objects
+        (the sentence display is built from them), and a line that holds no
+        listed name comes back as it is. A name is joined only where it stands
+        on token boundaries, over two or more tokens that ``_is_name_span``
+        accepts; a name that is one token already is never touched.
+        """
+        text, raw_tokens, merged_tokens, start, end, duration = line_state
+        line = self._tokenizer_text(text)
+        present = sorted((name for name in names if name in line), key=len, reverse=True)
+        if not present:
+            return line_state
+        spans = list(self._iter_token_spans(line, merged_tokens))
+        if len(spans) != len(merged_tokens):
+            return line_state
+        joined: list[Any] = []
+        index = 0
+        while index < len(spans):
+            token, tok_start, _tok_end = spans[index]
+            stop = 0
+            for name in present:
+                if line.startswith(name, tok_start):
+                    stop = self._name_span_stop(spans, index, tok_start + len(name), names[name])
+                    if stop:
+                        break
+            if not stop:
+                joined.append(token)
+                index += 1
+                continue
+            kana = "".join(extract_reading(piece) for piece, _start, _end in spans[index:stop])
+            joined.append(self._FileNameToken(surface=name, pos1="名詞", pos2="固有名詞", lemma=name, kana=kana))
+            index = stop
+        if len(joined) == len(merged_tokens):
+            return line_state
+        return (text, raw_tokens, joined, start, end, duration)
+
+    def _name_span_stop(self, spans: list[tuple[Any, int, int]], index: int, name_end: int, kind: str) -> int:
+        """The index after the tokens that spell a name from ``spans[index]`` to ``name_end``, or 0.
+
+        0 when the name ends inside a token, is one token, or its tokens are no
+        name's pieces (``_is_name_span``).
+        """
+        stop = index
+        while (
+            stop < len(spans) and spans[stop][2] <= name_end and (stop == index or spans[stop][1] == spans[stop - 1][2])
+        ):
+            stop += 1
+        if stop - index < 2 or spans[stop - 1][2] != name_end:
+            return 0
+        return stop if self._is_name_span([token for token, _start, _end in spans[index:stop]], kind) else 0
+
+    def _is_name_span(self, tokens: list, kind: str) -> bool:
+        """Whether ``tokens`` are the pieces of one name: what stops a word from being joined away.
+
+        * No piece is a word of its own: two characters or more (three in
+          katakana) that the tagger does not call a proper noun. A role label
+          of two words (店員|客) keeps both.
+        * A piece holds a kanji; the first piece is no numeral; a lone kana is
+          only a connector inside the name (一|ノ|瀬).
+        * Not every piece is a proper noun of two characters or more: a family
+          name and a given name the tagger knows need no repair.
+        * No particle, auxiliary, pronoun or symbol.
+        * Not a name the tagger knows and then a one-kanji rank, kin, house or
+          group word (``_NAME_TITLE_TAILS``): 王 stays a card in 葛城|王.
+        * A name no label gives (``kind`` is not ``L``) is made of nouns, suffixes
+          and adjectival nouns, holds no numeral, and never ends in such a rank
+          or house word, whatever stands before it: a shop no dictionary lists
+          (鯖|屋 in 鯖屋さん) keeps its noun.
+        * A name that is only called (``V``) or only repeated (``R``) is one
+          kanji per piece and does not start with a prefix word (元|父): a
+          shouted compound keeps its words.
+        * A repeated run that a suffix closes holds a noun that is no common
+          word: a common word and its suffix (娘|達, 時|用) are written three
+          times in any file. Without a commonness probe no such run is a name.
+        """
+        kanji = False
+        known = 0
+        for position, token in enumerate(tokens):
+            surface = token.surface
+            feature = getattr(token, "feature", None)
+            pos1, pos2 = getattr(feature, "pos1", None), getattr(feature, "pos2", None)
+            if surface in self._NAME_CONNECTORS and 0 < position < len(tokens) - 1:
+                continue
+            if pos1 in self._NAME_PIECE_EXCLUDED_POS1 or (position == 0 and pos2 == "数詞"):
+                return False
+            if kind != "L" and (pos1 not in self._NAME_HONORIFIC_PIECE_POS1 or pos2 == "数詞"):
+                return False
+            if pos2 == "固有名詞":
+                known += len(surface) >= 2
+            elif len(surface) >= (3 if _is_all_katakana(surface) else 2):
+                return False
+            holds_kanji = self._FILE_NAME_KANJI_RE.search(surface) is not None
+            if (len(surface) == 1 or kind in "VR") and not (len(surface) == 1 and holds_kanji):
+                return False
+            kanji = kanji or holds_kanji
+        if tokens[-1].surface in self._NAME_TITLE_TAILS and (kind != "L" or known == len(tokens) - 1):
+            return False
+        if kind in "VR" and tokens[0].surface in self._NAME_PREFIX_HEADS:
+            return False
+        if kind == "R" and getattr(getattr(tokens[-1], "feature", None), "pos1", None) == "接尾辞":
+            heads = [token.surface for token in tokens[:-1]]
+            common = self._memoized_term_common(heads)
+            if common is None or all(common.get(head) for head in heads):
+                return False
+        return kanji and known < len(tokens)
+
+    def _style_skipped_events(self, subs: Any) -> frozenset[int]:
+        """The ``id`` of each cue of a loaded file that the injected ``skip_style_lines`` names.
+
+        Asked once per file, and only of a file with more than one style: the
+        rule reads how the lines of a style are written as a whole. A test's
+        stand-in for a loaded file is left alone, as in ``_load_subs``.
+        """
+        if self._skip_style_lines is None or not isinstance(subs, pysubs2.SSAFile):
+            return frozenset()
+        events = [event for event in subs if getattr(event, "is_comment", None) is not True]
+        if len({event.style for event in events}) < 2:
+            return frozenset()
+        named = self._skip_style_lines([(event.style, self._clean_line_text(event.text)) for event in events])
+        return frozenset(id(event) for event, skip in zip(events, named, strict=True) if skip)
 
     def _build_line_state(
         self, text: str, start: float, end: float
@@ -1397,11 +2425,33 @@ class SubtitleParserService:
         locates these tokens in it.
         """
         stored_text, text = text, self._tokenizer_text(text)
+        if self._skip_line is not None and self._skip_line(text):
+            return (stored_text, [], [], start, end, end - start)
         tokenize_start = time.perf_counter()
         raw_tokens = list(self._tagger()(text))
         self._tokenize_time_s += time.perf_counter() - tokenize_start
         if self._token_post_pass is not None:
             raw_tokens = list(self._token_post_pass(raw_tokens, self._attest, self._form_lookup))
+        # Tagger corrections go on the raw stream: the sentence display is built
+        # from it, and a correction that re-cuts two tokens (自|分ち) would
+        # otherwise leave the raw and merged streams out of step for the line.
+        raw_tokens = retag_mistagged_tokens(raw_tokens, self._form_lookup, self._tagger())
+        raw_tokens = rejoin_contracted_adjectives(raw_tokens)
+        raw_tokens = rejoin_adjective_stem_cries(raw_tokens, self._tagger(), self._form_lookup)
+        raw_tokens = self._read_variants(text, raw_tokens)
+        raw_tokens = recut_unlisted_kanji_tokens(
+            text,
+            raw_tokens,
+            self._tagger(),
+            self._memoized_attest if self._attest is not None else None,
+            self._memoized_term_common,
+            self._term_rules_lookup,
+            self._card_front,
+            self._mining_base,
+        )
+        raw_tokens = reread_daku_tokens(raw_tokens)
+        raw_tokens = reread_omote_tokens(raw_tokens)
+        raw_tokens = reread_in_context(raw_tokens)
         merged_tokens = self._merge_compound_suffixes(raw_tokens)
         # Language-specific merge (ko: 공부 + 하 → 공부하다). Placed with the other
         # merge passes and gated on the same probe; no probe ⇒ no merge.
@@ -1430,6 +2480,37 @@ class SubtitleParserService:
         merged_tokens = attest_merged_readings(merged_tokens, self._reading_lookup)
         return (stored_text, raw_tokens, merged_tokens, start, end, end - start)
 
+    def _read_variants(self, text: str, raw_tokens: list) -> list:
+        """``read_variants`` with this parser's dictionary; without one the line stays as the tagger read it."""
+        if self._kana_attest_lookup is None:
+            return raw_tokens
+        return read_variants(text, raw_tokens, self._tagger(), self._variant_headword)
+
+    def _variant_headword(self, spelling: str) -> int:
+        """What the dictionary says of ``spelling``: 2 a real headword as written, 1 listed, 0 unknown.
+
+        A real headword has an entry with tags, or readings of its own; a row
+        without either is a search-only form (すごーい points at すごい), and a
+        kana string may be listed only as the reading of another spelling.
+        Without the entry lookup the two cannot be told apart, and a listed
+        spelling counts as a real headword: nothing listed is then re-read.
+        """
+        known = self._variant_headword_memo.get(spelling)
+        if known is None:
+            lookup = self._kana_attest_lookup
+            attested = lookup is not None and bool(lookup([spelling]).get(spelling))
+            if self._form_lookup is None:
+                known = 2 if attested else 0
+            else:
+                rows = self._form_lookup([spelling]).get(spelling, ())
+                readings = self._reading_lookup([spelling]).get(spelling) if self._reading_lookup is not None else None
+                real = bool(readings) or any(tags.strip() for _content, tags in rows)
+                known = 2 if real else int(bool(rows) or attested)
+            if len(self._variant_headword_memo) >= _FRONT_CACHE_CAP:
+                self._variant_headword_memo.clear()
+            self._variant_headword_memo[spelling] = known
+        return known
+
     @staticmethod
     def _iter_token_spans(text: str, tokens: list) -> Iterator[tuple[Any, int, int]]:
         """Single-source token-span locator (see morphology.iter_token_spans)."""
@@ -1457,7 +2538,21 @@ class SubtitleParserService:
         identically so the emitted highlight_end stays byte-identical between
         parse_subtitle_file and _with_index.
         """
+        if getattr(getattr(word_token, "feature", None), "written_base", None):
+            return self._spoken_idiom_highlight_end(text, raw_tokens, tok_start, tok_end, word_token)
         return find_highlight_end(text, raw_tokens, tok_start, tok_end, word_token)
+
+    @staticmethod
+    def _spoken_idiom_highlight_end(text: str, raw_tokens: list, tok_start: int, tok_end: int, word_token: Any) -> int:
+        """The highlight end of a join whose headword the line spells otherwise (腹減って for 腹が減る).
+
+        The matcher notes the base as written (腹減る, ``written_base``); the
+        line's text deinflects to that, never to the headword.
+        """
+        end, _chain = find_highlight_end_with_trace(
+            text, raw_tokens, tok_start, tok_end, word_token, additional_target=word_token.feature.written_base
+        )
+        return end
 
     def _emission_highlight_end(
         self, text: str, raw_tokens: list, tok_start: int, tok_end: int, word_token: Any
@@ -1468,7 +2563,18 @@ class SubtitleParserService:
         that differs from the orthBase. Emission and the whitelist rescue both
         resolve ``mined_form`` through it, so a rescued word's front is the one
         it is emitted with (rescued ⇒ forced in phase 2).
+
+        One line asks for the same token's end up to three times (the count
+        loop's cover, its card front, then the mining pass), so the ends of the
+        line in hand are kept: by the line's own raw-token list and text, and
+        by the token object, never across lines or parses.
         """
+        line = self._emission_end_line
+        if line[0] is not raw_tokens or line[1] != text:
+            line = self._emission_end_line = (raw_tokens, text, {})
+        known = line[2].get((tok_start, tok_end))
+        if known is not None and known[0] is word_token:
+            return known[1]
         highlight_end = self._find_highlight_end(text, raw_tokens, tok_start, tok_end, word_token)
         orth_base = self._mining_base(word_token)
         resolved_front = self._resolve_front(word_token, orth_base, text, tok_start, highlight_end)
@@ -1482,7 +2588,99 @@ class SubtitleParserService:
                 additional_target=resolved_front,
             )
             highlight_end = max(highlight_end, resolved_end)
+        highlight_end = self._chain_highlight_end(
+            text,
+            raw_tokens,
+            tok_start,
+            tok_end,
+            word_token,
+            stretched_highlight_end(text, highlight_end),
+            resolved_front if resolved_front != orth_base else None,
+        )
+        line[2][(tok_start, tok_end)] = (word_token, highlight_end)
         return highlight_end
+
+    def _chain_highlight_end(
+        self,
+        text: str,
+        raw_tokens: list,
+        tok_start: int,
+        tok_end: int,
+        word_token: Any,
+        front_end: int,
+        additional_target: str | None,
+    ) -> int:
+        """The end of the word's chain as a reader sees it, where it differs from ``front_end``.
+
+        ``front_end`` is the end the card front is resolved from (today's
+        window and table). The chain-end resolver
+        (``find_highlight_end_with_trace(chain_end=True)``) knows more about
+        where a chain stops: 食べて|よ ends before the particle. Every caller
+        resolves the front from the text up to the returned end, so an end
+        that would resolve another front is not taken: the resolver moves the
+        highlight and never the card.
+        """
+        feature = getattr(word_token, "feature", None)
+        if getattr(feature, "pos1", None) not in ("動詞", "形容詞", "感動詞"):
+            return self._suru_noun_highlight_end(text, raw_tokens, tok_start, tok_end, word_token, front_end)
+        if getattr(feature, "written_base", None):
+            return front_end  # a spoken idiom's end is the one of its written base
+        end, _chain = find_highlight_end_with_trace(
+            text, raw_tokens, tok_start, tok_end, word_token, additional_target=additional_target, chain_end=True
+        )
+        end = stretched_highlight_end(text, end)
+        if end == front_end:
+            return front_end
+        orth_base = self._mining_base(word_token)
+        if self._resolve_front(word_token, orth_base, text, tok_start, end) != self._resolve_front(
+            word_token, orth_base, text, tok_start, front_end
+        ):
+            return front_end
+        return end
+
+    def _suru_noun_highlight_end(
+        self, text: str, raw_tokens: list, tok_start: int, tok_end: int, word_token: Any, front_end: int
+    ) -> int:
+        """The bold of a noun that takes する runs through the する right after it (勉強|している, 返事|しない).
+
+        The noun with its する and that verb's chain is one unit and the card
+        is the noun: the bold ends where a card for that する would end
+        (``_emission_highlight_end``), and ``できる`` there is its potential
+        (勉強|できる). A particle between them leaves the bold on the noun
+        (勉強をしている: there する is the line's own verb and its own card).
+        Only the bold moves, never the card front.
+
+        The bold stays on the noun where the noun and its する chain are an
+        entry of their own (お願いします: that text is the other entry's, not
+        this card's), and where an auxiliary follows the chain's end directly:
+        the tagger cut the chain short there (してく|だ|せえ), so its end is no
+        unit end.
+        """
+        feature = getattr(word_token, "feature", None)
+        if getattr(feature, "pos1", None) != "名詞" or not text.startswith(_SURU_NOUN_TAIL_HEADS, tok_end):
+            return front_end
+        spans = [span for span in iter_token_spans(text, raw_tokens) if span[1] >= tok_end]
+        if not spans or spans[0][1] != tok_end:
+            return front_end
+        suru_token, suru_start, suru_end = spans[0]
+        if getattr(getattr(suru_token, "feature", None), "orthBase", None) not in ("する", "出来る", "できる"):
+            return front_end
+        if not self._takes_suru_before(word_token):
+            return front_end
+        end = self._emission_highlight_end(text, raw_tokens, suru_start, suru_end, suru_token)
+        if end <= front_end:
+            return front_end
+        after = next((tok for tok, start, _end in spans if start == end), None)
+        if getattr(getattr(after, "feature", None), "pos1", None) == "助動詞":
+            return front_end
+        if text[tok_start:end] in self._memoized_attest([text[tok_start:end]]):
+            return front_end
+        orth_base = self._mining_base(word_token)
+        if self._resolve_front(word_token, orth_base, text, tok_start, end) != self._resolve_front(
+            word_token, orth_base, text, tok_start, front_end
+        ):
+            return front_end
+        return end
 
     def _card_front(self, word_token: Any, text: str, tok_start: int, tok_end: int, raw_tokens: list) -> str:
         """The ``mined_form`` emission gives an included token: its card front.
@@ -1506,10 +2704,12 @@ class SubtitleParserService:
         resolved_front = self._resolve_front(word_token, orth_base, text, tok_start, highlight_end)
         front_overridden = resolved_front != orth_base
         mined = self._front_for(word_token, resolved_front, lemma)
+        mined, front_overridden = self._fold_katakana_native_front(word_token, text, tok_start, mined, front_overridden)
         return lemma, resolved_front, mined, front_overridden
 
     def _front_for(self, word_token: Any, front: str, lemma: str) -> str:
         """The card front the mined-form policy picks for ``word_token`` given its dictionary form."""
+        front = spoken_front(word_token, front)
         pronunciation = getattr(word_token.feature, "pron", "")
         if not isinstance(pronunciation, str):
             pronunciation = ""
@@ -1518,14 +2718,14 @@ class SubtitleParserService:
                 word_token.feature.pos1,
                 front,
                 lemma,
-                word_token.surface,
+                word_surface(word_token),
                 pronunciation=pronunciation,
             )
         return self._mined_form_policy.mined_form(
             word_token.feature.pos1,
             front,
             lemma,
-            word_token.surface,
+            word_surface(word_token),
             pronunciation,
         )
 
@@ -1578,7 +2778,7 @@ class SubtitleParserService:
                 if override != derived:
                     corrections[(tok_start, tok_end)] = override
                 continue
-            resolution = resolve_attested_reading(derived, self._attested_readings(mined))
+            resolution = resolve_attested_reading(derived, self._token_attested_readings(token, mined))
             if resolution.ambiguous:
                 self._ambiguous_readings.add(mined)
             elif resolution.reading is not None and resolution.reading != derived:
@@ -1736,7 +2936,7 @@ class SubtitleParserService:
                 override = resolve_reading_override(mined, expression_reading)
                 if override is not None:
                     # unidic-lite misreads this spelling in every context (一日→ツイタチ,
-                    # 仏→フツ, マズい→マジイ, 込む→ゴム). Take the curated reading and
+                    # 仏→フツ, 不味い→マジイ, 込む→ゴム). Take the curated reading and
                     # regenerate ruby from it — a stale per-token furigana would
                     # contradict the corrected reading field (and the corrected value
                     # flows on to the word reading and lemma_reading below).
@@ -1783,7 +2983,7 @@ class SubtitleParserService:
                 # イウ); an isolated re-tokenize of 言う picks ユウ, 得る ウル.
                 own_base_reading = self._own_base_reading(word_token, mined)
                 if override is not None:
-                    # Inflected misread spelling (マズかった→mined マズい→まじい,
+                    # Inflected misread spelling (不味かった→mined 不味い→まじい,
                     # 込んだ→mined 込む→ごむ): apply the curated reading and regenerate
                     # ruby from it, mirroring the mined==surface branch above.
                     expression_reading = override
@@ -1813,7 +3013,7 @@ class SubtitleParserService:
             if not reading_overridden and not isinstance(word_token, SyntheticToken):
                 resolution = resolve_attested_reading(
                     expression_reading,
-                    self._attested_readings(mined),
+                    self._token_attested_readings(word_token, mined),
                 )
                 if resolution.ambiguous:
                     self._ambiguous_readings.add(mined)
@@ -1836,9 +3036,15 @@ class SubtitleParserService:
             # most verb/adjective tokens ``mined`` (orthBase) equals the lemma,
             # so reuse the value; a kanji-variant divergence (乞う vs 請う)
             # recomputes the lemma's reading like the surface-mined case. On a curated
-            # reading override the lemma spelling (マズい→不味い) reads the SAME wrong
+            # reading override the lemma spelling (オマエ→御前) reads the SAME wrong
             # value in isolation, so reuse the corrected reading rather than recompute.
-            lemma_reading = expression_reading if (mined == lemma or reading_overridden) else self._reading(lemma)
+            # A recomputed lemma reading takes the curated table too: a kana front
+            # reads as itself, but its lemma (マズい → 不味い) is still misread.
+            if mined == lemma or reading_overridden:
+                lemma_reading = expression_reading
+            else:
+                lemma_reading = self._reading(lemma)
+                lemma_reading = resolve_reading_override(lemma, lemma_reading) or lemma_reading
             # Same recovery for the lemma fallback used by audio and pitch: a
             # kanji-variant lemma the tokenizer cannot read gets its unique attested
             # reading, or stays on the surface fallback.
@@ -1895,67 +3101,114 @@ class SubtitleParserService:
             morph=_token_morph(word_token),
         )
 
-    def _emit_line_words_and_index(
-        self,
-        line_state: tuple[str, list[Any], list[Any], float, float, float],
-        seen_mined_forms: set[str] | None,
-        *,
-        collect_index: bool,
-        rejects: dict[str, NotMinedReason] | None = None,
-    ) -> tuple[list[TokenizedWord], LineLemmas | None]:
-        """Emit one line's deduped words plus its optional per-line lemma index.
+    def _included_tokens(
+        self, text: str, raw_tokens: list, merged_tokens: list, rejects: dict[str, NotMinedReason] | None
+    ) -> tuple[list, list[tuple[int, int, int]]]:
+        """The line's mined tokens and their ``(start, end, highlight_end)`` spans.
 
-        Returns ``(line_words, line_lemmas)``. ``line_words`` is the list of
-        ``TokenizedWord`` objects emitted from this line, mined_form-deduped
-        against ``seen_mined_forms`` (first occurrence across the whole file
-        wins). The per-line ``line_lemmas`` index stays lemma-keyed (the i+1
-        filter counts distinct lemmas, not card fronts).
-        ``line_lemmas`` is the line's ``LineLemmas`` index entry when
-        ``collect_index`` is set — or ``None`` when ``collect_index`` is set but
-        the line has zero content lemmas (skipped, so it returns ``([], None)``),
-        or whenever ``collect_index`` is unset. ``collect_index`` gates exactly
-        the index-only extras: ``lemma_first_span``, the zero-content-lemma line
-        skip, and the ``LineLemmas`` build; word emission is unaffected.
+        Spans come from the shared locator — same offset and drop rule as
+        parse_subtitle_file (Issue #20 / T-38, see _iter_token_spans). The
+        highlight end is computed once per token here and reused by the
+        emission pass, so parse_subtitle_file and _with_index stay
+        output-identical. A token inside the previous mined word's highlight
+        is a piece of its chain and is not mined (``_chain_cover``).
+
+        ``parse_text_units`` computes it before the emission and hands it over
+        (``_handed_included``, the same line's lists and ``rejects``).
         """
-        sentence, raw_tokens, merged_tokens, start_time, end_time, duration = line_state
-        # Offsets come from the line the tagger read; they slice ``sentence``
-        # unchanged (same length), which is what the card and the index store.
-        text = self._tokenizer_text(sentence)
-
-        # First pass: collect every content-word lemma/token on this line.
-        # _should_include_word handles particle/aux/proper-noun filtering.
-        # When collecting the index we also record (surface, start, end) for the
-        # FIRST occurrence of each content lemma — the i+1 filter uses this to
-        # re-bold against the swapped-in line.
-        line_lemmas: set[str] = set()
+        handed = self._handed_included
+        if (
+            handed is not None
+            and handed[0] == text
+            and handed[1] is raw_tokens
+            and handed[2] is merged_tokens
+            and handed[3] is rejects
+        ):
+            self._handed_included = None
+            return handed[4]
         included_tokens: list = []
         included_spans: list[tuple[int, int, int]] = []
-        lemma_first_span: dict[str, tuple[str, int, int, int]] = {}
-        # Spans come from the shared locator — same offset and drop rule as
-        # parse_subtitle_file (Issue #20 / T-38, see _iter_token_spans).
+        covered_to = 0
         for word_token, tok_start, tok_end in self._iter_token_spans(text, merged_tokens):
             if not self._mine_token(word_token, text, tok_start, tok_end, merged_tokens, raw_tokens, rejects=rejects):
                 continue
-            lemma_here = self._extract_lemma(word_token)
-            line_lemmas.add(lemma_here)
-            included_tokens.append(word_token)
-            # Computed once per token here and reused by the second pass, so
-            # parse_subtitle_file and _with_index stay output-identical.
             highlight_end = self._emission_highlight_end(text, raw_tokens, tok_start, tok_end, word_token)
+            cover = self._chain_cover(covered_to, text, raw_tokens, tok_start, tok_end, word_token, highlight_end)
+            if cover is None:
+                continue
+            covered_to = cover
+            self._stop_before_join(text, included_tokens, included_spans, word_token, tok_start)
+            included_tokens.append(word_token)
             included_spans.append((tok_start, tok_end, highlight_end))
-            if collect_index:
-                # Surfaces are slices of the stored line, as _emit_word's are.
-                lemma_first_span.setdefault(
-                    lemma_here, (sentence[tok_start:tok_end], tok_start, tok_end, highlight_end)
-                )
+        return included_tokens, included_spans
 
-        # A line with zero content words can never be i+1 — skip it from the
-        # index entirely. (Word emission is also skipped trivially.)
-        if collect_index and not line_lemmas:
-            return [], None
+    def _stop_before_join(
+        self, text: str, included_tokens: list, included_spans: list[tuple[int, int, int]], word_token, tok_start: int
+    ) -> None:
+        """End the previous word's highlight where a joined entry mined after it starts.
 
+        A row that opens on a token of the verb's chain (泣き|そう|に|なっ|た →
+        泣く + そうになる, 認め|ざる|を|えない → 認める + ざるをえない) would
+        otherwise leave that token in two highlights. Only the highlight moves:
+        where the shorter end resolves another card front, the end stays.
+        """
+        if not included_spans or not getattr(word_token, "compound", False):
+            return
+        prev_start, prev_end, prev_highlight = included_spans[-1]
+        if not prev_end <= tok_start < prev_highlight:
+            return
+        prev_token = included_tokens[-1]
+        front = self._resolve_word_identity(prev_token, text, prev_start, prev_highlight)[2]
+        if self._resolve_word_identity(prev_token, text, prev_start, tok_start)[2] == front:
+            included_spans[-1] = (prev_start, prev_end, tok_start)
+
+    def _chain_cover(
+        self,
+        covered_to: int,
+        text: str,
+        raw_tokens: list,
+        tok_start: int,
+        tok_end: int,
+        word_token: Any,
+        highlight_end: int | None = None,
+    ) -> int | None:
+        """How far the line's highlights reach once this mined token is taken, or ``None`` when it is no word here.
+
+        A token that lies wholly inside the previous mined word's highlight is
+        a piece of that word's chain: the 貰え of 信じて貰えなかった, the 過ぎ of
+        買い過ぎた, the 欲しい of 教えて欲しい. The reader sees one highlighted
+        word, so the piece is neither mined nor counted: all three loops over
+        ``_mine_token`` call this, with ``covered_to`` 0 at the start of a line
+        (T-38). A token that only starts inside (the やだ after 死んじゃや) stays
+        a word.
+
+        Only a verb or an adjective has a chain, and a noun the する after it
+        (``_suru_noun_highlight_end``), so the count loops, which have no
+        highlight end at hand, compute it for those alone.
+        """
+        if tok_end <= covered_to:
+            return None
+        pos1 = getattr(getattr(word_token, "feature", None), "pos1", None)
+        if pos1 not in ("動詞", "形容詞") and not (pos1 == "名詞" and text.startswith(_SURU_NOUN_TAIL_HEADS, tok_end)):
+            return max(covered_to, tok_end)
+        if highlight_end is None:
+            highlight_end = self._emission_highlight_end(text, raw_tokens, tok_start, tok_end, word_token)
+        return max(covered_to, highlight_end)
+
+    def _line_display(
+        self,
+        text: str,
+        raw_tokens: list,
+        merged_tokens: list,
+        included_tokens: list,
+        included_spans: list[tuple[int, int, int]],
+    ) -> tuple[list, list[str | None]]:
+        """The line's sentence display stream, and each included token's prefetched card front.
+
+        A synthetic compound's front is ``None``: it was attested in
+        _build_line_state.
+        """
         # Probe real-token card fronts as one exact-headword batch per line.
-        # Synthetic compounds were already attested in _build_line_state.
         mined_forms: list[str | None] = []
         for word_token, (tok_start, _, highlight_end) in zip(
             included_tokens,
@@ -1974,10 +3227,10 @@ class SubtitleParserService:
             mined_forms.append(mined)
         self._prefetch_attested_readings([mined for mined in mined_forms if mined is not None])
 
-        # Compute sentence-level furigana/reading ONCE for this line, from the
-        # shared display stream (attested-compound override + honorific-kinship
-        # pass; see _build_display_tokens). Surfaces are unchanged, so
-        # span/offset math is unaffected.
+        # The sentence-level furigana/reading come from the shared display
+        # stream (attested-compound override + honorific-kinship pass; see
+        # _build_display_tokens). Surfaces are unchanged, so span/offset math
+        # is unaffected.
         display_tokens = self._build_display_tokens(text, raw_tokens, merged_tokens)
         display_tokens = self._apply_single_token_sentence_attestation(
             text,
@@ -1986,6 +3239,118 @@ class SubtitleParserService:
             included_spans,
             mined_forms,
         )
+        return display_tokens, mined_forms
+
+    def sentence_display_tokens(self, sentence: str) -> list:
+        """The token stream a stored line's sentence furigana and kana reading are built from.
+
+        ``sentence`` is one stored line (a ``parse_raw_entries`` cue text). The
+        stream is the one mining builds the line's card fields from, so a line
+        annotated again later (a line expansion, the ``--api`` word on its
+        line, a swapped sentence's bold) reads as its card does, with every
+        tagger correction and reading override.
+
+        Memoised per parse (``_remember_display``): the Word Curator asks once
+        per (word, line), so a line holding k candidate words was rebuilt k
+        times (a novel: 25,841 rebuilds of 6,421 lines, ~57 s). Each call gets
+        a new list; the tokens in it are shared between calls.
+        """
+        self._require_engine()
+        known = self._display_tokens_memo.get(sentence)
+        if known is not None:
+            return list(known)
+        _stored, raw_tokens, merged_tokens, *_ = self._build_line_state(sentence, 0.0, 0.0)
+        text = self._tokenizer_text(sentence)
+        included_tokens, included_spans = self._included_tokens(text, raw_tokens, merged_tokens, None)
+        display_tokens, _ = self._line_display(text, raw_tokens, merged_tokens, included_tokens, included_spans)
+        self._remember_display(sentence, display_tokens)
+        return list(display_tokens)
+
+    def _remember_display(self, sentence: str, display_tokens: list) -> None:
+        """Keep ``sentence``'s display stream until the next parse resets the caches (up to ``_DISPLAY_MEMO_CAP``).
+
+        Exact because the stream is a pure function of the line within one cache
+        epoch (audited 2026-11-28; re-audit before adding state the chain reads):
+        - the engine (``self.tagger``) is re-acquired for the same language after
+          ``release_tagger``, and a doc its ``prefetch`` made equals a lone call's;
+        - ``_mine_interjections``/``_mine_te_auxiliaries``/``_mine_person_names``
+          are set in ``__init__`` and are ``PARSE_RELEVANT_CONFIG_FIELDS`` (a new
+          parser per value); the whitelist (``_force_include``) loads once per run;
+          ``_file_name_list`` feeds only the subtitle name pass, which this chain
+          never runs; ``_common_aware`` is a fixed property of the chain;
+        - every other attribute read is a memo of an injected lookup (each entry
+          is what the lookup answers), ``_emission_end_line`` (keyed by the token
+          list's identity) or ``_handed_included`` (``None`` outside one
+          ``parse_text_units`` line);
+        - its one write that is read back, ``_ambiguous_readings.add``, feeds
+          only ``ambiguous_reading_count``, which the processor reports straight
+          after the parse, before any curator, i+1 or expansion call (so a hit
+          that skips the add, even of a front author ruby discarded, changes
+          nothing anyone reads).
+        Consumers only read the tokens: ``WordFilterService._annotation_tokens``
+        flattens them into the furigana, reading and bold generators.
+        """
+        memo = self._display_tokens_memo
+        if len(memo) < _DISPLAY_MEMO_CAP:
+            memo.setdefault(sentence, display_tokens)
+
+    def _emit_line_words_and_index(
+        self,
+        line_state: tuple[str, list[Any], list[Any], float, float, float],
+        seen_mined_forms: set[str] | None,
+        *,
+        collect_index: bool,
+        rejects: dict[str, NotMinedReason] | None = None,
+        remember_display: bool = False,
+    ) -> tuple[list[TokenizedWord], LineLemmas | None]:
+        """Emit one line's deduped words plus its optional per-line lemma index.
+
+        Returns ``(line_words, line_lemmas)``. ``line_words`` is the list of
+        ``TokenizedWord`` objects emitted from this line, mined_form-deduped
+        against ``seen_mined_forms`` (first occurrence across the whole file
+        wins). The per-line ``line_lemmas`` index stays lemma-keyed (the i+1
+        filter counts distinct lemmas, not card fronts).
+        ``line_lemmas`` is the line's ``LineLemmas`` index entry when
+        ``collect_index`` is set — or ``None`` when ``collect_index`` is set but
+        the line has zero content lemmas (skipped, so it returns ``([], None)``),
+        or whenever ``collect_index`` is unset. ``collect_index`` gates exactly
+        the index-only extras: ``lemma_first_span``, the zero-content-lemma line
+        skip, and the ``LineLemmas`` build; word emission is unaffected.
+        ``remember_display`` keeps the line's display stream for
+        ``sentence_display_tokens`` (``parse_text_units`` only: see there).
+        """
+        sentence, raw_tokens, merged_tokens, start_time, end_time, duration = line_state
+        # Offsets come from the line the tagger read; they slice ``sentence``
+        # unchanged (same length), which is what the card and the index store.
+        text = self._tokenizer_text(sentence)
+
+        # First pass: collect every content-word lemma/token on this line.
+        # _should_include_word handles particle/aux/proper-noun filtering.
+        # When collecting the index we also record (surface, start, end) for the
+        # FIRST occurrence of each content lemma — the i+1 filter uses this to
+        # re-bold against the swapped-in line.
+        included_tokens, included_spans = self._included_tokens(text, raw_tokens, merged_tokens, rejects)
+        line_lemmas: set[str] = set()
+        lemma_first_span: dict[str, tuple[str, int, int, int]] = {}
+        for word_token, (tok_start, tok_end, highlight_end) in zip(included_tokens, included_spans, strict=True):
+            lemma_here = self._extract_lemma(word_token)
+            line_lemmas.add(lemma_here)
+            if collect_index:
+                # Surfaces are slices of the stored line, as _emit_word's are.
+                lemma_first_span.setdefault(
+                    lemma_here, (sentence[tok_start:tok_end], tok_start, tok_end, highlight_end)
+                )
+
+        # A line with zero content words can never be i+1 — skip it from the
+        # index entirely. (Word emission is also skipped trivially.)
+        if collect_index and not line_lemmas:
+            return [], None
+
+        display_tokens, mined_forms = self._line_display(
+            text, raw_tokens, merged_tokens, included_tokens, included_spans
+        )
+        if remember_display:
+            self._remember_display(sentence, display_tokens)
         if self._sentence_annotation:
             sentence_furigana = generate_furigana_from_tokens(display_tokens, text=text)
             sentence_reading = generate_reading_from_tokens(display_tokens)
@@ -2051,6 +3416,7 @@ class SubtitleParserService:
         subtitle_offset: float | None = None,
         *,
         encodings: tuple[str, ...] | None = None,
+        translation: bool = False,
     ) -> list[tuple[float, float, str]]:
         """Parse subtitle file and return raw timing entries without tokenization.
 
@@ -2064,6 +3430,10 @@ class SubtitleParserService:
                 mining language's own ladder; a caller whose file is not in
                 that language passes ``encodings=()`` to skip the ladder and
                 rely on the BOM and charset detection instead.
+            translation: The file is a translation track, not the mining
+                language: its lines skip the mining language's other-script
+                gate (the regex filter still runs), so a kana-only line of a
+                Japanese translation survives a Chinese run.
 
         Returns:
             List of (start_seconds, end_seconds, text) tuples
@@ -2080,7 +3450,7 @@ class SubtitleParserService:
             # Skip ASS/SSA Comment events (same guard as _iter_parsed_lines).
             if getattr(line, "is_comment", None) is True:
                 continue
-            text = self._clean_line_text(line.text)
+            text = self._clean_line_text(line.text, translation=translation)
             if not text:
                 continue
             # The same rule, on the same file timeline, as _iter_parsed_lines.
@@ -2201,7 +3571,9 @@ class SubtitleParserService:
             # Reading→Subtitles per-cue cleanup remains here for synthetic
             # ReadingUnit callers and is idempotent when the loader already
             # stripped the cue.
-            text = self._apply_text_filter(strip_inline_annotations(text))
+            text = strip_inline_annotations(text)
+            if not self._skips_as_written(text):
+                text = self._apply_text_filter(text)
         return text
 
     def reading_entries(
@@ -2221,6 +3593,15 @@ class SubtitleParserService:
             if text:
                 entries.append((float(unit.index), float(unit.index), text))
         return entries
+
+    def _unit_sentences(
+        self, units: Sequence[ReadingUnit], subtitle_cleanup: bool
+    ) -> Iterator[tuple[ReadingUnit, str]]:
+        """Each unit with its :meth:`reading_sentence`, one at a time; a unit the cleanup empties is left out."""
+        for unit in units:
+            text = self.reading_sentence(unit.text, subtitle_cleanup=subtitle_cleanup)
+            if text:
+                yield unit, text
 
     def parse_text_units(
         self,
@@ -2307,26 +3688,36 @@ class SubtitleParserService:
 
         author_ruby = get_profile(self._tagger_language).takes_author_ruby
 
-        for unit in units:
-            # The card sentence; tokenized as _tokenizer_text(text): the same
-            # string for Japanese, the no-break spaces folded for every other
-            # language (one character for one, so offsets carry over), as on the
-            # subtitle path.
-            text = self.reading_sentence(unit.text, subtitle_cleanup=subtitle_cleanup)
-            if not text:
-                continue
-            # Dummy timing: the index is both start and end (duration 0.0). No
-            # re-windowing exists — the normalized unit text is the card sentence.
-            line_state = self._build_line_state(text, float(unit.index), float(unit.index))
-            _text, raw_tokens, merged_tokens, *_ = line_state
-            text = self._tokenizer_text(text)
+        # The card sentence of each unit; tokenized as _tokenizer_text(text): the
+        # same string for Japanese, the no-break spaces folded for every other
+        # language (one character for one, so offsets carry over), as on the
+        # subtitle path. A batching engine (spaCy, Kiwi) tags them a chunk ahead,
+        # as _iter_parsed_lines does.
+        batch = self._batch_tagger() if units else None
+        sentences: Iterable[tuple[ReadingUnit, str]] = self._unit_sentences(units, subtitle_cleanup)
+        chunks: dict[int, list[str]] = {}
+        if batch is not None:
+            sentences = list(sentences)
+            chunks = self._prefetch_chunks([text for _unit, text in sentences])
+        try:
+            for position, (unit, text) in enumerate(sentences):
+                if batch is not None and position in chunks:
+                    batch.prefetch(chunks[position])
+                # Dummy timing: the index is both start and end (duration 0.0). No
+                # re-windowing exists — the normalized unit text is the card sentence.
+                line_state = self._build_line_state(text, float(unit.index), float(unit.index))
+                _text, raw_tokens, merged_tokens, *_ = line_state
+                text = self._tokenizer_text(text)
 
-            # Count through the SAME locator as the mining loop below (and
-            # count_fronts): a token mining drops (find == -1) is counted
-            # nowhere it is not mined, or the preview over-promises (T-38 — see
-            # _iter_token_spans for the drop-rule rationale).
-            for token, tok_start, tok_end in self._iter_token_spans(text, merged_tokens):
-                if self._mine_token(token, text, tok_start, tok_end, merged_tokens, raw_tokens):
+                # Count through the SAME locator as the mining loop below (and
+                # count_fronts): a token mining drops (find == -1) is counted
+                # nowhere it is not mined, or the preview over-promises (T-38 — see
+                # _iter_token_spans for the drop-rule rationale).
+                # The emission mines the same tokens (a piece of the previous word's chain is
+                # neither mined nor counted): its _included_tokens is computed once, here, and
+                # handed to it (_handed_included).
+                included = self._included_tokens(text, raw_tokens, merged_tokens, rejects)
+                for token, (tok_start, tok_end, _highlight_end) in zip(*included, strict=True):
                     key = (
                         self._extract_lemma(token)
                         if count_by_lemma
@@ -2334,17 +3725,32 @@ class SubtitleParserService:
                     )
                     counts[key] += 1
 
-            line_words, line_lemmas_entry = self._emit_line_words_and_index(
-                line_state, seen_mined_forms, collect_index=want_line_index, rejects=rejects
-            )
-            unit_ruby = getattr(unit, "ruby", ())
-            if author_ruby and unit_ruby:
-                # The author's reading settles a reading the dictionary left ambiguous.
-                for front in apply_author_ruby(line_words, unit_ruby):
-                    self._ambiguous_readings.discard(front)
-            all_words.extend(line_words)
-            if line_lemmas_entry is not None:
-                line_index.append(line_lemmas_entry)
+                self._handed_included = (text, raw_tokens, merged_tokens, rejects, included)
+                try:
+                    # remember_display: the stream equals sentence_display_tokens(text) (the same chain
+                    # on the same string), so the curator's later calls on this line cost nothing. Not
+                    # on the subtitle path: its lines carry the file-level name pass, which
+                    # sentence_display_tokens does not run.
+                    line_words, line_lemmas_entry = self._emit_line_words_and_index(
+                        line_state,
+                        seen_mined_forms,
+                        collect_index=want_line_index,
+                        rejects=rejects,
+                        remember_display=True,
+                    )
+                finally:
+                    self._handed_included = None
+                unit_ruby = getattr(unit, "ruby", ())
+                if author_ruby and unit_ruby:
+                    # The author's reading settles a reading the dictionary left ambiguous.
+                    for front in apply_author_ruby(line_words, unit_ruby):
+                        self._ambiguous_readings.discard(front)
+                all_words.extend(line_words)
+                if line_lemmas_entry is not None:
+                    line_index.append(line_lemmas_entry)
+        finally:
+            if batch is not None:
+                batch.discard_prefetch()
 
         fronts = seen_mined_forms if seen_mined_forms is not None else {word.mined_form for word in all_words}
         self.last_parse_rejects = _unmined_rejects(rejects, fronts)
@@ -2402,8 +3808,13 @@ class SubtitleParserService:
             # reported occurrence count over-promises (T-38). The cursor+find
             # and drop-rule rationale lives on _iter_token_spans; do not
             # inline a divergent copy here.
+            covered_to = 0
             for token, tok_start, tok_end in self._iter_token_spans(text, merged_tokens):
                 if self._mine_token(token, text, tok_start, tok_end, merged_tokens, raw_tokens):
+                    cover = self._chain_cover(covered_to, text, raw_tokens, tok_start, tok_end, token)
+                    if cover is None:
+                        continue  # a piece of the previous word's chain: not mined, so not counted
+                    covered_to = cover
                     key = (
                         self._card_front(token, text, tok_start, tok_end, raw_tokens)
                         if by_front
@@ -2487,9 +3898,12 @@ class SubtitleParserService:
     def _merge_compound_suffixes(self, tokens: list) -> list:
         """Run all compound-merge passes (see morphology.merge_compound_suffixes).
 
-        Threads the per-instance memoized attest probe: with an offline dict the
-        junk-prone noun-suffix/prefix passes are attested-or-bail gated; ``None``
+        Threads the per-instance memoized attest probe: with
+        an offline dict the junk-prone noun-suffix/prefix passes are
+        attested-or-bail gated; ``None``
         (no dict) leaves them ungated — output byte-identical to pre-gate.
+        The tokens are already tagger-corrected (``_build_line_state``), so no
+        form lookup is handed on: the pass's own correction step finds nothing.
         """
         return merge_compound_suffixes(tokens, attest=self._attest)
 
@@ -2533,20 +3947,41 @@ class SubtitleParserService:
             return orth_base
         if orth_base != extract_orth_base(word_token):
             return orth_base
+        if (request := self._kanji_request_front(word_token, orth_base)) is not None:
+            return request
         # The inflected span the resolver deinflects: the token surface plus its
         # rightward highlight extension (感じた), or the bare surface when it did
         # not extend (感じ before a noun) — run either way, else 感じ-before-a-noun
         # keeps the archaic 感ずる.
-        inflected_surface = text[tok_start:highlight_end]
+        inflected_surface = chain_spelling(
+            shadow_span(word_token, text, tok_start, highlight_end), len(word_surface(word_token))
+        )
         ctype = getattr(feature, "cType", None)
-        key = (inflected_surface, orth_base, ctype if isinstance(ctype, str) else "")
+        # A godan imperative (持て, 従え) is never an -eru verb: its e-stem spelling
+        # is also the stem of the attested ichidan 持てる/従える, which shares the
+        # longer prefix and would win the resolver's rank. The tagger's 命令形
+        # already names the verb, so the resolver is skipped for it. Only for a
+        # verb the dictionary has: the tagger also reads a line-final ichidan
+        # stem (仲間に引き入れ) as the imperative of a godan verb that does not
+        # exist (引き入る), and the resolver finds 引き入れる for that.
+        godan_imperative = _is_godan_imperative(feature) and self._godan_verb_exists(orth_base)
+        # A godan passive (刺さ|れ|た) is never the -aru verb 刺さる whose potential
+        # spells 刺される: that one candidate is taken out of the resolver's pool.
+        passive_aru = _godan_passive_aru_verb(word_token, inflected_surface)
+        key = (inflected_surface, orth_base, ctype if isinstance(ctype, str) else "", godan_imperative, passive_aru)
         cached = self._front_cache.get(key)
         if cached is None:
-            cached = resolve_dictionary_form(
-                inflected_surface,
-                orth_base,
-                self._term_rules_lookup,
-                self._memoized_term_common,
+            cached = (
+                orth_base
+                if godan_imperative
+                else resolve_dictionary_form(
+                    inflected_surface,
+                    orth_base,
+                    self._term_rules_lookup,
+                    self._memoized_term_common,
+                    excluded=passive_aru,
+                    kana_lookup=self._kana_attest_lookup,
+                )
             )
             # The deinflection resolver only rewrites じる/ずる (and leaves every
             # other form == orth_base). Where it made no change, run the
@@ -2560,11 +3995,32 @@ class SubtitleParserService:
             # untouched (ヤル) folds to its common hiragana headword (やる) — its
             # equal lForm/kanaBase readings keep both seams above from firing.
             if cached == orth_base:
-                cached = self._fold_katakana_verb_front(orth_base)
+                verb_lemma = extract_lemma(word_token) if getattr(feature, "pos1", None) == "動詞" else None
+                cached = self._fold_katakana_verb_front(orth_base, verb_lemma)
             if len(self._front_cache) >= _FRONT_CACHE_CAP:
                 self._front_cache.clear()
             self._front_cache[key] = cached
         return cached
+
+    def _godan_verb_exists(self, orth_base: str) -> bool:
+        """Whether the dictionary has *orth_base*; True with no dictionary wired (nothing to ask)."""
+        return self._attest is None or orth_base in self._attest([orth_base])
+
+    def _kanji_request_front(self, word_token, orth_base: str) -> str | None:
+        """下さい, the request, as its own card front (待って下さい, 水を下さい), or None.
+
+        The kana ください is one token and a grammar row of the kana word list,
+        carded ください. The kanji spelling is to the tagger the imperative of
+        下さる and was carded 下さる, a verb the line does not use as one: the
+        dictionary lists the request under 下さい. Only the imperative: the
+        下さい of 下さいます is the verb's stem. With Mine grammar points off the
+        kana row is not mined, and the kanji spelling keeps its verb.
+        """
+        if not self._grammar_points or orth_base != "下さる" or word_token.surface != "下さい":
+            return None
+        if not _is_godan_imperative(getattr(word_token, "feature", None)):
+            return None
+        return "下さい" if "下さい" in self._memoized_attest(["下さい"]) else None
 
     def _attest_or_remap_front(self, word_token, orth_base: str) -> str:
         """Remap a non-attested derived 動詞/形容詞 front to its attested lemma.
@@ -2605,10 +4061,21 @@ class SubtitleParserService:
         prove divergence, so the front is conservatively kept. Attestation is
         memoized via the shared ``_memoized_attest`` probe.
         """
+        feature = getattr(word_token, "feature", None)
+        if getattr(feature, "pos1", None) == "動詞" and not _is_pure_hiragana(orth_base):
+            # A short causative is its own -す lexeme to UniDic (行かさ|れ|た: lemma
+            # and orthBase 行かす), which no dictionary has: card the base verb in
+            # the line's spelling. An attested -asu verb (聞かす, 驚かす) stays.
+            bases = short_causative_bases(orth_base)
+            if bases:
+                attested = self._memoized_attest([orth_base, *bases])
+                if orth_base not in attested:
+                    for base in bases:
+                        if base in attested:
+                            return base
         lemma = extract_lemma(word_token)
         if not lemma or lemma == orth_base:
             return orth_base
-        feature = getattr(word_token, "feature", None)
         l_form = getattr(feature, "lForm", None)
         kana_base = getattr(feature, "kanaBase", None)
         if not isinstance(l_form, str) or not isinstance(kana_base, str):
@@ -2617,7 +4084,18 @@ class SubtitleParserService:
             return orth_base
         if katakana_to_hiragana(l_form) == katakana_to_hiragana(kana_base):
             # Equal-reading okurigana variant: preserve the source orthography.
-            return orth_base
+            return self._kana_part_front(orth_base, lemma)
+        if getattr(feature, "pos1", None) == "動詞" and not _is_pure_hiragana(orth_base):
+            # A potential whose lemma is spelled otherwise (帰れる → 返る, やり直せる
+            # → 遣り直す) folds on its own stem (帰る, やり直す), never the lemma's
+            # kanji; an attested potential spelling (近づける) is a real word and stays.
+            # A kana spelling is left alone: the exact-headword probe cannot see
+            # that いれる (淹れる), もてる or ほれる are words the tagger misread.
+            fold = source_spelling_fold(orth_base, l_form, kana_base)
+            if fold is not None:
+                attested = self._memoized_attest([orth_base, fold])
+                if orth_base not in attested and fold in attested:
+                    return fold
         if not _differs_by_okurigana_only(orth_base, lemma):
             # Kanji differs ⇒ unidic lemma canonicalization onto a homograph
             # (帰れる→返る, 殺る→遣る): never let it swap the card front's kanji.
@@ -2629,7 +4107,41 @@ class SubtitleParserService:
             return orth_base  # no attested target to remap onto
         return lemma
 
-    def _fold_katakana_verb_front(self, orth_base: str) -> str:
+    def _kana_part_front(self, orth_base: str, lemma: str) -> str:
+        """The lemma for a front that writes part of the word in kana and no dictionary lists.
+
+        つみ上げる is 積み上げる with its first kanji in kana. The two read the same,
+        so ``_attest_or_remap_front`` keeps the source spelling, but no dictionary
+        has that spelling as a headword: the card misses the exact-term lookups
+        and is filed apart from the 積み上げる card. The lemma is taken only when
+
+        * it holds every kanji of ``orth_base`` in order and at least one more.
+          An okurigana variant (変る for 変わる) adds no kanji and keeps the
+          source spelling whatever the dictionary lists (Issue #19/#5), and a
+          lemma written with other kanji (とり換える, lemma 取り替える) is never taken;
+        * the rest of ``orth_base`` is hiragana. A katakana part is a spelling
+          choice of its own, and its lemma is often a rare kanji form
+          (ブッ飛ばす, lemma 打っ飛ばす);
+        * the dictionary does not attest ``orth_base`` (やり直す, ぶち壊す stay);
+        * the dictionary attests the lemma.
+        """
+        own = [ch for ch in orth_base if "一" <= ch <= "鿿"]
+        theirs = [ch for ch in lemma if "一" <= ch <= "鿿"]
+        if (
+            not own
+            or len(theirs) <= len(own)
+            or not _is_pure_hiragana("".join(ch for ch in orth_base if ch not in own))
+        ):
+            return orth_base
+        rest = iter(theirs)
+        if not all(ch in rest for ch in own):
+            return orth_base
+        attested = self._memoized_attest([orth_base, lemma])
+        if orth_base in attested or lemma not in attested:
+            return orth_base
+        return lemma
+
+    def _fold_katakana_verb_front(self, orth_base: str, lemma: str | None = None) -> str:
         """Fold an all-katakana verb orthBase to its common hiragana headword.
 
         unidic-lite tags a katakana-written verb spelling (ヤル for やる) with its
@@ -2651,16 +4163,22 @@ class SubtitleParserService:
           so the gate never fires — its orthBase is the correct card front and is
           kept untouched.
         * the offline dictionary does NOT attest the katakana ``orth_base`` as a
-          term (exact headword, no folding). An attested katakana verb is a real
-          word and is KEPT — attestation, not a fold table, decides.
-        * the dictionary DOES attest the hiragana fold as a term AND a
-          commonness-aware dict tags it common. Never fold onto an unattested or
-          rare/wrong target; a chain with no commonness-aware dict (probe returns
-          ``None``) cannot prove commonness, so the fold safe-degrades to keeping
-          ``orth_base`` (byte-identical to pre-fold — the U11 degrade contract).
+          verb (exact headword with verb rules). An attested katakana verb (イク)
+          is a real word and is KEPT — attestation, not a fold table, decides. A
+          katakana entry of another part of speech does not keep it: フル is the
+          adjective 'full', never the verb of フラれた. With no rules-aware probe
+          wired, any attestation keeps it.
+        * and EITHER the dictionary attests the hiragana fold as a term that a
+          commonness-aware dict tags common (ヤル → やる; a chain with no aware
+          dict cannot prove commonness), OR the tagger's ``lemma`` is attested
+          with the fold as its reading (フル, lemma 振る read ふる; ツク, lemma 付く):
+          the hiragana front then follows that lemma for its definition. Never
+          fold onto a reading nothing attests.
 
-        Only ``ヤル`` reaches this gate in both mining corpora (blast radius 1);
-        the guards keep it that way for any future all-katakana verb orthBase.
+        ``lemma`` is passed for a 動詞 token only: without it (a katakana
+        adjective such as カワイイ, which stays katakana by ruling, or the
+        ``_is_katakana_run_fragment`` probe) any attestation keeps the front and
+        only the common-headword fold applies.
         """
         if not _is_all_katakana(orth_base):
             return orth_base
@@ -2668,12 +4186,84 @@ class SubtitleParserService:
         if fold == orth_base:
             return orth_base
         attested = self._memoized_attest([orth_base, fold])
-        if orth_base in attested or fold not in attested:
+        if orth_base in attested and (lemma is None or self._attested_as_verb(orth_base)):
             return orth_base
-        common = self._memoized_term_common([fold])
-        if common is None or not common.get(fold):
-            return orth_base
-        return fold
+        if fold in attested:
+            common = self._memoized_term_common([fold])
+            if common is not None and common.get(fold):
+                return fold
+        if lemma and fold in (katakana_to_hiragana(reading) for reading in self._attested_readings(lemma)):
+            return fold
+        return orth_base
+
+    #: Closed word classes whose katakana spelling is the hiragana word in another dress (アンタ, ザックリ).
+    _KATAKANA_NATIVE_POS1: frozenset[str] = frozenset({"代名詞", "連体詞", "副詞", "接続詞", "形状詞"})
+    #: The origins (UniDic goshu) of a native word: Japanese, Sino-Japanese, mixed. Never a loanword.
+    _KATAKANA_NATIVE_GOSHU: frozenset[str] = frozenset({"和", "漢", "混"})
+
+    def _fold_katakana_native_front(
+        self, word_token: Any, text: str, tok_start: int, mined: str, front_overridden: bool
+    ) -> tuple[str, bool]:
+        """``(mined, front_overridden)``, a closed-class native word written in katakana folded to hiragana.
+
+        アンタ, アイツ and ザックリ are あんた, あいつ and ざっくり written for emphasis.
+        No dictionary lists the katakana, so the card missed its definition and
+        stood apart from the hiragana card. The front becomes the hiragana of
+        the surface (never the lemma: オマエ's is 御前) when all of this holds:
+
+        * the front is still the surface (the pronoun table did not take it),
+          and the token is one all-katakana tagger token of three kana or more
+          (コレ and ソレ fold by the table in ``models/word.py``; two kana are as
+          often a name: ソノ, ユキ);
+        * a pronoun, pre-noun adjective, adverb, conjunction or adjectival noun
+          that the tagger reads as a native word (``goshu``): a loanword
+          (コーヒー) and a noun (アリ, a name) never enter;
+        * the katakana is no listed spelling (サイコ stays) and the hiragana is
+          listed, as a spelling or as a reading;
+        * no katakana, ・, ゠ or ＝ stands beside it (a piece of a longer name),
+          and no honorific follows it.
+
+        The front is reported as overridden, as the verb fold's is, so the
+        lemma retries keep the front's own reading.
+        """
+        surface = word_token.surface
+        feature = getattr(word_token, "feature", None)
+        if (
+            mined != surface
+            or len(surface) < 3
+            or not _is_all_katakana(surface)
+            or getattr(word_token, "compound", False) is True
+            or getattr(feature, "pos1", None) not in self._KATAKANA_NATIVE_POS1
+            or getattr(feature, "goshu", None) not in self._KATAKANA_NATIVE_GOSHU
+        ):
+            return mined, front_overridden
+        end = tok_start + len(surface)
+        beside = text[max(tok_start - 1, 0) : tok_start] + text[end : end + 1]
+        if any(_is_katakana_surface_char(char) or char in "＝=" for char in beside):
+            return mined, front_overridden
+        if self._NAME_HONORIFIC_RE.match(text, end) is not None:
+            return mined, front_overridden
+        fold = katakana_to_hiragana(surface)
+        key = ("fold", surface)
+        listed = self._katakana_run_memo.get(key)
+        if listed is None:
+            reads = self._kana_attest_lookup
+            listed = (
+                reads is not None
+                and fold != surface
+                and surface not in self._memoized_attest([surface])
+                and bool(reads([fold]).get(fold))
+            )
+            if len(self._katakana_run_memo) >= _FRONT_CACHE_CAP:
+                self._katakana_run_memo.clear()
+            self._katakana_run_memo[key] = listed
+        return (fold, True) if listed else (mined, front_overridden)
+
+    def _attested_as_verb(self, term: str) -> bool:
+        """Whether a dictionary entry for ``term`` carries verb rules (True when no rules-aware probe is wired)."""
+        if self._term_rules_lookup is None:
+            return True
+        return term in self._term_rules_lookup([(term, get_highlight_deinflector().condition_flags("v"))])
 
     def _extract_reading(self, word_token) -> str:
         """Extract kana reading from a token (see morphology.extract_reading)."""
@@ -2691,6 +4281,8 @@ class SubtitleParserService:
         recovery is identical across count and mine (the T-38 parity guard).
         """
         if self._inclusion_rule.should_include(word_token):
+            return True
+        if self._is_attested_mimetic(word_token) or self._is_attested_acronym(word_token):
             return True
         return self._recover_kana_content_word(word_token)
 
@@ -2750,23 +4342,1021 @@ class SubtitleParserService:
         # subtype and ３つ has no kanji, so it is taken before the gate.
         if getattr(getattr(word_token, "feature", None), "number_counter", False) is True:
             return not self._ellipsis_reject(word_token, text, tok_start, tok_end)
+        # An all-kana entry of content words the dictionary matcher joined (うまくいく): taken by name.
+        if getattr(getattr(word_token, "feature", None), "kana_entry", False) is True:
+            return not self._ellipsis_reject(word_token, text, tok_start, tok_end)
         rejection = self._inclusion_rule.rejection(word_token)
+        if rejection is not None and self._is_attested_mimetic(word_token):
+            rejection = None
+        if rejection == REJECT_SCRIPT and self._is_attested_acronym(word_token):
+            rejection = None
         if rejection is None:
-            if self._is_katakana_run_fragment(word_token, text, tok_start, tok_end):
+            if getattr(word_token, "file_name", False) is True:
+                return False
+            if self._is_person_name(word_token, text, tok_start, tok_end, raw_tokens):
+                return False
+            if self._is_katakana_run_fragment(word_token, text, tok_start, tok_end, tokens):
+                return False
+            if self._name_piece_rejects and self._is_letter_run_fragment(word_token, text, tok_start, tok_end):
+                return False
+            if self._name_piece_rejects and (
+                self._is_kanji_glue(word_token) or self._is_name_honorific_tail(word_token, text, tok_start)
+            ):
                 return False
             return not self._ellipsis_reject(word_token, text, tok_start, tok_end)
         how = self._kana_recovery(word_token)
         if how is not None:
-            if how != _KANA_LISTED and self._rejected_by_lexicalized_window(word_token, tokens):
+            after_conditional = how == _KANA_AUX and self._is_good_after_conditional(word_token, tokens)
+            after_conditional = after_conditional or self._is_te_auxiliary_card(word_token, tokens)
+            if (
+                how in (_KANA_AUX, _KANA_AUX_CLASS)
+                and not after_conditional
+                and self._used_as_auxiliary(word_token, tokens)
+            ):
                 return False
+            if how == _KANA_AUX and self._is_not_main_verb(word_token, tokens):
+                return False
+            if how == _KANA_AUX and self._is_piece_of_adverbial_entry(word_token, tokens):
+                return False
+            if how == _KANA_AUX_CLASS and self._aux_class_word_is_out_of_place(word_token, tokens, text, tok_end):
+                return False
+            if how == _KANA_AUX_CLASS and self._aux_class_word_is_piece(word_token, tokens):
+                return False
+            if how in (_KANA_LISTED, _KANA_LISTED_SPELLING) and self._listed_word_is_out_of_place(word_token, tokens):
+                return False
+            if (
+                how != _KANA_LISTED
+                and not after_conditional
+                and self._rejected_by_lexicalized_window(
+                    word_token, tokens, from_left=how == _KANA_AUX, listed_spelling=how == _KANA_LISTED_SPELLING
+                )
+            ):
+                return False
+            if self._is_kana_glue(word_token, text, tok_start, tok_end):
+                return False
+            if (
+                word_token.surface in _KANA_BARE_INTERJECTIONS
+                and self._find_highlight_end(text, raw_tokens, tok_start, tok_end, word_token) == tok_end
+                and not self._is_listed_interjection(word_token, text, tok_start, tok_end)
+            ):
+                return False
+            if self._is_cut_sokuon_stem(word_token, text, tok_end):
+                return False
+            return not self._ellipsis_reject(word_token, text, tok_start, tok_end)
+        if self._is_listed_interjection(word_token, text, tok_start, tok_end):
             return not self._ellipsis_reject(word_token, text, tok_start, tok_end)
         if not self._whitelist_rescues(word_token, text, tok_start, tok_end, tokens, raw_tokens):
             if rejects is not None:
                 self._note_parse_reject(rejects, word_token, rejection)
             return False
-        if self._is_katakana_run_fragment(word_token, text, tok_start, tok_end):
+        if self._is_katakana_run_fragment(word_token, text, tok_start, tok_end, tokens):
             return False
         return not self._ellipsis_reject(word_token, text, tok_start, tok_end)
+
+    #: Small kana add no mora of their own (あぁ and きゃ are one mora).
+    _INTERJECTION_SMALL_KANA: frozenset[str] = frozenset("ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ")
+
+    @staticmethod
+    def _is_word_character(ch: str) -> bool:
+        """Whether ``ch`` belongs to a word: kana, kanji, a letter, a digit, the long mark or a wave dash.
+
+        The empty string (a line edge) is none.
+        """
+        return ch.isalnum() or ch in ("〜", "～")
+
+    def _is_listed_interjection(self, word_token, text: str, tok_start: int, tok_end: int) -> bool:
+        """Whether the interjection switch mines this token (``_mine_interjections``, off by default).
+
+        Every interjection the dictionary lists is a card with the switch on:
+        fillers and calls (えっと, ねえ), gasps down to one mora (あっ, あ) and
+        laughs (ははは), whatever the inclusion rule said about the token. What
+        keeps the garbage out:
+
+        - the tagger calls the token an interjection, and the dictionary tags
+          the surface ``int``: a shout with no entry is no card;
+        - it stands alone: the line edge, a space or punctuation on both sides.
+          Glued to a word it is a piece of it (あり|えへん, いただき|まー|す) or of
+          a name (うー|ちゃん);
+        - it is no stammer: a token of one mora with no っ whose kana also opens
+          the next word or closes the one before (あ、ありがとう).
+        - it is no letter of a word written with spaces (``_is_spaced_letter``),
+          and no spelling that names another word (``_INTERJECTION_HOMOGRAPHS``).
+
+        It changes acceptance only; the caller still runs the ellipsis guard.
+        """
+        if not self._mine_interjections:
+            return False
+        surface = word_token.surface
+        if (
+            getattr(getattr(word_token, "feature", None), "pos1", None) != "感動詞"
+            or getattr(word_token, "compound", False) is True
+            or text[tok_start:tok_end] != surface
+        ):
+            return False
+        is_word = self._is_word_character
+        if is_word(text[tok_start - 1 : tok_start]) or is_word(text[tok_end : tok_end + 1]):
+            return False
+        if katakana_to_hiragana(surface) in self._INTERJECTION_HOMOGRAPHS:
+            return False
+        if self._is_spaced_letter(text, tok_start, tok_end):
+            return False
+        core = surface.rstrip("っッー")
+        morae = sum(ch not in self._INTERJECTION_SMALL_KANA for ch in core)
+        if core and morae <= 1 and not surface.endswith(("っ", "ッ")):
+            kana = katakana_to_hiragana(core)
+            following = "".join(ch for ch in text[tok_end:] if is_word(ch))[: len(core)]
+            preceding = "".join(ch for ch in text[:tok_start] if is_word(ch))[-len(core) :]
+            if kana in (katakana_to_hiragana(following), katakana_to_hiragana(preceding)):
+                return False
+        if surface not in self._interjection_memo:
+            if len(self._interjection_memo) >= _FRONT_CACHE_CAP:
+                self._interjection_memo.clear()
+            self._interjection_memo[surface] = "int" in self._entry_tags([surface]).get(
+                surface, ()
+            ) or self._is_listed_interjection_variant(surface)
+        return self._interjection_memo[surface]
+
+    #: Spellings the dictionary tags ``int`` for a sense the card would not show: the entry
+    #: a learner gets for あい is 愛, for オラ the Spanish greeting. The call and the shout stay out.
+    _INTERJECTION_HOMOGRAPHS: frozenset[str] = frozenset({"あい", "おら"})
+
+    @classmethod
+    def _is_spaced_letter(cls, text: str, tok_start: int, tok_end: int) -> bool:
+        """Whether a one-kana token is a letter of a word written with a space after every letter (い ま さ ら).
+
+        It stands in a run of three or more single kana, one space between each.
+        Two are as often two sounds (え あ ごちそうさま).
+        """
+        if tok_end - tok_start != 1:
+            return False
+
+        def lone(at: int) -> bool:
+            return (
+                0 <= at < len(text)
+                and "ぁ" <= text[at] <= "ヺ"
+                and not cls._is_word_character(text[max(at - 1, 0) : at])
+                and not cls._is_word_character(text[at + 1 : at + 2])
+            )
+
+        run = 1
+        at = tok_start - 2
+        while at >= 0 and text[at + 1].isspace() and lone(at):
+            run += 1
+            at -= 2
+        at = tok_end + 1
+        while at < len(text) and text[at - 1].isspace() and lone(at):
+            run += 1
+            at += 2
+        return run >= 3
+
+    #: ッ and the small vowels of a variant spelling, with the plain kana each stands for (あぁ is ああ).
+    _INTERJECTION_PLAIN_KANA = str.maketrans("ッぁぃぅぇぉァィゥェォ", "っあいうえおアイウエオ")
+
+    def _is_listed_interjection_variant(self, surface: str) -> bool:
+        """Whether ``surface`` is a small-vowel or ッ spelling of a listed interjection, itself a headword.
+
+        あぁ, いやぁ and フフッ are headwords with no tags of their own, spelling
+        rows of ああ, いやあ and フフ: the plain spelling carries ``int``, in
+        either script and with or without its final っ. The card front stays
+        the spelling as written. A variant that is no headword (えッ, うわぁ)
+        would need the listed spelling as its front, and stays out.
+        """
+        plain = surface.translate(self._INTERJECTION_PLAIN_KANA)
+        if plain == surface or self._term_lookup is None or surface not in self._memoized_attest([surface]):
+            return False
+        spellings = {plain, katakana_to_hiragana(plain)}
+        spellings |= {spelling.rstrip("っ") for spelling in spellings}
+        spellings.discard("")
+        tags = self._entry_tags(sorted(spellings))
+        return any("int" in tags.get(spelling, ()) for spelling in spellings)
+
+    #: Kana that never make up a mimetic word's doubled half: the long mark, the small kana.
+    _MIMETIC_EXCLUDED_KANA: frozenset[str] = frozenset("ーッァィゥェォャュョヮ")
+    _MIMETIC_VOWELS: frozenset[str] = frozenset("アイウエオ")
+
+    def _is_attested_mimetic(self, word_token) -> bool:
+        """Whether a katakana adverb turned away as a sound effect is a mimetic word the dictionary has.
+
+        The inclusion rule drops every short katakana adverb of one or two
+        distinct kana as a sound effect, and with them the doubled mimetic words
+        a learner meets all the time (ドキドキ, ギリギリ, ワクワク), which are mined
+        when written in hiragana. Only the doubled two-kana shape (ABAB, no long
+        mark or small kana: ハァハァ and ゴーゴー stay out) that is a dictionary
+        headword as written comes back; フッ, ドン and パッ stay sound effects, and
+        a doubled call made of vowels alone (オイオイ) is no mimetic word.
+        Without a dictionary nothing changes.
+        """
+        surface = word_token.surface
+        if (
+            self._term_lookup is None
+            or len(surface) != 4
+            or surface[:2] != surface[2:]
+            or surface[0] == surface[1]
+            or not _is_all_katakana(surface)
+            or not self._MIMETIC_EXCLUDED_KANA.isdisjoint(surface)
+            or self._MIMETIC_VOWELS.issuperset(surface)
+        ):
+            return False
+        if self._inclusion_rule.rejection(word_token) != REJECT_SOUND_EFFECT:
+            return False
+        return surface in self._memoized_attest([surface])
+
+    def _is_attested_acronym(self, word_token) -> bool:
+        """Whether a noun written in capital Latin letters is a word the dictionary has (ＣＤ, ＯＫ, ＮＧ, ＤＶＤ).
+
+        The script gate turns away every token without kanji or kana, and with
+        it the letter words Japanese uses as nouns. Two or more capital letters,
+        full-width or not, that are a dictionary headword as written come back;
+        a single letter, lower-case English in a line (ｙｏｕ, ｔｈｅ) and letters
+        the dictionary does not list stay out. Without a dictionary nothing changes.
+        """
+        surface = word_token.surface
+        if (
+            self._term_lookup is None
+            or len(surface) < 2
+            or not all("Ａ" <= ch <= "Ｚ" or "A" <= ch <= "Z" for ch in surface)
+            or getattr(getattr(word_token, "feature", None), "pos1", None) != "名詞"
+        ):
+            return False
+        if self._inclusion_rule.rejection(word_token) != REJECT_SCRIPT:
+            return False
+        return surface in self._memoized_attest([surface])
+
+    @staticmethod
+    def _is_kanji_glue(word_token) -> bool:
+        """Whether a kanji token is a piece the tagger cuts out of a name or glues into a verb.
+
+        ``_KANJI_NAME_PIECE_LEMMAS`` by lemma (katakana surfaces stay), ``_KANJI_FUSED_ORTH_BASES`` by orthBase.
+        """
+        feature = getattr(word_token, "feature", None)
+        if getattr(feature, "orthBase", None) in _KANJI_FUSED_ORTH_BASES:
+            return True
+        return getattr(feature, "lemma", None) in _KANJI_NAME_PIECE_LEMMAS and not _is_all_katakana(word_token.surface)
+
+    @staticmethod
+    def _is_name_honorific_tail(word_token, text: str, tok_start: int) -> bool:
+        """Whether an honorific compound (``_NAME_HONORIFIC_TAILS``) ends a name: a kanji right before it."""
+        return word_token.surface in _NAME_HONORIFIC_TAILS and tok_start > 0 and is_cjk_ideograph(text[tok_start - 1])
+
+    def _is_person_name(self, word_token, text: str, tok_start: int, tok_end: int, raw_tokens: list) -> bool:
+        """Whether an included token is a person's name, which is no card (``_mine_person_names``, off by default).
+
+        The tagger's own tag decides: 固有名詞-人名 (佐藤, 美咲, タケシ). It reads
+        the context, so 森 is a name in 森さん and a noun in 森の中. Where it calls
+        a common dictionary word a name (悪魔が来た, and フン… for the common
+        ふん) the word stays, unless a name honorific follows it. So does the
+        katakana spelling of an interjection or adjective on the kana word
+        list, common or not (ヤダ for やだ). A name on the user's whitelist is
+        mined. A refused name is no preference reject: the
+        caller records nothing.
+
+        A proper noun of another kind is a person where it is called like one:
+        a place or a firm right before a name honorific (奈良ちゃん, 松下君).
+        And a span the matcher joined is a person where every token under it
+        is a tagged name (``_is_joined_person_name``).
+
+        The switch governs what rests on the tagger's tag. A noun the tagger
+        does not call a name is one by the line's own evidence, at every
+        setting (``_is_noun_called_by_name``).
+        """
+        feature = getattr(word_token, "feature", None)
+        if getattr(word_token, "compound", False) is True:
+            if self._mine_person_names or not self._is_joined_person_name(
+                word_token, text, tok_start, tok_end, raw_tokens
+            ):
+                return False
+        elif getattr(feature, "pos2", None) != "固有名詞":
+            if not self._is_noun_called_by_name(word_token, text, tok_end, raw_tokens):
+                return False
+        elif self._mine_person_names:
+            return False
+        elif getattr(feature, "pos3", None) != "人名":
+            if not self._name_honorific_follows(text, tok_end, raw_tokens):
+                return False
+        else:
+            surface = word_token.surface
+            kana = katakana_to_hiragana(surface)
+            common = self._memoized_term_common([surface, kana])
+            if (
+                (common and (common.get(surface) or common.get(kana)))
+                or (kana != surface and is_interjection_or_adjective(kana))
+            ) and not self._name_honorific_follows(text, tok_end, raw_tokens):
+                return False
+        return not (
+            self._force_include is not None
+            and self._force_include(self._card_front(word_token, text, tok_start, tok_end, raw_tokens))
+        )
+
+    def _is_joined_person_name(self, word_token, text: str, tok_start: int, tok_end: int, raw_tokens: list) -> bool:
+        """Whether a joined span is a person's full name: two raw tokens or more, each tagged 固有名詞-人名 (山田|太郎).
+
+        The synthetic token carries no such tag, so the raw tokens under the
+        span are read. One piece that is no tagged name keeps the card (神|様),
+        and so does a span with no kanji: a katakana word the dictionary lists
+        is a word the tagger cut into name-like pieces (ハック|ション).
+        """
+        surface = word_token.surface
+        if self._NAME_PIECE_RE.fullmatch(surface) is None or _is_all_katakana(surface):
+            return False
+        pieces = [
+            getattr(token, "feature", None)
+            for token, start, end in self._iter_token_spans(text, raw_tokens)
+            if tok_start <= start and end <= tok_end
+        ]
+        return len(pieces) >= 2 and all(
+            getattr(piece, "pos2", None) == "固有名詞" and getattr(piece, "pos3", None) == "人名" for piece in pieces
+        )
+
+    #: The suffixes only a person's name takes. さん, 様 and 殿 also follow a role (社長さん, お客様).
+    _NAME_ONLY_SUFFIXES: tuple[str, ...] = ("ちゃん", "くん", "君")
+
+    def _is_noun_called_by_name(self, word_token, text: str, tok_end: int, raw_tokens: list) -> bool:
+        """Whether a noun that is no common word stands right before ちゃん / くん / 君: somebody's name (瀧くん).
+
+        The tagger calls a name it does not know a plain noun. The raw token
+        after it must be the suffix (君 after a word can be the pronoun), and
+        the word no numeral. A common dictionary word stays a card, as written
+        or in hiragana for a katakana spelling: a pet or a role is called the
+        same way (猫ちゃん, 新人くん), and the line alone cannot tell the name 心
+        from the word. Without a dictionary that knows common words, nothing is
+        refused.
+        """
+        if not text.startswith(self._NAME_ONLY_SUFFIXES, tok_end):
+            return False
+        feature = getattr(word_token, "feature", None)
+        if getattr(feature, "pos1", None) not in ("名詞", "形状詞") or getattr(feature, "pos2", None) == "数詞":
+            return False
+        suffix = next(
+            (token for token, start, _end in self._iter_token_spans(text, raw_tokens) if start == tok_end), None
+        )
+        if (
+            suffix is None
+            or suffix.surface not in self._NAME_ONLY_SUFFIXES
+            or getattr(getattr(suffix, "feature", None), "pos1", None) != "接尾辞"
+        ):
+            return False
+        surface = word_token.surface
+        kana = katakana_to_hiragana(surface)
+        common = self._memoized_term_common([surface, kana])
+        return common is not None and not (common.get(surface) or common.get(kana))
+
+    def _name_honorific_follows(self, text: str, tok_end: int, raw_tokens: list) -> bool:
+        """Whether the raw token that starts at ``tok_end`` is what a name is called with (``_is_name_honorific``)."""
+        for token, start, _end in self._iter_token_spans(text, raw_tokens):
+            if start >= tok_end:
+                return start == tok_end and self._is_name_honorific(token)
+        return False
+
+    @staticmethod
+    def _used_as_auxiliary(word_token, tokens: list) -> bool:
+        """Whether an auxiliary-capable kana word is grammar here, by the tokens around it.
+
+        After a verb, an adjective, an auxiliary or a conjunctive particle
+        (``_AUX_AFTER_POS1``), or after て/で + も/は (食べてもいい, 学生ではない).
+        At the line start, or after a case particle, a noun or an adverb, it is
+        the line's own word (猫がいる, 問題ない, もういい). A cry the tagger reads
+        as the word (``_AUX_CRIES``) is no word either, when it stands alone
+        between pauses (やった！, いてっ！) and not after a word (上で やった).
+        After a subtitle space the word opens a phrase of its own
+        (``_is_predicate_after_space``).
+        And なる after an honorific stem + に is that stem's honorific
+        (お尋ねになる, ``_is_honorific_stem``). くださる is the honorific
+        wherever it stands: only the て-auxiliary switch mines it
+        (``_is_te_auxiliary_card``), and then this test is not asked.
+        """
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if idx is None:
+            return False
+        if getattr(word_token.feature, "orthBase", None) == "くださる":
+            return True
+        prev = getattr(tokens[idx - 1], "feature", None) if idx else None
+        pos1 = getattr(prev, "pos1", None)
+        if pos1 in _AUX_AFTER_POS1 or (pos1 == "助詞" and getattr(prev, "pos2", None) == "接続助詞"):
+            return not (
+                SubtitleParserService._is_own_predicate(word_token, tokens, idx)
+                or SubtitleParserService._is_predicate_after_space(word_token, tokens, idx)
+            )
+        if idx >= 2 and tokens[idx - 1].surface in ("も", "は") and tokens[idx - 2].surface in ("て", "で"):
+            return True
+        if (
+            getattr(tokens[idx - 1], "compound", False)
+            and tokens[idx - 1].surface.endswith(_TE_JOIN_ENDINGS)
+            and getattr(word_token.feature, "orthBase", None) in _AUX_AFTER_TE_JOIN
+        ):
+            return True
+        if (
+            idx >= 2
+            and getattr(word_token.feature, "orthBase", None) == "なる"
+            and tokens[idx - 1].surface == "に"
+            and SubtitleParserService._is_honorific_stem(tokens, idx - 2)
+        ):
+            return True
+        if pos1 not in (None, *_AUX_CRY_AFTER_POS1):
+            return False
+        for cry in _AUX_CRIES:
+            end = idx + len(cry)
+            if tuple(tok.surface for tok in tokens[idx:end]) == cry and (
+                end == len(tokens) or getattr(tokens[end].feature, "pos1", None) == "補助記号"
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _is_own_predicate(word_token, tokens: list, idx: int) -> bool:
+        """Whether an auxiliary-capable word right after a verb, adjective, auxiliary or conjunctive particle is the line's own predicate.
+
+        ``_used_as_auxiliary`` takes every word in that place for grammar. One
+        frame each where it is the predicate, a card of its own:
+
+        - なる after an adjective's く form (暗くなる) and after the auxiliary に
+          of an adjectival noun (夢中になる), but not after an honorific stem +
+          に (お尋ねになる). So it is after a verb's negative or たい in く form
+          (行かなくなる, 帰りたくなった): the listed なくなる 'to be lost' is the
+          adjective ない + なる, which the matcher joins. Two longer entries
+          nothing joins stay out, as なる would be a piece of them: よく + なる
+          (良くなる in kana) and そう + に + なる (そうになる).
+        - する after お / ご + a verb's continuative, the humble form
+          (お持ちします, and お待たせしました over the causative せ). Not before
+          たい: し + たい takes the front したい, which the dictionary has only
+          as the reading of other words (死体).
+        - いい after a particle that closes a clause of its own (寒いけどいい,
+          休むからいい, 安いしいい). After て, で, ば, と and ても it is the
+          grammar frame (食べていい) and stays out, and so it does after が:
+          見るがいい is the pattern がいい, not a clause and its predicate.
+          Before から it opens the listed いいから (いいから いいから こっちに来て).
+        - ない after the auxiliary に (降りそうにない).
+        - いる after the copula's で (学生のままでいたい, 友達でいよう): 'to stay',
+          where the で of a verb's て-form is a particle (読んでいる).
+        - する and やる after an adjective's く form (早くしろ, 楽しくやろう) and
+          after the copula's に (きれいにする, 元気にやってる): the adverbial
+          says how, the verb is what the line says. Not after よく, and not
+          after an honorific stem + に. Not after なく: なく|し|た is 無くす
+          'to lose'. Nor a す before ん + だ: 無事に|す|ん|だ is 済んだ as often
+          as するんだ. After a noun or adverb that takes する (何とかする,
+          ちゃんとしろ) nothing changes: ``_is_not_main_verb``. A verb that
+          is a piece of an entry listed with its adverbial is turned away
+          next (``_is_piece_of_adverbial_entry``).
+        """
+        base = getattr(word_token.feature, "orthBase", None)
+        prev = tokens[idx - 1]
+        pos1 = getattr(getattr(prev, "feature", None), "pos1", None)
+        if base in ("する", "やる"):
+            if word_token.surface == "す" and [tok.surface for tok in tokens[idx + 1 : idx + 3]] == ["ん", "だ"]:
+                return False
+            if pos1 == "形容詞":
+                return (
+                    bool(prev.surface.endswith("く"))
+                    and prev.surface != "よく"
+                    and getattr(prev.feature, "lemma", None) != "無い"
+                )
+            if pos1 == "助動詞" and prev.surface == "に":
+                return not (idx >= 2 and SubtitleParserService._is_honorific_stem(tokens, idx - 2))
+        if base == "なる":
+            if pos1 == "形容詞":
+                return bool(prev.surface.endswith("く")) and prev.surface != "よく"
+            if pos1 == "助動詞" and prev.surface == "に":
+                return not (
+                    idx >= 2
+                    and (tokens[idx - 2].surface == "そう" or SubtitleParserService._is_honorific_stem(tokens, idx - 2))
+                )
+            if pos1 == "助動詞" and prev.surface in ("なく", "たく"):
+                return True
+        if base == "いる":
+            return pos1 == "助動詞" and prev.surface == "で"
+        if base == "する":
+            stem = idx - 2 if pos1 == "助動詞" and prev.surface in ("せ", "させ") else idx - 1
+            if stem < 1 or getattr(getattr(tokens[stem], "feature", None), "pos1", None) != "動詞":
+                return False
+            following = tokens[idx + 1] if idx + 1 < len(tokens) else None
+            if getattr(getattr(following, "feature", None), "lemma", None) == "たい":
+                return False
+            head = tokens[stem - 1]
+            return head.surface in ("お", "ご") and getattr(getattr(head, "feature", None), "pos1", None) == "接頭辞"
+        if base in ("いい", "良い", "よい") and pos1 == "助詞":
+            if idx + 1 < len(tokens) and tokens[idx + 1].surface == "から":
+                return False
+            return prev.surface in ("から", "けど", "けれど", "けれども", "し", "ので", "のに")
+        if base in ("ない", "無い"):
+            return pos1 == "助動詞" and prev.surface == "に"
+        return False
+
+    @staticmethod
+    def _is_predicate_after_space(word_token, tokens: list, idx: int) -> bool:
+        """Whether an auxiliary-capable word that opens a phrase after a subtitle space is the line's own predicate.
+
+        A space in a subtitle is a pause or a row break, and what follows it
+        opens a phrase of its own (半額なら いいよ, 練習すれば できる, 見習って
+        できる範囲で). ``_used_as_auxiliary`` reads the word before the space
+        as if nothing stood between. Across the space the word stays grammar
+        only in a frame that is one unit however it is spaced:
+
+        - after a verb's て-form (て, で, って and the contracted ちゃ / じゃ):
+          every auxiliary-capable word but できる (磨いて もらいたい, 聞いて
+          ないよ);
+        - ない after the copula's じゃ / で and after a く form: the negative
+          (学生じゃ ない, 寒く ない, 行きたく ない);
+        - いらっしゃる after the copula's で, the honorific copula (先生で
+          いらっしゃいます);
+        - いい / よい before から: it opens the listed いいから; and なく before
+          なる, the listed なくなる 'to be lost' (本当だ なくなってる);
+        - a cry (``_AUX_CRIES``: 勝った やった！).
+
+        ある, くる, おる and なる keep the old test. After a pause the tagger
+        gives their short forms to other words as readily as to the verb: あれ
+        and ある to the pronoun and the pre-noun 或る, あら to the cry, き and
+        こ to a cut-off word, おら to the shout, な|なる to a stammered なるほど.
+        So does an いる that is a cry of pain being stammered
+        (``_is_stammered_cry``).
+        """
+        if not getattr(word_token, "white_space", ""):
+            return False
+        base = getattr(word_token.feature, "orthBase", None)
+        if base in ("ある", "くる", "おる", "なる"):
+            return False
+        if base == "いる" and SubtitleParserService._is_stammered_cry(tokens, idx):
+            return False
+        for cry in _AUX_CRIES:
+            end = idx + len(cry)
+            if tuple(tok.surface for tok in tokens[idx:end]) == cry and (
+                end == len(tokens) or getattr(tokens[end].feature, "pos1", None) == "補助記号"
+            ):
+                return False
+        prev = tokens[idx - 1]
+        pos1 = getattr(getattr(prev, "feature", None), "pos1", None)
+        if pos1 == "助詞" and prev.surface in ("て", "で", "って", "ちゃ", "じゃ"):
+            return base == "できる"
+        if base == "いらっしゃる" and prev.surface == "で":
+            return False
+        if base in ("ない", "無い"):
+            if word_token.surface == "なく" and idx + 1 < len(tokens) and tokens[idx + 1].surface.startswith("な"):
+                return getattr(tokens[idx + 1].feature, "orthBase", None) != "なる"
+            return not ((pos1 == "助動詞" and prev.surface in ("じゃ", "で")) or prev.surface.endswith("く"))
+        return not (base in ("いい", "よい") and idx + 1 < len(tokens) and tokens[idx + 1].surface == "から")
+
+    @staticmethod
+    def _is_stammered_cry(tokens: list, idx: int) -> bool:
+        """Whether a kana いる after a subtitle space is 痛い being stammered (荷物が重い いっ いたたたた 腰が).
+
+        The tagger reads the い of the cry as the verb. Two shapes give it
+        away: the phrase before the space opens on the same い (いっ, いてっ),
+        or the い goes on in a run of its own た / て that no inflection makes
+        (い|た|たたた, い|て|て|て).
+        """
+        start = idx - 1
+        while (
+            start > 0
+            and not getattr(tokens[start], "white_space", "")
+            and getattr(getattr(tokens[start - 1], "feature", None), "pos1", None) != "補助記号"
+        ):
+            start -= 1
+        if tokens[start].surface.rstrip("っッ") == tokens[idx].surface:
+            return True
+        tail = tokens[idx + 1 : idx + 3]
+        return (
+            len(tail) == 2
+            and tail[0].surface in ("た", "て")
+            and not getattr(tail[1], "white_space", "")
+            and set(tail[1].surface) <= {tail[0].surface, "っ", "ー"}
+        )
+
+    def _is_piece_of_adverbial_entry(self, word_token, tokens: list) -> bool:
+        """Whether する or やる after an adverbial is a piece of an entry the dictionary lists with that adverbial.
+
+        うまく|やる is 上手くやる, 若く|し|て the adverb 若くして and
+        ばか|に|する 馬鹿にする. The matcher joins such an entry where the line
+        writes its kanji; in kana nothing joins it, and the verb alone would
+        be a piece of it. Asked of the dictionary, as a term or a reading: the
+        adverbial as it stands with the verb's dictionary form, and with the
+        verb and its て.
+        """
+        base = getattr(word_token.feature, "orthBase", None)
+        if base not in ("する", "やる"):
+            return False
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if not idx:
+            return False
+        prev = tokens[idx - 1]
+        pos1 = getattr(getattr(prev, "feature", None), "pos1", None)
+        if pos1 == "形容詞" and prev.surface.endswith("く"):
+            head = prev.surface
+        elif pos1 == "助動詞" and prev.surface == "に" and idx >= 2:
+            head = tokens[idx - 2].surface + "に"
+        else:
+            return False
+        windows = [head + base]
+        if idx + 1 < len(tokens) and tokens[idx + 1].surface == "て":
+            windows.append(head + word_token.surface + "て")
+        return bool(self._kana_windows_attested(windows))
+
+    def _is_not_main_verb(self, word_token, tokens: list) -> bool:
+        """Whether kana する is not the line's own verb where it stands (宿題をする is; 勉強する is not).
+
+        The humble verbs take the same test: いたす in full, as it stands where
+        する does (失礼いたします); おる, いただく and まいる only the particle
+        and the suffix or prefix part, and おる and いたす only in their own
+        forms (``_ORU_FORMS``, ``_ITASU_FORMS``). おる and いただく after a
+        joined word that ends in て are that て's auxiliary (どうして|おられる,
+        について|おります), and いたし before かた is the noun 致し方.
+
+        ``_used_as_auxiliary`` has already refused it after a verb, an adjective,
+        an auxiliary or a て. Left are the places where it is another word's
+        verb or a piece of grammar:
+
+        - after a quoting, listing or choosing particle (``_SURU_AFTER_PARTICLES``),
+          and after に when て + は / も follows (彼にしては, 子供にしても);
+        - after a noun or adverb that takes する: the tagger's サ変可能, a number,
+          a dictionary entry tagged ``vs`` (びっくりした), and a noun with no entry
+          at all, which is more often a name or a piece than an object;
+        - after a suffix, a prefix or an adjectival-noun stem;
+        - after a kana the tagger calls a symbol: 臭ぇ is cut 臭|ぇ, and the し
+          after it is the particle, not する.
+
+        And three forms are the verb only in their own frame, as the tagger
+        gives them to stray kana too: さ glued to its れる / せる (あのさ is the
+        particle), a bare し with a case, topic or adverbial particle before it
+        or an auxiliary, a particle or なさい after it (よぉし 行くぞ, a garbled しかし),
+        and the forms of ``_SURU_PIECE_FORMS`` right after such a particle.
+        """
+        base = getattr(word_token.feature, "orthBase", None)
+        if base not in ("する", "おる", "いたす", "いただく", "まいる"):
+            return False
+        if base == "おる" and (word_token.surface.startswith("おりゃ") or word_token.surface[:2] not in _ORU_FORMS):
+            return True
+        if base == "いたす" and word_token.surface[:3] not in _ITASU_FORMS:
+            return True
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if idx is None:
+            return False
+        prev = tokens[idx - 1] if idx else None
+        after = tokens[idx + 1] if idx + 1 < len(tokens) else None
+        feature = getattr(prev, "feature", None)
+        pos1 = getattr(feature, "pos1", None)
+        surface = word_token.surface
+        framed = pos1 == "助詞" and getattr(feature, "pos2", None) in _SURU_FRAME_PARTICLES
+        glued = after is not None and not getattr(after, "white_space", "") and after.surface.startswith(("れ", "せ"))
+        after_pos1 = getattr(getattr(after, "feature", None), "pos1", None)
+        polite = after is not None and after_pos1 == "動詞" and after.surface.startswith("なさ")
+        if base == "する" and (
+            (surface == "さ" and not glued)
+            or (surface in _SURU_PIECE_FORMS and not framed)
+            or (surface == "し" and not framed and after_pos1 not in ("助詞", "助動詞") and not polite)
+        ):
+            return True
+        if base == "いたす" and after is not None and after.surface.startswith(("かた", "方")):
+            return True
+        if prev is None:
+            return False
+        if base in ("おる", "いただく") and getattr(prev, "compound", False) and prev.surface.endswith(("て", "で")):
+            return True
+        if pos1 == "助詞":
+            if prev.surface in _SURU_AFTER_PARTICLES:
+                return True
+            after = [tok.surface for tok in tokens[idx + 1 : idx + 3]]
+            return (
+                base == "する"
+                and prev.surface == "に"
+                and len(after) == 2
+                and after[0] == "て"
+                and after[1] in ("は", "も")
+            )
+        if base not in ("する", "いたす"):
+            return pos1 in ("接尾辞", "接頭辞")
+        if pos1 in ("接尾辞", "接頭辞", "形状詞"):
+            return True
+        if pos1 == "補助記号":
+            return _is_kana_candidate(prev.surface)
+        return self._takes_suru_before(prev)
+
+    def _takes_suru(self, front: str) -> bool | None:
+        """Whether the dictionary tags ``front`` as a する word (``vs``); None when it has no entry."""
+        if front not in self._takes_suru_memo:
+            if len(self._takes_suru_memo) >= _FRONT_CACHE_CAP:
+                self._takes_suru_memo.clear()
+            tags = self._entry_tags([front]).get(front)
+            self._takes_suru_memo[front] = any(tag.startswith("vs") for tag in tags) if tags else None
+        return self._takes_suru_memo[front]
+
+    def _takes_suru_before(self, prev: Any) -> bool:
+        """Whether the noun or adverb ``prev`` takes a する after it (the tagger's サ変可能, a number, a ``vs`` entry, no entry)."""
+        feature = getattr(prev, "feature", None)
+        if getattr(feature, "pos1", None) not in ("名詞", "副詞"):
+            return False
+        if getattr(feature, "pos3", None) == "サ変可能" or getattr(feature, "pos2", None) == "数詞":
+            return True
+        fronts = [prev.surface]
+        if not getattr(prev, "compound", False):
+            fronts.insert(0, getattr(feature, "orthBase", None) or prev.surface)
+        takes = self._takes_suru(fronts[0])
+        if takes is None and fronts[-1] != fronts[0]:
+            takes = self._takes_suru(fronts[-1])
+        return takes is not False
+
+    @staticmethod
+    def _aux_class_word_is_out_of_place(word_token, tokens: list, text: str, tok_end: int) -> bool:
+        """Whether an auxiliary-capable kana verb of the class (あげる, かける, つく) is no word of its own here.
+
+        ``_used_as_auxiliary`` has refused it after a verb, an adjective, an
+        auxiliary or a て. Left are a 撥音便 stem that nothing continues, as a
+        cut 促音便 stem; a bare 連用形 at the line end or before a shout, which
+        is another verb's imperative (ウソつけ！ is つく, read as つける); any
+        such verb right after an adjectival noun; and すぎる glued to the word
+        before it (静か|すぎる, バカ|すぎる, 突然|すぎて), that word's tail as
+        it is after a verb. And いらっしゃい that no ます continues, or only
+        a bare まし, is the greeting 'welcome' (いらっしゃい, いらっしゃいまし),
+        an entry of its own, not いらっしゃる.
+        """
+        feature = word_token.feature
+        c_form = getattr(feature, "cForm", None) or ""
+        following = text[tok_end : tok_end + 1]
+        if word_token.surface == "いらっしゃい":
+            tail = text[tok_end : tok_end + 3]
+            if not tail.startswith("ま") or (tail.startswith("まし") and tail[2:] not in ("た", "て")):
+                return True
+        if c_form.startswith("連用形-撥音便") and following not in ("だ", "で", "じ"):
+            return True
+        if c_form.startswith("連用形") and following in ("", "！", "!"):
+            return True
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if not idx:
+            return False
+        before = getattr(getattr(tokens[idx - 1], "feature", None), "pos1", None)
+        if before == "形状詞":
+            return True
+        return (
+            getattr(feature, "orthBase", None) == "すぎる"
+            and before in ("名詞", "代名詞", "副詞", "接尾辞")
+            and not getattr(word_token, "white_space", "")
+        )
+
+    def _aux_class_word_is_piece(self, word_token, tokens: list) -> bool:
+        """Whether a kana verb of the auxiliary-capable class is a piece of a dictionary word made with the content word beside it.
+
+        The window check joins functional neighbours only, so two shapes never
+        meet it:
+
+        - a bare 連用形 glued to the noun or verb after it, where the two are
+          one word: つけ|もの is 漬物, つけ|こん|で is 付け込む;
+        - the verb after a noun and を or に, where the noun, the particle and
+          the godan verb this one is the potential of are one expression:
+          職に|つけ|ない is 職に就く 'cannot find work', うそを|つけ the
+          imperative of 嘘をつく, both read as つける. Not after が: there the
+          verb is the transitive one made potential or passive
+          (決着が|つけ|られる is つける, though 決着がつく is an entry).
+        """
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if idx is None:
+            return False
+
+        def tag(tok, field: str) -> str:
+            return str(getattr(getattr(tok, "feature", None), field, None) or "")
+
+        windows: list[str] = []
+        after = tokens[idx + 1] if idx + 1 < len(tokens) else None
+        if (
+            after is not None
+            and tag(word_token, "cForm").startswith("連用形")
+            and tag(after, "pos1") in ("名詞", "動詞")
+            and not getattr(after, "white_space", "")
+        ):
+            windows.append(word_token.surface + (extract_orth_base(after) or after.surface))
+        form = tag(word_token, "orthBase")
+        if (
+            idx >= 2
+            and len(form) >= 3
+            and form.endswith("る")
+            and form[-2] in _POTENTIAL_E_TO_U
+            and tokens[idx - 1].surface in ("を", "に")
+            and tag(tokens[idx - 1], "pos2") == "格助詞"
+            and tag(tokens[idx - 2], "pos1") == "名詞"
+        ):
+            noun = katakana_to_hiragana(extract_reading(tokens[idx - 2]) or "")
+            if noun:
+                windows.append(noun + tokens[idx - 1].surface + form[:-2] + _POTENTIAL_E_TO_U[form[-2]])
+        return bool(windows) and bool(self._kana_windows_attested(windows))
+
+    @staticmethod
+    def _is_good_after_conditional(word_token, tokens: list) -> bool:
+        """Whether いい / よい follows a conditional as the line's own predicate (読めばいい, 聞いたらいい, すりゃいい).
+
+        After ば, たら or a contracted conditional (すりゃ, 行きゃ, なきゃ) the
+        adjective is what the line says: 'it would be good if'. The window check
+        is skipped with the auxiliary one, as ばいい and たらいい are dictionary
+        expressions that would take it.
+        """
+        if getattr(word_token.feature, "orthBase", None) not in ("いい", "よい"):
+            return False
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if not idx:
+            return False
+        prev = tokens[idx - 1]
+        if prev.surface == "ば" and getattr(prev.feature, "pos2", None) == "接続助詞":
+            return True
+        if prev.surface in ("たら", "だら") and getattr(prev.feature, "pos1", None) == "助動詞":
+            return True
+        c_form = getattr(prev.feature, "cForm", None)
+        return isinstance(c_form, str) and c_form.startswith("仮定形-融合")
+
+    #: The words after a て-form that a verb's chain stops before, each with a dictionary entry of its own.
+    _TE_AUXILIARY_CARDS: frozenset[str] = frozenset({"やる", "いただく", "くださる", "いい", "よい"})
+
+    def _is_te_auxiliary_card(self, word_token, tokens: list) -> bool:
+        """Whether the て-auxiliary switch mines this word (``_mine_te_auxiliaries``, on by default).
+
+        A verb's chain takes in the auxiliaries that only shade it (ている,
+        てしまう, ておく, てみる, てくる, てくれる, てもらう, てあげる, てほしい):
+        those are no cards, whatever the switch says. The chain stops before
+        やる, いただく and くださる (混ぜて|やれ, 見て|いただく, 教えて|くださった)
+        and before いい / よい after て, ても and でも (少なくて|いい,
+        渡っても|いい, どこでも|いい). Each is a word with an entry of its
+        own that some learners want as a card and others call grammar, so the
+        switch decides. With it on the word is mined right after a て-form,
+        and いい / よい also after ても / でも; the auxiliary test and the
+        window test are skipped with it, as after a conditional (てもいい is a
+        listed expression that would take the word).
+        """
+        if not self._mine_te_auxiliaries:
+            return False
+        base = getattr(word_token.feature, "orthBase", None)
+        if base not in self._TE_AUXILIARY_CARDS:
+            return False
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if not idx:
+            return False
+        prev = tokens[idx - 1]
+        if base in ("いい", "よい") and idx >= 2 and prev.surface == "も":
+            return tokens[idx - 2].surface in ("て", "で")
+        feature = getattr(prev, "feature", None)
+        return (
+            prev.surface in ("て", "で")
+            and getattr(feature, "pos1", None) == "助詞"
+            and getattr(feature, "pos2", None) == "接続助詞"
+        )
+
+    @staticmethod
+    def _listed_word_is_out_of_place(word_token, tokens: list) -> bool:
+        """Whether a kana word mined by name is no word where it stands.
+
+        ちょうだい after a verb's て (``_is_request_after_te``); よろしゅう before
+        ございます, the adjective よろしい in its う form, where よろしゅう頼む is
+        the adverb; and おら anywhere but before a case or topic particle or a
+        plural (おらは, おらの, おらたち): bare, or before よ, it is the shout
+        (立てよ、おら！ おらよ). ちと glued to the word before it is cut from that
+        word (俺っ|ちと, 俺ん|ちと); the adverb follows a space, a line start or a
+        particle. とき glued to a verb's 連用形 is the contracted ておき
+        (待っ|とき, やめ|とき); the noun follows a 連体形 (待つとき, 決めたとき).
+        うぬ is held to おら's rule: the pronoun takes a particle or a plural
+        (うぬは, うぬの, うぬら); bare, or in うぬぬ, it is a growl.
+        """
+        surface = word_token.surface
+        if surface == "ちょうだい":
+            return SubtitleParserService._is_request_after_te(word_token, tokens)
+        if surface == "なん":
+            return SubtitleParserService._nan_is_cut_from_a_verb(word_token, tokens)
+        if surface not in ("おら", "よろしゅう", "ちと", "とき", "うぬ"):
+            return False
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if idx is None:
+            return False
+        if surface == "とき":
+            stem = getattr(tokens[idx - 1], "feature", None) if idx else None
+            return (
+                getattr(stem, "pos1", None) == "動詞"
+                and str(getattr(stem, "cForm", "")).startswith("連用形")
+                and not getattr(word_token, "white_space", "")
+            )
+        if surface == "ちと":
+            if not idx:
+                return False
+            prev = tokens[idx - 1]
+            before = getattr(prev.feature, "pos1", None)
+            # A stray kana the tagger calls a symbol (俺|っ|ちと) is no pause.
+            pause = before == "助詞" or (before == "補助記号" and not _is_kana_candidate(prev.surface))
+            return not pause and not getattr(word_token, "white_space", "")
+        after = tokens[idx + 1].feature if idx + 1 < len(tokens) else None
+        if surface == "よろしゅう":
+            return getattr(after, "lemma", None) == "御座る"
+        pos1 = getattr(after, "pos1", None)
+        return not (
+            pos1 == "接尾辞" or (pos1 == "助詞" and getattr(after, "pos2", None) in ("格助詞", "係助詞", "副助詞"))
+        )
+
+    @staticmethod
+    def _nan_is_cut_from_a_verb(word_token, tokens: list) -> bool:
+        """Whether a kana なん is a piece of a contracted verb, not the word 何.
+
+        迷惑になんなよ is になるな and 気になんない is にならない; the Kansai かなんわ is
+        かなわんわ. The tagger cuts なん out of each as the pronoun. 私になんの用 and
+        これかなんの話 keep the word. So is the なん of a longer word the tagger
+        shreds: なん|や|かん|や, なん|ちっ|て (なんちゃって said short).
+        """
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if idx is None:
+            return False
+        after = tokens[idx + 1] if idx + 1 < len(tokens) else None
+        if after is not None and (
+            (after.surface == "や" and idx + 2 < len(tokens) and tokens[idx + 2].surface == "かん")
+            or (after.surface in ("ちっ", "ちゃっ") and getattr(after.feature, "pos1", None) == "助動詞")
+        ):
+            return True
+        if not idx:
+            return False
+        before = tokens[idx - 1].surface
+        if before == "か":
+            pos = getattr(after, "feature", None)
+            return after is None or getattr(pos, "pos2", None) == "終助詞" or getattr(pos, "pos1", None) == "補助記号"
+        return (
+            before in ("に", "く") and after is not None and after.surface in ("な", "ない", "ねえ", "なく", "なかっ")
+        )
+
+    @staticmethod
+    def _is_request_after_te(word_token, tokens: list) -> bool:
+        """Whether ちょうだい is the request after a verb's て (待ってちょうだい), not the noun (お茶をちょうだい).
+
+        After て it stands where ください does: grammar, as ごらん always is
+        (見てごらん), which is why that one is no list row at all. Elsewhere it
+        is the line's own word, 'give me'.
+        """
+        if word_token.surface != "ちょうだい":
+            return False
+        idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
+        if not idx:
+            return False
+        before = idx - 1
+        while before and not tokens[before].surface.strip("…‥・"):  # 行かせて… ちょうだい
+            before -= 1
+        prev = tokens[before]
+        if getattr(prev.feature, "pos1", None) not in ("助詞", "助動詞"):
+            return False
+        # って and てって are the same て said fast (持ってってちょうだい).
+        return prev.surface.endswith("て") or (
+            prev.surface == "で" and getattr(prev.feature, "pos2", None) == "接続助詞"
+        )
+
+    #: The kana a verb's 連用形 ends in (尋ね, 帰り, 休み, 越し, 考え).
+    _RENYOU_ENDINGS: frozenset[str] = frozenset("いきぎしちにびみりえけげせてねべめれ")
+    #: Nouns of that shape whose なる is the line's own 'become' (お金持ちになりたい).
+    _HONORIFIC_STEM_NOUNS: frozenset[str] = frozenset({"金持ち", "気に入り", "開き", "祭り", "知り合い", "年寄り"})
+
+    @staticmethod
+    def _is_honorific_stem(tokens: list, idx: int) -> bool:
+        """Whether ``tokens[idx]`` is the stem of an honorific お〜になる (お尋ね, お帰り, お|読み).
+
+        There なる is grammar, the honorific of the stem's verb (お尋ねになる is
+        尋ねる), not the line's own 'become'. The stem is a verb's 連用形 written
+        with a kanji and its okurigana after the prefix お or ご, either joined
+        with it by the prefix merge (お尋ね) or still its own token (お|読み). A
+        noun without okurigana keeps its なる (お金になる, 医者になる), and so do
+        the nouns made from a verb that ``_HONORIFIC_STEM_NOUNS`` names.
+        """
+        surface = tokens[idx].surface
+        if len(surface) > 2 and surface[0] in "おご御":
+            stem = surface[1:]
+        elif (
+            idx
+            and tokens[idx - 1].surface in ("お", "ご", "御")
+            and getattr(tokens[idx - 1].feature, "pos1", None) == "接頭辞"
+        ):
+            stem = surface
+        else:
+            return False
+        if stem in SubtitleParserService._HONORIFIC_STEM_NOUNS:
+            return False
+        return len(stem) >= 2 and is_cjk_ideograph(stem[0]) and stem[-1] in SubtitleParserService._RENYOU_ENDINGS
+
+    @staticmethod
+    def _is_cut_sokuon_stem(word_token, text: str, tok_end: int) -> bool:
+        """Whether a recovered kana verb is a 促音便 stem nothing continues (まっ, もっ before a space)."""
+        cform = getattr(getattr(word_token, "feature", None), "cForm", None)
+        if not isinstance(cform, str) or not cform.startswith("連用形-促音便"):
+            return False
+        return tok_end >= len(text) or text[tok_end] not in _SOKUON_CONTINUATIONS
+
+    def _is_kana_glue(self, word_token, text: str, tok_start: int, tok_end: int) -> bool:
+        """Whether a recovered kana verb or adjective is a cry, a dialect word or a piece of another word here.
+
+        One form of the word (``_KANA_FUSED_FORMS``), or a lemma whose real
+        verb the line shows by what comes before it (``_KANA_FUSED_UNLESS_AFTER``).
+        Three more by the text around the token: わい is 沸く only before
+        た/て/ち (わいてきた) and else the Kansai 'I' or a sentence ending;
+        出でる is お|いで and 騒|いでる except a clause-opening いでよ ('come
+        forth'); 愛でる right after お is おめでと; 駆る is a piece of 見っかった,
+        行けんかろ or 机の上から except right after に (不安にかられた).
+        """
+        surface = word_token.surface
+        lemma = self._extract_lemma(word_token)
+        if (surface, lemma) in _KANA_FUSED_FORMS:
+            return True
+        before = text[:tok_start]
+        if lemma == "沸く":
+            return surface == "わい" and text[tok_end : tok_end + 1] not in ("た", "て", "ち")
+        if lemma == "出でる":
+            return surface != "いでよ" or before[-1:].isalnum()
+        if lemma == "愛でる":
+            return before.endswith("お")
+        if lemma == "駆る":
+            return not before.endswith("に")
+        marks = _KANA_FUSED_UNLESS_AFTER.get(lemma)
+        return marks is not None and not any(mark in before for mark in marks)
 
     def _rescue_eligible(self, word_token) -> bool:
         """Whether any whitelist entry could rescue this token: ``_whitelist_rescues``' token-only checks.
@@ -2846,8 +5436,20 @@ class SubtitleParserService:
             return False
         return self._is_ellipsis_truncation_fragment(word_token, text, tok_start, tok_end)
 
-    def _rejected_by_lexicalized_window(self, word_token, tokens: list) -> bool:
+    def _rejected_by_lexicalized_window(
+        self, word_token, tokens: list, *, from_left: bool = False, listed_spelling: bool = False
+    ) -> bool:
         """Whether a recovered kana fragment sits inside an attested lexicalized expression.
+
+        ``listed_spelling`` narrows the windows for a listed kana spelling of a
+        kanji-written word (``_listed_spelling_windows``).
+
+        ``from_left`` is the check for an auxiliary-capable word. Only the windows
+        that open before it count: joined with its own inflection it is often
+        another word's reading (い|た is 板, き|た is 北), while しか|ない is the
+        expression. And only a window a dictionary spells that way counts: one that
+        is just the reading of a word written otherwise is a homophone across the
+        word boundary (猫が|いる reads ガイル, ここに|い|た reads 兄, それが|いい 害意).
 
         Runs ONLY on a kana-recovery acceptance (see ``_mine_token``). Locates the
         candidate in ``tokens`` by identity — it is an element of that list (yielded
@@ -2867,9 +5469,16 @@ class SubtitleParserService:
         idx = next((i for i, tok in enumerate(tokens) if tok is word_token), None)
         if idx is None:  # defensive: candidate not in the list ⇒ no context to judge
             return False
-        windows = self._lexicalized_window_surfaces(tokens, idx)
+        windows = self._lexicalized_window_surfaces(tokens, idx, from_left=from_left)
+        windows = self._kana_window_choice(tokens, idx, windows, own_word=not (from_left or listed_spelling))
+        windows = self._windows_past_own_particle(tokens, idx, windows) if from_left else windows
         if not windows:
             return False
+        if from_left:
+            return self._attest is not None and bool(self._attest(windows))
+        if listed_spelling:
+            windows = self._listed_spelling_windows(tokens, idx, windows)
+        windows = windows if listed_spelling else self._own_negative_windows(tokens, idx, windows)
         uncached = [w for w in windows if w not in self._kana_window_cache]
         # Snapshot the already-cached verdicts BEFORE the clear-on-cap below can
         # evict a window this candidate still needs: the shared cache may be wiped
@@ -2888,7 +5497,299 @@ class SubtitleParserService:
                 verdicts[w] = self._kana_window_cache[w] = bool(hits.get(w))
         return any(verdicts[w] for w in windows)
 
-    def _lexicalized_window_surfaces(self, tokens: list, idx: int) -> list[str]:
+    #: The case particles that mark a verb's own argument: its object, its result, its place, its subject.
+    _VERB_CASE_PARTICLES: frozenset[str] = frozenset({"を", "に", "で", "と", "が"})
+
+    def _windows_past_own_particle(self, tokens: list, idx: int, windows: list[str]) -> list[str]:
+        """The windows left against an auxiliary-capable kana verb once its own case particle is set aside.
+
+        A window that opens on a case particle left of the verb is that particle
+        and the verb, not the entry a dictionary lists under the same kana:
+        練習を|し|て is 練習をする and no をして 'by the hand of', 婿に|し|て is
+        にする, 敵と|なる is なる. The verb is the line's own, so such a window
+        does not turn it away. An entry of that shape that is one word in the
+        line was joined before this is asked (として, について, にしては), and a
+        window that opens on any other particle still counts (しか|ない,
+        言え|や|し|ない). The copula's に before the verb is the same case:
+        きれいに|し|て is にする. An adjective keeps every window: it takes no
+        object, and どこ|と|なく is no ない. And a window stays where the
+        entry goes on to the left of the particle
+        (``_entry_goes_on_before_particle``).
+        """
+        if getattr(tokens[idx].feature, "pos1", None) != "動詞":
+            return windows
+        headed: set[str] = set()
+        for start in range(max(0, idx - _KANA_RECOVER_WINDOW_MAX_SIDE), idx):
+            head = tokens[start]
+            if (
+                head.surface in SubtitleParserService._VERB_CASE_PARTICLES
+                and getattr(head.feature, "pos2", None) == "格助詞"
+            ) or (head.surface == "に" and getattr(head.feature, "pos1", None) == "助動詞"):
+                opening = "".join(word_surface(tok) for tok in tokens[start : idx + 1])
+                own = [window for window in windows if window.startswith(opening)]
+                if own and not self._entry_goes_on_before_particle(tokens, start, idx, own):
+                    headed.update(own)
+        return [window for window in windows if window not in headed]
+
+    def _entry_goes_on_before_particle(self, tokens: list, start: int, idx: int, windows: list[str]) -> bool:
+        """Whether the particle at ``tokens[start]`` and the verb at ``tokens[idx]`` are not a verb and its own argument.
+
+        Two cases where the particle-headed window is the entry after all:
+
+        - the word before the particle makes a listed entry with it, as the
+          line writes it or with the verb's dictionary form: いいかげん|に|しろ
+          is いい加減にする, いずれ|に|せよ and いざ|と|なっ|たら are entries.
+          部下を人質|に|しろ is none, and keeps its verb;
+        - a predicate stands before the particle: no verb, adjective or
+          auxiliary in its final form is a verb's argument, so 行く|に|しろ and
+          寒くない|に|せよ are the concessive and 引っ越す|と|なる|と is となると.
+          A stem is a noun there (言い触らし|を|し|て).
+
+        Another particle before this one opens no entry: 洗って|から|に|しろ
+        only reads like 空にする.
+
+        A joined entry carries no inflection: it is a predicate in its final
+        form where the line ends it as its headword ends (雨が降る|と|なる|と).
+
+        And と with no word before it marks no noun, so with the verb as a
+        condition it is the entry (``_takes_up_the_line_before``).
+        """
+        if self._takes_up_the_line_before(tokens, start, idx):
+            return True
+        if not start:
+            return False
+        before = tokens[start - 1]
+        pos1 = getattr(getattr(before, "feature", None), "pos1", None)
+        if pos1 == "助詞":
+            return False
+        if pos1 in ("動詞", "形容詞", "助動詞"):
+            if getattr(before, "compound", False):
+                headword = getattr(before.feature, "lemma", None) or ""
+                return bool(headword) and word_surface(before)[-1:] == headword[-1:]
+            c_form = getattr(before.feature, "cForm", None)
+            return isinstance(c_form, str) and c_form.startswith(("終止形", "連体形"))
+        head = word_surface(before)
+        base = getattr(tokens[idx].feature, "orthBase", None) or ""
+        wider = [head + window for window in windows]
+        wider.append(head + "".join(word_surface(tok) for tok in tokens[start:idx]) + base)
+        return bool(self._kana_windows_attested(wider))
+
+    #: What makes a condition of the verb before it: なる|と, なれ|ば, なっ|たら.
+    _CONDITION_ENDINGS: frozenset[str] = frozenset({"と", "ば", "たら"})
+
+    @staticmethod
+    def _takes_up_the_line_before(tokens: list, start: int, idx: int) -> bool:
+        """Whether と at ``tokens[start]`` has no word to mark and the verb at ``tokens[idx]`` right after it is a condition.
+
+        と that opens the line or follows a pause (a space, a comma, a bracket)
+        takes up what was said before, and the verb as a condition after it is
+        the listed phrase, not the line's own verb: と|なる|と 鍵は…,
+        、と|なれ|ば, 」と|なっ|たら. A plain と|なる there stays the verb of a
+        sentence the line before began, and so does the verb after any other
+        particle (を|し|て, に|し|て).
+        """
+        if tokens[start].surface != "と" or start + 1 != idx or idx + 1 >= len(tokens):
+            return False
+        ending = tokens[idx + 1]
+        if ending.surface not in SubtitleParserService._CONDITION_ENDINGS or bool(getattr(ending, "white_space", "")):
+            return False
+        if not start or bool(getattr(tokens[start], "white_space", "")):
+            return True
+        return getattr(getattr(tokens[start - 1], "feature", None), "pos1", None) in ("補助記号", "記号", "空白")
+
+    def _kana_window_choice(self, tokens: list, idx: int, windows: list[str], *, own_word: bool) -> list[str]:
+        """The windows that are still a candidate against the kana word at ``tokens[idx]``.
+
+        Two kinds of window are no expression around the word, whatever a
+        dictionary reads into them, and are left out for every recovered word:
+
+        - one that ends at the word while the word's own inflection goes on
+          (に|やっ|て reads にやっ, が|し|た the suffix がし): the string is cut
+          inside a word. A final form keeps its windows (そう|や|ない|です is
+          やない). So does the cut of a recovered word whose dictionary form is
+          a word too: と|ぼけ|ない is とぼける, a longer verb the tagger split.
+          Unless that word is this one with its particle (と|いい|ます: という
+          is と言う), by the test below;
+        - one that opens on the auxiliary tail of the word before it
+          (決め|た|とき reads たとき): that た belongs to the verb.
+
+        With ``own_word`` (a recovered word, not a listed spelling or an
+        auxiliary-capable one), a window that is only a reading also yields
+        when it is the word itself with one particle: re-spelled with the
+        word's own kanji it is a headword (と言う, って言う, 可哀想に), and it
+        takes in exactly one token that is neither a prefix nor the word's own
+        tail. The card is then the word. A window a dictionary spells in kana
+        still wins (しかない, について), and so does a homophone of another
+        word (で|すき is 出好き) or an expression of two or more other tokens
+        (か|も|しれ|ない, と|は|いえ).
+        """
+        token = tokens[idx]
+
+        def pos1(tok) -> str | None:
+            return getattr(getattr(tok, "feature", None), "pos1", None)
+
+        def is_tail(tok) -> bool:
+            return pos1(tok) == "助動詞" or (pos1(tok) == "助詞" and getattr(tok.feature, "pos2", None) == "接続助詞")
+
+        inflects = pos1(token) in ("動詞", "形容詞")
+        c_form = getattr(token.feature, "cForm", None)
+        goes_on = (
+            inflects
+            and idx + 1 < len(tokens)
+            and is_tail(tokens[idx + 1])
+            and not (isinstance(c_form, str) and c_form.startswith(("終止形", "連体形", "命令形")))
+        )
+        wanted = set(windows)
+        dropped: set[str] = set()
+        spans: list[tuple[int, int, str]] = []
+        base, lemma = extract_orth_base(token) or "", extract_lemma(token) or ""
+        in_kanji = lemma if any(is_cjk_ideograph(ch) for ch in lemma) else ""
+        cuts: dict[str, tuple[str, str]] = {}
+        for start in range(max(0, idx - _KANA_RECOVER_WINDOW_MAX_SIDE), idx + 1):
+            on_tail = (
+                0 < start < idx
+                and pos1(tokens[start]) == "助動詞"
+                and pos1(tokens[start - 1]) in _AUX_AFTER_POS1
+                and not getattr(tokens[start], "white_space", "")
+            )
+            for end in range(idx, min(len(tokens) - 1, idx + _KANA_RECOVER_WINDOW_MAX_SIDE) + 1):
+                window = "".join(tok.surface for tok in tokens[start : end + 1])
+                if window not in wanted:
+                    continue
+                if on_tail or end == idx and goes_on and not own_word:
+                    dropped.add(window)
+                elif end == idx and goes_on:
+                    left = window[: len(window) - len(token.surface)]
+                    particle = sum(1 for tok in tokens[start:idx] if pos1(tok) != "接頭辞") == 1
+                    cuts[window] = (left + base, left + in_kanji if particle and in_kanji else "")
+                elif own_word:
+                    spans.append((start, end, window))
+        if cuts:
+            # One probe for the cuts' dictionary forms and the windows the caller reads next.
+            words = self._kana_windows_attested([*windows, *(whole for whole, _ in cuts.values())])
+            own = [spelled for whole, spelled in cuts.values() if spelled and whole in words]
+            listed = self._attest([*own, *words]) if own and self._attest is not None else set()
+            for window, (whole, spelled) in cuts.items():
+                if whole not in words or (spelled in listed and whole not in listed):
+                    dropped.add(window)
+        kanji = self._kana_own_kanji(token) if spans and self._attest is not None else ""
+        respelled: dict[str, str] = {}
+        for start, end, window in spans if kanji else ():
+            if start < idx and pos1(tokens[start]) == "接頭辞":
+                continue
+            foreign = sum(1 for tok in tokens[start:idx] if pos1(tok) != "接頭辞")
+            own_tail = inflects
+            for tok in tokens[idx + 1 : end + 1]:
+                own_tail = own_tail and is_tail(tok)
+                foreign += not own_tail
+            if foreign == 1:
+                respelled[window] = (
+                    "".join(tok.surface for tok in tokens[start:idx])
+                    + kanji
+                    + "".join(tok.surface for tok in tokens[idx + 1 : end + 1])
+                )
+        if respelled and self._attest is not None:
+            listed = self._attest([*respelled, *respelled.values()])
+            dropped.update(w for w, spelled in respelled.items() if w not in listed and spelled in listed)
+        return [w for w in windows if w not in dropped]
+
+    def _kana_windows_attested(self, windows: list[str]) -> set[str]:
+        """The ``windows`` a dictionary has as a term or a reading, through the window memo."""
+        lookup = self._kana_attest_lookup
+        if lookup is None:
+            return set()
+        unknown = [w for w in dict.fromkeys(windows) if w not in self._kana_window_cache]
+        verdicts = {w: self._kana_window_cache[w] for w in windows if w not in unknown}
+        if unknown:
+            if len(self._kana_window_cache) + len(unknown) > _FRONT_CACHE_CAP:
+                self._kana_window_cache.clear()
+            hits = lookup(unknown)
+            for w in unknown:
+                verdicts[w] = self._kana_window_cache[w] = bool(hits.get(w))
+        return {w for w, attested in verdicts.items() if attested}
+
+    def _kana_own_kanji(self, token) -> str:
+        """The kana token as its lemma spells it (いい → 言い, かわいそう → 可哀想), "" when the lemma has no kanji."""
+        spelled = self._own_form_in_kanji(token, "")
+        if spelled:
+            return spelled
+        lemma = extract_lemma(token) or ""
+        if token.surface == (extract_orth_base(token) or "") and any(is_cjk_ideograph(ch) for ch in lemma):
+            return str(lemma)
+        return ""
+
+    def _listed_spelling_windows(self, tokens: list, idx: int, windows: list[str]) -> list[str]:
+        """The windows that can turn away a listed kana spelling of a kanji-written word (ほう, わけ, あと).
+
+        Such a word takes the window check for one reason: it may be the tail of
+        a longer kana word the tagger cut after お/ご (ご|ちそう, お|しまい). So a
+        window that opens with a 接頭辞 counts as for any recovered word, by term
+        or reading. Every other window counts only when a dictionary spells it
+        that way (もんか, もんで): one that is just the reading of a word written
+        otherwise is a homophone across the word boundary (た|わけ reads 戯け,
+        ほう|が 邦画, た|うえ 田植え) or the noun's own particle phrase (あと|で 後で).
+        """
+        spelled = self._attest(windows) if self._attest is not None else set()
+        openers = [
+            "".join(tok.surface for tok in tokens[start : idx + 1])
+            for start in range(max(0, idx - _KANA_RECOVER_WINDOW_MAX_SIDE), idx)
+            if getattr(getattr(tokens[start], "feature", None), "pos1", None) == "接頭辞"
+        ]
+        return [w for w in windows if w in spelled or any(w.startswith(opener) for opener in openers)]
+
+    def _own_negative_windows(self, tokens: list, idx: int, windows: list[str]) -> list[str]:
+        """The windows that can turn away a recovered kana verb followed by its own negative (やま|ない, かまい|ませ|ん).
+
+        The dictionary lists many negatives as words of their own in kanji (止まない,
+        構いません), so the kana verb plus its own ない / ん / ぬ / ません
+        read as one of them and the verb got no card, while the kanji spelling
+        cards the verb. Such a window does not count when the entry is this
+        verb's own negative (``_own_form_in_kanji``: 止む gives 止まない) and no
+        dictionary spells it in kana. A homophone keeps the reject (やけ|ん is 野犬,
+        no 焼けん), and so does a 撥音便 stem (わかん|ない: the joiner makes it
+        the listed contraction わかんない, never a second card わかる). ず is no tail here:
+        かかわら|ず is the adverb. And くだら, つまら, たまら and すま never come back
+        this way: their negatives are the adjectives and the apology the joiner
+        names (くだらない, すまぬ), also where a space or an unlisted ending kept
+        it from joining (くだら ない, たまりません). Nor do すぐれ and いたら, whose
+        negatives are words of their own (優れない 'unwell', 至らない
+        'inadequate'), nor かなわ: the tagger gives every kana かなわ 敵う
+        'to match', also the wish not granted (叶う), and no context tells the
+        two apart.
+        """
+        feature = getattr(tokens[idx], "feature", None)
+        c_form = getattr(feature, "cForm", None)
+        if getattr(feature, "pos1", None) != "動詞" or not isinstance(c_form, str) or "撥音便" in c_form:
+            return windows
+        if extract_orth_base(tokens[idx]) in ("くだる", "つまる", "たまる", "すむ", "かなう", "すぐれる", "いたる"):
+            return windows
+        tail = [tok.surface for tok in tokens[idx + 1 : idx + 3]]
+        if c_form.startswith("未然形") and tail[:1] and tail[0] in ("ない", "ねえ", "ねぇ", "ん", "ぬ"):
+            negative = tail[0]
+        elif c_form.startswith("連用形") and tail == ["ませ", "ん"]:
+            negative = "ません"
+        else:
+            return windows
+        own = tokens[idx].surface + negative
+        spelled = self._own_form_in_kanji(tokens[idx], negative)
+        if own not in windows or not spelled or self._attest is None:
+            return windows
+        listed = self._attest([own, spelled])
+        return [w for w in windows if w != own] if spelled in listed and own not in listed else windows
+
+    @staticmethod
+    def _own_form_in_kanji(token, tail: str) -> str:
+        """A kana verb token + ``tail`` as its lemma spells them (なくし + て → 無くして), "" when the lemma has no kanji."""
+        lemma, base = extract_lemma(token) or "", extract_orth_base(token) or ""
+        shared = 0
+        while shared < min(len(lemma), len(base)) and lemma[-1 - shared] == base[-1 - shared]:
+            shared += 1
+        kana_head = base[: len(base) - shared]
+        if not shared or not kana_head or not token.surface.startswith(kana_head):
+            return ""
+        return str(lemma[: len(lemma) - shared] + token.surface[len(kana_head) :] + tail)
+
+    def _lexicalized_window_surfaces(self, tokens: list, idx: int, *, from_left: bool = False) -> list[str]:
         """Joined surfaces of every functional-neighbor window strictly containing ``tokens[idx]``.
 
         Walks up to ``_KANA_RECOVER_WINDOW_MAX_SIDE`` contiguous FUNCTIONAL neighbors
@@ -2916,11 +5817,23 @@ class SubtitleParserService:
         ):
             right += 1
         windows: list[str] = []
-        for start in range(left, idx + 1):
+        for start in range(left, idx if from_left else idx + 1):
+            # No lexicalized sequence starts with a topic は attached to the word
+            # before it, and one that does is a homophone across a word boundary
+            # (嘘は|やめて reads はやめ 早め, お金は|いらん 入らん). A window through
+            # it (とはいえ) still counts, and so does a は that starts the line or
+            # follows a space: that は may be a word's first kana (はかない).
+            if (
+                0 < start < idx
+                and tokens[start].surface == "は"
+                and getattr(tokens[start].feature, "pos2", None) == "係助詞"
+                and not getattr(tokens[start], "white_space", "")
+            ):
+                continue
             for end in range(idx, right + 1):
                 if start == idx and end == idx:
                     continue
-                windows.append("".join(tokens[i].surface for i in range(start, end + 1)))
+                windows.append("".join(word_surface(tokens[i]) for i in range(start, end + 1)))
         return list(dict.fromkeys(windows))
 
     @staticmethod
@@ -2929,7 +5842,9 @@ class SubtitleParserService:
         pos1 = getattr(getattr(token, "feature", None), "pos1", None)
         return pos1 in _KANA_RECOVER_WINDOW_FUNCTIONAL_POS1
 
-    def _is_katakana_run_fragment(self, word_token, text: str, tok_start: int, tok_end: int) -> bool:
+    def _is_katakana_run_fragment(
+        self, word_token, text: str, tok_start: int, tok_end: int, tokens: list | None = None
+    ) -> bool:
         """Whether an accepted all-katakana token is a fragment of a longer katakana run.
 
         Post-acceptance REJECT layer (runs AFTER ``_should_include_word`` accepts)
@@ -2963,8 +5878,10 @@ class SubtitleParserService:
         (ゲーム|ヤラれた → やる); a front that stays katakana gets no exemption.
         Deliberate precision-over-recall (plan-decided): an attested katakana word
         abutting an unbroken run (アイス|ベア) is rejected, and legit adjacent
-        loanword bigrams whose full run is no headword lose both halves — no
-        independent-attestation carve-out.
+        loanword bigrams whose full run is no headword lose both halves. One
+        gated carve-out: with the line's ``tokens``, a run that is a row of common
+        dictionary words as the tagger cut it is mined as those words
+        (``_katakana_run_is_words``: サード|インパクト).
         """
         if self._compound_matcher is None:
             return False
@@ -2973,6 +5890,9 @@ class SubtitleParserService:
         surface = getattr(word_token, "surface", None)
         if not isinstance(surface, str) or not _is_all_katakana(surface):
             return False
+        # The file's way of ending a sentence (_with_line_end_tic), turned away where it stands so.
+        if tok_start in getattr(tokens, "tic_starts", ()):
+            return True
         left = text[tok_start - 1] if tok_start > 0 else ""
         right = text[tok_end] if tok_end < len(text) else ""
         if not (_continues_katakana_run(left) or _continues_katakana_run(right)):
@@ -2983,7 +5903,191 @@ class SubtitleParserService:
             folded = self._fold_katakana_verb_front(orth_base)
             if folded != orth_base and not _is_all_katakana(folded):
                 return False
-        return True
+        return not self._katakana_run_is_words(text, tok_start, tok_end, tokens)
+
+    #: Katakana titles before a name (キャプテン|フック): such a run is a name, not two words.
+    _KATAKANA_TITLES: frozenset[str] = frozenset(
+        {
+            "キャプテン",
+            "プリンス",
+            "プリンセス",
+            "キング",
+            "クイーン",
+            "ドクター",
+            "ミスター",
+            "ミス",
+            "ミセス",
+            "マスター",
+            "レディ",
+            "サー",
+            "ロード",
+            "シスター",
+            "ブラザー",
+            "プロフェッサー",
+        }
+    )
+
+    #: Katakana number words: after a word they make a call sign or a model (チーム|セブン), not two words.
+    _KATAKANA_NUMBER_WORDS: frozenset[str] = frozenset(
+        {
+            "ゼロ",
+            "ワン",
+            "ツー",
+            "スリー",
+            "フォー",
+            "ファイブ",
+            "シックス",
+            "セブン",
+            "エイト",
+            "ナイン",
+            "テン",
+            "イレブン",
+        }
+    )
+
+    def _katakana_run_is_words(self, text: str, tok_start: int, tok_end: int, tokens: list | None) -> bool:
+        """Whether the katakana run around a token is a row of common dictionary words, as the tagger cut it.
+
+        サードインパクト is no headword, and the fragment guard turns サード and
+        インパクト away with the pieces of every unknown name. The run is mined
+        as its words only when all of this holds; no boundary moves and the
+        tagger is not called:
+
+        * the whole run is exactly two or more tokens of the line;
+        * each is an all-katakana noun of three kana or more (no proper noun,
+          no numeral) that the dictionary lists by spelling. One at least is
+          tagged common, and one that is not has four kana or more
+          (シールド|タックル): a rare short word inside an unknown name
+          (ライド|ウォッチ, アース|ガロン) fails here. A
+          token the compound matcher made counts as listed, and a katakana verb
+          the front fold cards (ゲーム|ヤラれた) is covered;
+        * the pieces are not one word said over (ベリーベリー), the first is no
+          title (``_KATAKANA_TITLES``), and none is a number word: a word and
+          a number are a call sign (チーム|セブン);
+        * the run as a whole is listed neither by spelling nor as a reading;
+        * no ・ or ゠ stands beside the run, and no honorific, suffix or one-kanji
+          word follows it (スカイハートさん, ミクロリサーチ社);
+        * the file does not use the run as a name (``_with_name_runs``). That
+          check reads the line's own token list and stays outside the memo.
+
+        Without the commonness or the reading probe nothing is accepted.
+        """
+        if tokens is None or self._term_common_lookup is None or self._kana_attest_lookup is None:
+            return False
+        run_start, run_end = tok_start, tok_end
+        while run_start > 0 and _continues_katakana_run(text[run_start - 1]):
+            run_start -= 1
+        while run_end < len(text) and _continues_katakana_run(text[run_end]):
+            run_end += 1
+        run = text[run_start:run_end]
+        if run in getattr(tokens, "name_runs", ()):
+            return False
+        inside: list[Any] = []
+        following = None
+        covered = run_start
+        for token, start, end in self._iter_token_spans(text, tokens):
+            if end <= run_start:
+                continue
+            if start >= run_end:
+                following = token if start == run_end else None
+                break
+            if start != covered:
+                return False
+            covered = end
+            inside.append(token)
+        if len(inside) < 2 or covered != run_end:
+            return False
+        key = (
+            run,
+            tuple(self._katakana_run_token_shape(token) for token in inside),
+            None if following is None else self._katakana_run_token_shape(following),
+            text[run_start - 1 : run_start],
+            text[run_end : run_end + 1],
+        )
+        verdict = self._katakana_run_memo.get(key)
+        if verdict is None:
+            if len(self._katakana_run_memo) >= _FRONT_CACHE_CAP:
+                self._katakana_run_memo.clear()
+            verdict = self._katakana_run_memo[key] = self._katakana_run_words(run, inside, following, key[3], key[4])
+        return verdict
+
+    def _katakana_run_token_shape(self, token: Any) -> tuple[str, str | None, str | None, bool, str]:
+        """What ``_katakana_run_words`` reads of one token: the memo key's part for it."""
+        feature = getattr(token, "feature", None)
+        pos1 = getattr(feature, "pos1", None)
+        return (
+            token.surface,
+            pos1,
+            getattr(feature, "pos2", None),
+            getattr(token, "compound", False) is True,
+            self._mining_base(token) if pos1 == "動詞" else "",
+        )
+
+    def _katakana_run_words(self, run: str, inside: list, following: Any, before: str, after: str) -> bool:
+        """The verdict of ``_katakana_run_is_words`` for one run, from its tokens and the dictionary alone."""
+        reads = self._kana_attest_lookup
+        if reads is None or before in _KATAKANA_RUN_SEPARATORS or after in _KATAKANA_RUN_SEPARATORS:
+            return False
+        words: list[str] = []
+        for token in inside:
+            surface, pos1, pos2, compound, orth_base = self._katakana_run_token_shape(token)
+            if pos1 == "動詞":
+                folded = self._fold_katakana_verb_front(orth_base)
+                if folded == orth_base or _is_all_katakana(folded):
+                    return False
+                continue
+            if len(surface) < 3 or (not compound and (pos1 != "名詞" or pos2 in ("固有名詞", "数詞"))):
+                return False
+            words.append(surface)
+        if not words or (len(words) > 1 and len(set(words)) == 1) or words[0] in self._KATAKANA_TITLES:
+            return False
+        if self._KATAKANA_NUMBER_WORDS.intersection(words):
+            return False
+        if following is not None:
+            surface, pos1 = following.surface, getattr(getattr(following, "feature", None), "pos1", None)
+            if (
+                pos1 == "接尾辞"
+                or surface in self._NAME_HONORIFIC_SUFFIXES
+                or surface in self._NAME_HONORIFIC_NOUNS
+                or (len(surface) == 1 and self._FILE_NAME_KANJI_RE.search(surface) is not None)
+            ):
+                return False
+        common = self._memoized_term_common(words)
+        if common is None or not any(common.get(word) for word in words):
+            return False
+        if any(len(word) < 4 for word in words if not common.get(word)):
+            return False
+        if len(self._memoized_attest(words)) != len(set(words)):
+            return False
+        return run not in self._memoized_attest([run]) and not reads([run]).get(run)
+
+    @staticmethod
+    def _is_letter_run_fragment(word_token, text: str, tok_start: int, tok_end: int) -> bool:
+        """Whether a capital-letter word is a piece of a longer run of letters (ＣＨ|ＰＰ).
+
+        The letter twin of ``_is_katakana_run_fragment``: the tagger cuts a run
+        of letters it does not know into pieces, and a piece the dictionary
+        lists (ＰＰ) is no word of the line. A Latin letter of either width
+        right before or after the token continues the run; a joined compound
+        is the whole run, and a run that only repeats the word (ＯＫＯＫ) is
+        that word said twice.
+        """
+        surface = getattr(word_token, "surface", None)
+        if not isinstance(surface, str) or not surface or getattr(word_token, "compound", False) is True:
+            return False
+
+        def letter(ch: str) -> bool:
+            return bool(ch) and ((ch.isascii() and ch.isalpha()) or "Ａ" <= ch <= "Ｚ" or "ａ" <= ch <= "ｚ")
+
+        if not all(letter(ch) for ch in surface):
+            return False
+        start, end = tok_start, tok_end
+        while start > 0 and letter(text[start - 1]):
+            start -= 1
+        while end < len(text) and letter(text[end]):
+            end += 1
+        run = text[start:end]
+        return run != surface * (len(run) // len(surface))
 
     def _is_ellipsis_truncation_fragment(self, word_token, text: str, tok_start: int, tok_end: int) -> bool:
         """Whether an accepted token is a word cut off mid-utterance at an ellipsis.
@@ -3036,7 +6140,7 @@ class SubtitleParserService:
         return self._kana_recovery(word_token) is not None
 
     def _kana_recovery(self, word_token) -> str | None:
-        """How an otherwise-rejected hiragana word comes back: ``_KANA_RECOVERED``, ``_KANA_LISTED``, ``_KANA_LISTED_SPELLING`` or None.
+        """How an otherwise-rejected hiragana word comes back: ``_KANA_RECOVERED``, ``_KANA_AUX``, ``_KANA_AUX_CLASS``, ``_KANA_LISTED``, ``_KANA_LISTED_SPELLING`` or None.
 
         Gate (ALL must hold; cheap checks first so the SQLite probe is the last
         resort and only distinct tokens ever reach it):
@@ -3053,16 +6157,18 @@ class SubtitleParserService:
            ようだ/みたいな) and auxiliary-capable verbs (いる/ある/くれる in
            ている/てくれる) content_gate_ok alone would let through — or the card
            front is on the kana word list (listed: もう, この, いつも).
-        4. A recovered word passes ``content_gate_ok``, a listed one
+        4. The tagger's lemma is not one it gives two glued words
+           (``_KANA_FUSED_LEMMAS``).
+        5. A recovered word passes ``content_gate_ok``, a listed one
            ``structural_ok``, and the mined-form card front is attested
-           (memoized per token shape — steps 4+ run once per distinct token,
+           (memoized per token shape — steps 5+ run once per distinct token,
            never per occurrence).
         """
         if self._kana_attest_lookup is None:
             return None
-        surface = word_token.surface
+        surface = word_surface(word_token)
         if not _is_kana_candidate(surface):
-            return None
+            return _KANA_LISTED if self._is_katakana_to_adverb(word_token) else None
         feature = getattr(word_token, "feature", None)
         pos1 = getattr(feature, "pos1", None)
         if not isinstance(pos1, str):
@@ -3071,16 +6177,83 @@ class SubtitleParserService:
         # grammar, not vocabulary; the list names the few words among them.
         pos2 = getattr(feature, "pos2", None)
         recoverable = pos1 in _KANA_RECOVER_POS1 and pos2 not in _KANA_RECOVER_REJECT_POS2
+        lemma = self._extract_lemma(word_token)
+        if lemma in _KANA_FUSED_LEMMAS:
+            return None
         merged = getattr(word_token, "compound", False) is True
         # pos2 is part of the key: the auxiliary-capable つける (気をつける) and the
         # main verb つける share surface and pos1 but not the verdict, nor do the
         # noun ちどり and the name ちどり (固有名詞, an excluded subtype).
-        key = (surface, pos1, pos2, merged)
+        # So are the orthBase and the lemma, which the probed card front is built
+        # from: つかめ is the imperative of つかむ and the stem of the potential
+        # つかめる. The memo outlives a parse, so a key without them lets the first
+        # file of a batch decide the word for every later one.
+        # A godan imperative skips the front resolver (_resolve_front), so it is
+        # keyed apart from the same spelling in another form (やれ, やれば's やれ).
+        key = (surface, pos1, pos2, merged, extract_orth_base(word_token), lemma, _is_godan_imperative(feature))
         if key not in self._kana_recover_cache:
             if len(self._kana_recover_cache) >= _FRONT_CACHE_CAP:
                 self._kana_recover_cache.clear()
             self._kana_recover_cache[key] = self._probe_kana_recovery(word_token, pos1, surface, recoverable, merged)
         return self._kana_recover_cache[key]
+
+    def _is_katakana_to_adverb(self, word_token) -> bool:
+        """Whether a と-adverb written with a katakana stem is a word the dictionary has as written (ホッと, ボーッと).
+
+        The script check above keeps kana recovery to hiragana, so the mimetic
+        と-adverbs a subtitle writes with a katakana stem are lost while their
+        hiragana spelling is mined (ほっと). One 副詞 token of a katakana stem +
+        と comes back when it is a dictionary headword as written, and the card
+        front stays as written. A sound without と (フッ, ドン) stays out, and so
+        does a spelling the dictionary has only in hiragana (ジッと).
+        """
+        surface = word_token.surface
+        if (
+            self._term_lookup is None
+            or len(surface) < 3
+            or not surface.endswith("と")
+            or not _is_all_katakana(surface[:-1])
+            or getattr(getattr(word_token, "feature", None), "pos1", None) != "副詞"
+        ):
+            return False
+        return surface in self._memoized_attest([surface])
+
+    def _aux_word(self, word_token, pos1: str, surface: str, form: str, merged: bool) -> bool:
+        """Whether a 非自立可能 kana token is one of ``_KANA_AUX_WORDS``, spelled as that word.
+
+        The surface must start as the card front does: ねぇ is the spoken ない and
+        づける the voiced tail of a compound (景気づける), neither the word on the
+        card. A カ変 or サ変 verb is the exception, as its own stem changes
+        (きた, こい; した, せよ).
+        くん is the honorific after a nickname the tagger does not know (あっくん)
+        as often as it is a contracted くれ.
+        """
+        feature = word_token.feature
+        if merged or pos1 not in _KANA_RECOVER_POS1 or getattr(feature, "pos2", None) != "非自立可能":
+            return False
+        if form not in _KANA_AUX_WORDS and not self._is_aux_class_word(feature, pos1, surface, form):
+            return False
+        if surface == "くん" or not self._inclusion_rule.content_gate_ok(word_token):
+            return False
+        c_type = getattr(feature, "cType", None)
+        return surface[0] == form[0] or (isinstance(c_type, str) and c_type.startswith(("カ行変格", "サ行変格")))
+
+    @staticmethod
+    def _is_aux_class_word(feature, pos1: str, surface: str, form: str) -> bool:
+        """Whether a 非自立可能 kana verb outside ``_KANA_AUX_WORDS`` is mined as one of its class (あげる, かける, つく).
+
+        Not a word of ``_KANA_AUX_CLASS_DENY`` nor the potential of one or of a
+        listed word; at least two kana; and the surface starts as the lemma
+        reads, which a voiced tail does not (ぎる, づける).
+        """
+        if pos1 != "動詞" or form in _KANA_AUX_CLASS_DENY or len(surface) < 2:
+            return False
+        potential_of = ""
+        if len(form) >= 3 and form.endswith("る") and form[-2] in _POTENTIAL_E_TO_U:
+            potential_of = form[:-2] + _POTENTIAL_E_TO_U[form[-2]]
+        if potential_of in _KANA_AUX_WORDS or potential_of in _KANA_AUX_CLASS_DENY:
+            return False
+        return katakana_to_hiragana(str(getattr(feature, "lForm", "") or ""))[:1] == surface[:1]
 
     def _probe_kana_recovery(self, word_token, pos1: str, surface: str, recoverable: bool, merged: bool) -> str | None:
         """The content gate (recovered) or list membership (listed), then attestation of the front.
@@ -3109,13 +6282,80 @@ class SubtitleParserService:
         form = select_mined_form(pos1, resolved_front, lemma, surface)
         if not form:
             return None
-        if not recoverable and not is_listed(form, pos1, merged=merged):
-            return None
+        aux = not recoverable and self._aux_word(word_token, pos1, surface, form, merged)
+        spelled = False
+        if not recoverable and not aux and not is_listed(form, pos1, merged=merged):
+            spelled = self._is_long_kana_spelling(word_token, pos1, surface, merged) or self._is_long_kana_adverb(
+                pos1, surface, merged
+            )
+            if not spelled:
+                return None
         probe_start = time.perf_counter()
         attested = bool(lookup([form]).get(form))
         self._probe_time_s += time.perf_counter() - probe_start
         if not attested:
             return None
-        if recoverable:
+        # A joined list row (かもしれない, しょうがない) is a listed word even when its
+        # tag is recoverable: its window is its own inflection (かもしれません).
+        if recoverable and not (merged and is_listed(form, pos1, merged=True)):
             return _KANA_RECOVERED
-        return _KANA_LISTED_SPELLING if not merged and is_kanji_spelled(form, pos1) else _KANA_LISTED
+        if aux:
+            return _KANA_AUX if form in _KANA_AUX_WORDS else _KANA_AUX_CLASS
+        return _KANA_LISTED_SPELLING if spelled or (not merged and is_kanji_spelled(form, pos1)) else _KANA_LISTED
+
+    #: Long kana nouns that are no word where the tagger finds them: the rows the
+    #: list builder leaves out by name (scripts/build_kana_words.py EXCLUDED) and
+    #: pieces of a longer word cut at a word the window check stops at
+    #: (ひとたまり|も|ない, かけがえ|の|ない, のっぴき|なら|ない).
+    _LONG_KANA_SPELLING_REJECTS: frozenset[str] = frozenset(
+        {"いやいや", "ちんちん", "きちがい", "ひとたまり", "かけがえ", "のっぴき"}
+    )
+
+    def _is_long_kana_spelling(self, word_token, pos1: str, surface: str, merged: bool) -> bool:
+        """Whether an unlisted kana noun is the kana spelling of a kanji-written word (ぬいぐるみ, しきたり).
+
+        The list names a kana spelling only when JMdict gives it a priority tag,
+        which leaves out the long tail subtitles write in kana (かくれんぼ,
+        とっておき, いきさつ). One common-noun token of four or more kana whose
+        tagger lemma is a kanji-written word is that word, so it counts as a
+        listed kana spelling and takes the same window check. A shorter one
+        stays by name: at that length a kana noun is as often the tail of a
+        longer word or a given name (ひかり).
+
+        Only a native or mixed word (the tagger's 語種 和 or 混). A piece the
+        tagger cuts out of a kana run is nearly always read as a Sino-Japanese
+        word (具|もうまい as 蒙昧, 早う|せんかい as 旋回, こうげ|きりょく as 気力),
+        so those stay by name too (ちきしょう, ないしょ, まんじゅう). A noun the
+        suffix merge built (おっ|さん) has no 語種 of its own and is a dictionary
+        word by that merge's own check.
+        """
+        if merged or pos1 != "名詞" or len(surface) < 4 or surface in self._LONG_KANA_SPELLING_REJECTS:
+            return False
+        feature = word_token.feature
+        if getattr(feature, "pos2", None) != "普通名詞" or getattr(feature, "goshu", None) not in ("和", "混", None):
+            return False
+        lemma = self._extract_lemma(word_token)
+        return isinstance(lemma, str) and lemma != surface and any(is_cjk_ideograph(ch) for ch in lemma)
+
+    #: Long kana adverbs that are no word where the tagger finds them: とんでも is
+    #: cut from とんでもねえ and とんでもありません, かったん is a dialect past's tail.
+    _LONG_KANA_ADVERB_REJECTS: frozenset[str] = frozenset({"とんでも", "かったん"})
+
+    def _is_long_kana_adverb(self, pos1: str, surface: str, merged: bool) -> bool:
+        """Whether an unlisted kana adverb is long enough to be mined without a list row (まさしく, さぞかし, ばったり).
+
+        As with the nouns above, the list names an adverb only when JMdict gives
+        it a priority tag, which leaves out the spoken, mimetic and literary ones
+        (やっぱし, ちゃっかり, おのずと). One adverb token of four or more kana
+        that the dictionary has counts as a listed kana spelling. Left to the
+        list: a doubled pair (あらあら, おうおう, ちょちょ), as often an
+        interjection, a sound or a stutter as a word; a surface with a long mark
+        or a final っ, a sound drawn out or cut short (じゃーん, どかーん); and one
+        ending in ちゃん, a sound that is as often cut from a nickname (す|がちゃん).
+        """
+        if merged or pos1 != "副詞" or len(surface) < 4 or surface in self._LONG_KANA_ADVERB_REJECTS:
+            return False
+        half = len(surface) // 2
+        if "ー" in surface or surface.endswith(("っ", "ちゃん")):
+            return False
+        return not (len(surface) % 2 == 0 and surface[:half] == surface[half:])

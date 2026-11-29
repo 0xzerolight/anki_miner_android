@@ -118,6 +118,39 @@ def test_every_corpus_sentence_matches_desktops_tokenizer(korean_home: Path) -> 
         assert _tokens(row["sentence"]) == row["tokens"], row["sentence"]
 
 
+def test_a_subtitle_parse_tags_its_lines_in_one_kiwi_call_under_the_parse_lock(
+    korean_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Desktop 9fdd4a0a9: a file's lines reach Kiwi as one list, through the overlay's ``LockedTagger.prefetch``."""
+    del korean_home
+    from android_bridge.languages import base_config
+    from anki_miner.languages.registry import get_profile
+    from anki_miner.languages.tagger_provider import get_tagger
+    from anki_miner.services.tagger import LockedTagger
+
+    engine = get_tagger("ko")._inner
+    kiwi = engine._kiwi
+    calls: list[tuple[object, bool]] = []
+
+    class Spy:
+        def tokenize(self, text: object, **kwargs: object) -> object:
+            calls.append((text, LockedTagger._parse_lock._is_owned()))
+            return kiwi.tokenize(text, **kwargs)
+
+    monkeypatch.setattr(engine, "_kiwi", Spy())
+    subtitle = tmp_path / "episode.srt"
+    subtitle.write_text(
+        "1\n00:00:01,000 --> 00:00:02,000\n학생이 밥을 먹었어요.\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\n고양이가 좋아요.\n",
+        encoding="utf-8",
+    )
+
+    words = get_profile("ko").create_parser(base_config("ko")).parse_subtitle_file(subtitle)
+
+    assert calls == [(["학생이 밥을 먹었어요.", "고양이가 좋아요."], True)]
+    assert {"학생", "고양이"} <= {word.mined_form for word in words}
+
+
 def test_switching_to_korean_applies_its_scoped_defaults(initialized_bridge_home: Path) -> None:
     del initialized_bridge_home
     from android_bridge.languages import base_config

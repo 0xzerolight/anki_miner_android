@@ -21,8 +21,8 @@ internal val SUBTITLE_REGEX_PRESETS =
     listOf(
         SubtitleRegexPreset(R.string.settings_subtitle_preset_parens, """\([^)]*\)|（[^）]*）"""),
         SubtitleRegexPreset(R.string.settings_subtitle_preset_brackets, """\[[^\]]*\]|［[^］]*］"""),
-        SubtitleRegexPreset(R.string.settings_subtitle_preset_music, """[♪♬♫#～〜]+"""),
-        SubtitleRegexPreset(R.string.settings_subtitle_preset_speaker, """^[^「『:：]+[:：]\s*"""),
+        SubtitleRegexPreset(R.string.settings_subtitle_preset_music, """[♪♬♫#]+|(?<!\d)[～〜]+|[～〜]+(?!\d)"""),
+        SubtitleRegexPreset(R.string.settings_subtitle_preset_speaker, """^[^「『:：]+[:：](?!\d)\s*"""),
         // A dash that opens a speaker turn ("- Hi. - Hello."): at the line start or after a sentence
         // terminator. Hyphenated words and a mid-sentence dash are untouched.
         SubtitleRegexPreset(

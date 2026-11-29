@@ -46,12 +46,19 @@ Owned deviations from Yomitan (see the pinned plan item 1.3):
   on 42% of sentences. Yomitan never sees such text (its input is user-selected
   words); mined card sentences do, so the strip is owned here. Length-changing,
   hence pre-tokenization only — offsets are always computed after this chain.
+
+* :func:`convert_halfwidth_punctuation` is owned too: Yomitan's halfwidth table
+  covers kana only. Broadcast captions write ｡､｢｣ beside their halfwidth kana,
+  and MeCab reads a halfwidth ｡ as a plain symbol, not a sentence end, which
+  changes the words before it (オレはやる｡ tags は + やる as the one verb 逸る).
 """
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
+from collections.abc import Sequence
 
 # Halfwidth katakana → fullwidth mapping table. Each value is exactly three
 # characters: [base, dakuten form, handakuten form]; '-' marks an absent form.
@@ -162,6 +169,10 @@ def _in_ranges(code_point: int, ranges: tuple[tuple[int, int], ...]) -> bool:
     return any(low <= code_point <= high for low, high in ranges)
 
 
+#: The lowest code point of any ideograph block: kana, ASCII and punctuation sit below it.
+_CJK_IDEOGRAPH_MIN = min(low for low, _high in CJK_IDEOGRAPH_RANGES)
+
+
 def is_cjk_ideograph(char: str) -> bool:
     """True iff ``char`` is a CJK ideograph in any ``CJK_IDEOGRAPH_RANGES`` block.
 
@@ -171,7 +182,8 @@ def is_cjk_ideograph(char: str) -> bool:
     include the iteration mark 々 (U+3005) — callers that need it add it
     explicitly, matching Yomitan's kanji-range semantics.
     """
-    return _in_ranges(ord(char), CJK_IDEOGRAPH_RANGES)
+    code_point = ord(char)
+    return code_point >= _CJK_IDEOGRAPH_MIN and _in_ranges(code_point, CJK_IDEOGRAPH_RANGES)
 
 
 def convert_halfwidth_katakana(text: str) -> str:
@@ -213,6 +225,18 @@ def convert_halfwidth_katakana(text: str) -> str:
         i += 1
 
     return "".join(result)
+
+
+_HALFWIDTH_PUNCTUATION = str.maketrans("｡｢｣､", "。「」、")
+
+
+def convert_halfwidth_punctuation(text: str) -> str:
+    """Widen the halfwidth full stop, corner brackets and comma (｡｢｣､ → 。「」、).
+
+    One character for one, so offsets carry over. The halfwidth middle dot is
+    already widened with the kana (:func:`convert_halfwidth_katakana`).
+    """
+    return text.translate(_HALFWIDTH_PUNCTUATION)
 
 
 def normalize_cjk_compat(text: str) -> str:
@@ -268,17 +292,34 @@ def standardize_kanji_variants(text: str) -> str:
 
 # TV-caption decoration glyphs stripped from mined text (owned, non-Yomitan —
 # see module docstring). Arrows: line-continuation marks (➡ dominant in the
-# audited broadcast subs, plus the double-arrow/curved variants seen in other
-# stations' captions). Emoji: device/speaker markers (📱 phone-call lines),
-# including U+FE0E/U+FE0F presentation selectors attached to stripped glyphs.
+# audited broadcast subs, plus the plain, double-arrow and curved variants seen
+# in other stations' captions: of 266,173 plain arrows in a 12,184-file subtitle
+# library, all but 695 end a line, and those sit before its closing bracket).
+# Device/speaker markers (📱 and ☎ phone-call lines), including U+FE0E/U+FE0F
+# presentation selectors attached to stripped glyphs.
 # Deliberately NOT stripped: ♪♫ music marks (the opt-in subtitle regex-filter
-# presets own that choice) and 《》〈〉 narration brackets (linguistic content).
+# presets own that choice), 《》〈〉 narration brackets (linguistic content), the
+# narration marks ≫ ≪, and 〓, which stands in for a kanji the caption could
+# not print.
 _CAPTION_GLYPHS = (
     "\u27a1"  # ➡
+    "\u2192"  # →
     "\u2b05-\u2b07"  # ⬅⬆⬇
     "\u21d0\u21d2"  # ⇐⇒
     "\u2934\u2935"  # ⤴⤵
     "\U0001f4f1\U0001f4de\U0001f50a\U0001f4ac"  # 📱📞🔊💬
+    "\u260e"  # ☎
+    # The same roles in other stations' and caption rippers' files: off-screen
+    # speech and device or speaker marks, which open a line. Their continuation
+    # arrows (➨ ➥ ￫ ↴) close one and stay: measured, the last word of the line
+    # is read differently once the arrow is gone.
+    "\u269e\u269f"  # ⚞⚟
+    "\U0001f4fa\U0001f5a9\u260f\u2706"  # 📺🖩☏✆
+    "\U0001f508\U0001f509\U0001f5e7"  # 🔈🔉🗧
+    "\U0001f4bb\U0001f5a5\U0001f581"  # 💻🖥🖁
+    "\U0001f3a4\U0001f4e2\U0001f399"  # 🎤📢🎙
+    "\U0001f4fb\U0001f4f3\U0001f4fc"  # 📻📳📼
+    "\u15d2\u15d5"  # ᗒᗕ
 )
 # Renderer garbage by definition, in any language's captions. This is the half
 # of the strip that is separable, and the reason :func:`strip_renderer_garbage`
@@ -325,12 +366,96 @@ def strip_decoration_glyphs(text: str) -> str:
     return _DECORATION_RUN_RE.sub(_repl, text)
 
 
+# The doubled parenthesis of TV captions: recalled speech, a thought, a voice in
+# a flashback. The same captions also print it as the white parenthesis ｟…｠,
+# which no cleaning step touches. Written as two plain parens it looked like a
+# sound label: a cue wholly inside one was dropped as a caption, and the default
+# cleanup pattern cut a group after other text at its first ")" and left the
+# second in the sentence.
+_PAREN_OPENERS = "(（"
+_PAREN_CLOSERS = ")）"
+_DOUBLE_PAREN_OPEN_RE = re.compile(r"\(\(|（（")
+_DOUBLE_PAREN_CLOSE_RE = re.compile(r"\)\)|））")
+# A doubled opener, text that holds only whole single groups (a reading, a
+# note), and a doubled closer. The closer of a nested single group, as in
+# (水篠(みずしの)), has no doubled opener and is never matched.
+_DOUBLE_PAREN_PAIR_RE = re.compile(r"(?:\(\(|（（)((?:[^()（）]|[(（][^()（）]*[)）])*)(?:\)\)|））)")
+_SINGLE_PAREN_GROUP_RE = re.compile(r"[(（][^()（）]*[)）]")
+
+
+def rewrite_double_parens(text: str) -> str:
+    """Respell the doubled parenthesis of a caption as the white parenthesis ｟…｠.
+
+    ``((そういう提案です))`` and its full-width form become
+    ``｟そういう提案です｠``, so the speech inside is kept like the white
+    parenthesis the same captions use. A speech that opens in one cue and
+    closes in a later one is respelled on each side: a doubled opener when no
+    paren closes after it, a doubled closer when no paren opens before it
+    (whole single groups such as a speaker label aside). Single parentheses,
+    and a doubled closer that ends a nested group, are left as they are.
+    """
+    if _DOUBLE_PAREN_OPEN_RE.search(text) is None and _DOUBLE_PAREN_CLOSE_RE.search(text) is None:
+        return text
+    text = _DOUBLE_PAREN_PAIR_RE.sub("｟\\1｠", text)
+    opener = _DOUBLE_PAREN_OPEN_RE.search(text)
+    if opener is not None:
+        rest = _SINGLE_PAREN_GROUP_RE.sub("", text[opener.end() :])
+        if not any(char in rest for char in _PAREN_OPENERS + _PAREN_CLOSERS):
+            text = f"{text[: opener.start()]}｟{text[opener.end() :]}"
+    closer = _DOUBLE_PAREN_CLOSE_RE.search(text)
+    if closer is not None:
+        before = _SINGLE_PAREN_GROUP_RE.sub("", text[: closer.start()])
+        if not any(char in before for char in _PAREN_OPENERS + _PAREN_CLOSERS):
+            text = f"{text[: closer.start()]}｠{text[closer.end() :]}"
+    return text
+
+
+# The wave dash inside う～ん, よ～い, わ～い and せ～の is the word's own long
+# vowel. The default cleanup pattern deletes every wave dash, which is what gets
+# a stretched word mined (すご～い as すごい), but it turns these four into other
+# words: うん, よい (良い), わい (read as 沸く) and せの. Spelled with the long
+# mark they are the interjections they are. A closed set, never a general rule:
+# written with ー, はーい and すごーい are not mined at all.
+_WAVE_DASH_INTERJECTIONS = (
+    # Not after a kana or kanji other than う (違う～んだ), not before と (う～んと速い).
+    (re.compile(r"(?<![ぁ-いぇ-ゖァ-ヺ一-鿿々])う[～〜]+ん(?!と)"), "うーん"),
+    # No hiragana on either side: よ～いしょ and はっけよ～い are other words.
+    (re.compile(r"(?<![ぁ-ゖ])よ[～〜]+い(?![ぁ-ゖ])"), "よーい"),
+    # No kana, kanji or stretch mark before it and no kana or stretch mark
+    # after: うわ～い, かわ～いい, 卑わ～い.
+    (re.compile(r"(?<![ぁ-ゖァ-ヺー～〜一-鿿々])わ[～〜]+い(?![ぁ-ゖァ-ヺー～〜])"), "わーい"),
+    (re.compile(r"(?<![ぁ-ゖ])せ[～〜]+の(?![ぁ-ゖ])"), "せーの"),
+)
+
+
+def respell_wave_dash_interjections(text: str) -> str:
+    """Spell う～ん, よ～い, わ～い and せ～の with the long mark (うーん, よーい, わーい, せーの)."""
+    if "～" not in text and "〜" not in text:
+        return text
+    for pattern, spelled in _WAVE_DASH_INTERJECTIONS:
+        text = pattern.sub(spelled, text)
+    return text
+
+
+# One caption-rip converter writes ・ where it cannot map a caption glyph. A
+# single ・ at the very start of a physical line is that placeholder (an
+# off-screen or music mark); a dotted ellipsis (・・・) and a dot inside the line
+# are text. The placeholder at a line's end (a continuation arrow) stays, like
+# the arrows above.
+_LEADING_DOT_RE = re.compile(r"^[ \t]*・(?!・)[ \t]*", re.MULTILINE)
+
+
+def strip_leading_dots(text: str) -> str:
+    """Delete a single ・ at the very start of each physical line."""
+    return _LEADING_DOT_RE.sub("", text) if "・" in text else text
+
+
 def normalize_for_tokenization(text: str) -> str:
     """Ordered pre-tokenization normalization chain (Yomitan ja preprocessor order).
 
     Applies, in order: decoration-glyph strip (owned, non-Yomitan), halfwidth-
-    katakana folding, CJK-compatibility NFKD, radical NFKD, then a final NFC
-    pass. NFC both composes input NFD kana (か + U+3099 → が) and recomposes the
+    katakana folding, halfwidth-punctuation widening (owned), CJK-compatibility
+    NFKD, radical NFKD, then a final NFC pass. NFC both composes input NFD kana (か + U+3099 → が) and recomposes the
     katakana the NFKD steps decomposed, so MeCab always receives precomposed
     text. See the module docstring for the owned deviations from Yomitan
     (stdlib NFC in place of the guarded combining fold, NFC as the final rather
@@ -338,6 +463,166 @@ def normalize_for_tokenization(text: str) -> str:
     """
     text = strip_decoration_glyphs(text)
     text = convert_halfwidth_katakana(text)
+    text = convert_halfwidth_punctuation(text)
     text = normalize_cjk_compat(text)
     text = normalize_radicals(text)
     return unicodedata.normalize("NFC", text)
+
+
+# A Chinese line in a Japanese subtitle file: a fansub's credit line (staff
+# roles in simplified characters) or the Chinese half of a bilingual file. Every
+# kanji is "Japanese script" to the script gate, so the line was mined as
+# Japanese: cards for its kanji, with a Chinese sentence.
+_KANA_RE = re.compile(r"[\u3041-\u309f\u30a1-\u30ff]")
+_HAN_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
+# Chinese pronouns and sentence particles that Japanese text does not write.
+# Each is in a Japanese character set as an old or rare form, so only a line
+# with no kana at all is judged by them: 「你好」って言ってみて stays.
+_CHINESE_ONLY_HAN = frozenset("你您妳她它們嗎呢吧啊哦嗯麼沒怎很哪")
+
+
+@functools.cache
+def _japanese_charset_has(char: str) -> bool:
+    """True iff a Japanese character set encodes *char*.
+
+    JIS X 0213 (``euc_jis_2004``) holds every kanji Japanese text prints,
+    simplified Chinese forms excluded; ``cp932`` adds the name variants (髙, 﨑)
+    Japanese systems write that the standard left out.
+    """
+    for codec in ("euc_jis_2004", "cp932"):
+        try:
+            char.encode(codec)
+        except UnicodeEncodeError:
+            continue
+        return True
+    return False
+
+
+def is_chinese_line(line: str) -> bool:
+    """True iff *line*, from a Japanese subtitle file, is written in Chinese.
+
+    It is when it holds a kanji no Japanese character set has (a simplified
+    form: 译, 对, 轴), kana beside it or not, or when it has no kana and holds a
+    character from ``_CHINESE_ONLY_HAN``. Japanese with no kana (了解,
+    中村先生) has neither. A Chinese line with neither is not recognized: the
+    rule names the lines it is sure of, it does not classify the language.
+
+    The Japanese parser is given this as its ``skip_line`` and mines nothing
+    from such a line. It is not part of the text cleaning, which also serves
+    Korean and a config whose language fell back to Japanese: there the line
+    is the mining language, or the preview of a file that will not be mined.
+    """
+    han = set(_HAN_RE.findall(line))
+    if not han:
+        return False
+    if not _CHINESE_ONLY_HAN.isdisjoint(han) and _KANA_RE.search(line) is None:
+        return True
+    return not all(_japanese_charset_has(char) for char in han)
+
+
+# Sound labels a caption service writes in tortoise-shell brackets: 〔ドアが開く音〕,
+# 〔銃声〕, 〔晴子の声〕. The same brackets carry speech in those files (a voice
+# over a device, a thought: 〔考えろ！〕), so the bracket alone decides nothing.
+# A label is short, holds no sentence mark and ends in a noun that names a sound.
+_TORTOISE_GROUP_RE = re.compile(r"〔([^〔〕]*)〕")
+_SOUND_LABEL_TAILS = (
+    "音",
+    "声",
+    "息",
+    "息遣い",
+    "拍手",
+    "悲鳴",
+    "ノック",
+    "チャイム",
+    "ざわめき",
+    "どよめき",
+    "せき込み",
+    "すすり泣き",
+    "いびき",
+)
+_SOUND_LABEL_MAX_CHARS = 16
+_SENTENCE_MARKS = frozenset("。！？!?")
+
+
+def _strip_sound_label_match(match: re.Match[str]) -> str:
+    """A space for a 〔…〕 group that names a sound; any other group as written."""
+    inner = "".join(match.group(1).split())
+    if len(inner) > _SOUND_LABEL_MAX_CHARS or not inner.endswith(_SOUND_LABEL_TAILS):
+        return match.group(0)
+    if not _SENTENCE_MARKS.isdisjoint(inner):
+        return match.group(0)
+    return " "
+
+
+def strip_sound_labels(text: str) -> str:
+    """Delete the 〔…〕 groups of a cue that name a sound, keeping the ones that are speech.
+
+    ``〔鍵を掛ける音〕 待って`` keeps ``待って`` and a cue that is only
+    ``〔銃声〕`` is left blank; ``〔考えろ！〕`` and ``〔お父さん…〕`` stay as
+    written. A group may wrap over two physical lines. The Japanese parser
+    runs it inside its ``strip_labels`` (:func:`strip_caption_labels`). Like :func:`is_chinese_line` it is not
+    part of the shared text cleaning: the test reads Japanese nouns, and drops
+    text for not being speech.
+    """
+    if "〔" not in text:
+        return text
+    return _TORTOISE_GROUP_RE.sub(_strip_sound_label_match, text)
+
+
+# The Chinese style of a bilingual ASS file (Dial-CH, Text - CN, 中文).
+# is_chinese_line judges a line alone and misses a short one written with
+# shared characters (不要, 明白, 真的假的): about one line in five. Its style
+# gives it away: most of the style's lines are named and few carry kana. A
+# Japanese style never qualifies, kana-less lines and all, because far more
+# than three in ten of its lines carry kana.
+_CHINESE_STYLE_MIN_LINES = 10
+
+
+def chinese_style_lines(lines: Sequence[tuple[str, str]]) -> list[bool]:
+    """For each ``(style, cleaned line)`` of one file: a kana-less line of a Chinese style.
+
+    A style is Chinese when it has at least ten lines with text,
+    :func:`is_chinese_line` names two in five or more of them, and under three
+    in ten carry kana. Every kana-less line of such a style is named; a line
+    with kana in it (「你好」って言ってみて) is not. The Japanese parser is given
+    this as its ``skip_style_lines`` and mines nothing from a named line.
+    """
+    counts: dict[str, list[int]] = {}
+    for style, text in lines:
+        if not text:
+            continue
+        count = counts.setdefault(style, [0, 0, 0])
+        count[0] += 1
+        count[1] += is_chinese_line(text)
+        count[2] += _KANA_RE.search(text) is not None
+    chinese = {
+        style
+        for style, (total, named, kana) in counts.items()
+        if total >= _CHINESE_STYLE_MIN_LINES and named * 5 >= total * 2 and kana * 10 < total * 3
+    }
+    return [bool(text) and style in chinese and _KANA_RE.search(text) is None for style, text in lines]
+
+
+# Scene labels a caption rip prints in a box of their own: 回想 (a flashback)
+# and 心の声 (a thought). A physical line that is nothing else is the label;
+# inside a sentence (あの日の回想にふけっていた) the words are speech.
+_SCENE_LABEL_LINES = frozenset({"回想", "心の声"})
+
+
+def strip_caption_labels(text: str) -> str:
+    """Delete the labels of a cue that are not speech: sound labels and scene-label lines.
+
+    First respells what Japanese captions write differently
+    (:func:`rewrite_double_parens`, :func:`respell_wave_dash_interjections`) and
+    deletes a converter's placeholder dot that opens a line (:func:`strip_leading_dots`),
+    then runs :func:`strip_sound_labels` and blanks each physical line that is
+    exactly 回想 or 心の声. The Japanese parser is given this as its
+    ``strip_labels``; like :func:`is_chinese_line` it reads Japanese and is not
+    part of the shared text cleaning, which Korean also runs.
+    """
+    text = respell_wave_dash_interjections(rewrite_double_parens(text))
+    text = strip_leading_dots(text)
+    text = strip_sound_labels(text)
+    if "回想" not in text and "心の声" not in text:
+        return text
+    return "\n".join("" if line.strip() in _SCENE_LABEL_LINES else line for line in text.split("\n"))

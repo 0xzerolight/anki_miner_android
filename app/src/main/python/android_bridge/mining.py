@@ -782,11 +782,20 @@ def _build_processor(
 
         # Desktop's _create_subtitle_parser: the profile factory injects the card
         # front, reading, normaliser and script gate a non-ja language needs; ja
-        # keeps the literal class with its factory's one seam, ja's script gate,
-        # which drops the romaji line of a two-line cue.
+        # keeps the literal class with its factory's seams: the script gate (a
+        # two-line cue's romaji line), the Chinese-line and Chinese-style skips,
+        # the 〔…〕 sound-label strip and the UniDic name-piece rejects.
         if profile is None:
+            from anki_miner.utils.ja_normalize import chinese_style_lines, is_chinese_line, strip_caption_labels
+
             parser_factory = SubtitleParserService
-            parser_seams = {"has_target_script": get_profile(JAPANESE).script.contains_target_script}
+            parser_seams = {
+                "has_target_script": get_profile(JAPANESE).script.contains_target_script,
+                "skip_line": is_chinese_line,
+                "strip_labels": strip_caption_labels,
+                "skip_style_lines": chinese_style_lines,
+                "name_piece_rejects": True,
+            }
         else:
             parser_factory = profile.create_parser
             parser_seams = {}
@@ -813,9 +822,13 @@ def _build_processor(
             form_lookup=(definition_service.offline_term_rows if has_indexed_dictionary else None),
             force_include=whitelist.is_whitelisted if whitelist is not None else None,
         )
+        # Through the parser's accessor, never the engine object: a second
+        # reference would outlive the parser's release_tagger. A regenerated
+        # sentence (line expansion) reads the parser's own display stream.
         word_filter = WordFilterService(
             config,
-            tagger=subtitle_parser.tagger,
+            tagger_source=subtitle_parser._tagger,
+            sentence_tokens=subtitle_parser.sentence_display_tokens,
             **({} if profile is None else _word_filter_seams(profile, config)),
         )
         media_extractor = MediaExtractorService(config)
@@ -985,7 +998,7 @@ class _SentencePreview:
     @functools.cached_property
     def _secondary_entries(self) -> list[tuple[float, float, str]]:
         parser = self._processor.subtitle_parser
-        return parser.parse_raw_entries(self._request.secondary_subtitle_path, 0.0, encodings=())
+        return parser.parse_raw_entries(self._request.secondary_subtitle_path, 0.0, encodings=(), translation=True)
 
     def _cue_index(self, word: Any) -> int | None:
         """The processor's own cue match: tight tolerance and the exact cue text."""

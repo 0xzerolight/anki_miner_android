@@ -27,7 +27,6 @@ from __future__ import annotations
 import logging
 import re
 from bisect import bisect_left
-from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,10 +58,21 @@ __all__ = [
 #: ASS style names that mark an event as something other than dialogue. The
 #: alternation is bounded by non-word characters on both sides so a style named
 #: ``Subtitle`` does not match ``title`` and ``Fixed`` does not match ``ed``.
+#: An opening or ending style may carry a number and a language code glued to
+#: the word (``OP1``, ``EDJP``, ``JPED``, ``OPCN``); ``Top``, ``Edward`` and
+#: ``Intro`` still do not match. ``Music`` is a song style only as the whole
+#: name: ``music - up`` holds the dialogue shown above a song. The Chinese and
+#: Japanese names have no word boundary to test and match anywhere in the name.
+_STYLE_LANGUAGE_PREFIX = r"(?:jpn?|cn|chs|cht)"
+_STYLE_LANGUAGE_SUFFIX = r"(?:jpn?|j|cn|chs|cht|ch|日文|中文)"
 NON_DIALOGUE_STYLE_RE = re.compile(
     r"(?:^|[\W_])"
-    r"(?:signs?|songs?|karaoke|kara|op|ed|opening|ending|credits?|titles?|captions?|notes?|typeset\w*)"
-    r"(?:$|[\W_])",
+    r"(?:signs?|songs?|karaoke|kara|opening|ending|credits?|titles?|captions?|notes?|typeset\w*"
+    r"|insert|in[-_ ]?jp|lyrics?"
+    rf"|{_STYLE_LANGUAGE_PREFIX}?(?:oped|op|ed)\d*{_STYLE_LANGUAGE_SUFFIX}?)"
+    r"(?:$|[\W_])"
+    r"|^[\W_]*music[\W_]*$"
+    r"|歌詞|歌词|主题曲|片头|片尾",
     re.IGNORECASE,
 )
 
@@ -127,7 +137,7 @@ def _load(
     input is an ffmpeg-extracted UTF-8 temp, and for a caller reading cue
     timings only. It is the wrong one for the user's own subtitle: GB18030 and
     Big5 bytes decode as EUC-JP into plausible-looking kanji without raising,
-    and ``map_deltas_back`` saves what it read.
+    and the file ``map_deltas_back`` returns is the one saved.
     """
     try:
         return pysubs2.load(str(path))
@@ -176,6 +186,17 @@ def clean_reference(src: Path, dest: Path) -> ReferenceCleanResult:
     return ReferenceCleanResult(cues=len(kept), span_ms=span_ms)
 
 
+def _time_ordered(events: Sequence[pysubs2.SSAEvent], indices: list[int]) -> list[int]:
+    """*indices* stably sorted by their events' (start, end).
+
+    The alignment copy is written in this order because ffsubsync writes SRT
+    through ``srt.compose``, which sorts cues by start: a copy in file order
+    comes back reordered whenever the file is not time-ordered, and
+    :func:`map_deltas_back` pairs cues by position.
+    """
+    return sorted(indices, key=lambda i: (events[i].start, events[i].end))
+
+
 @dataclass(frozen=True)
 class CleanedForAlignment:
     """A dialogue-only copy of the subtitle being retimed.
@@ -204,7 +225,8 @@ def clean_for_alignment(
     """Write a same-format copy of *src* to *dest* with non-dialogue cues dropped.
 
     Cues are only ever dropped, never rewritten, so the copy stays a strict
-    subset the aligner sees in original order. Returns None when the file
+    subset. It is written in time order (:func:`_time_ordered`), and
+    ``kept_indices`` follows that order. Returns None when the file
     cannot be parsed or too few cues survive — the caller then aligns the
     original file directly, which is exactly the pre-cleaning behaviour.
 
@@ -228,11 +250,11 @@ def clean_for_alignment(
         )
         return None
 
-    kept_set = set(kept_indices)
+    kept_indices = _time_ordered(subs.events, kept_indices)
     cleaned = pysubs2.SSAFile()
     cleaned.styles = subs.styles.copy()
     cleaned.info = subs.info.copy()
-    cleaned.events = [event.copy() for i, event in enumerate(subs.events) if i in kept_set]
+    cleaned.events = [subs.events[i].copy() for i in kept_indices]
     try:
         cleaned.save(str(dest), encoding="utf-8")
     except Exception:  # noqa: BLE001 — an unwritable copy falls back to as-is alignment
@@ -250,9 +272,11 @@ def transcode_for_alignment(
 ) -> CleanedForAlignment | None:
     """Write *src* to *dest* in *dest*'s format, dropping only what cannot survive it.
 
-    The escape hatch for a format the aligners cannot read at all: alass v2
-    accepts SubRip/SubStationAlpha/VobSub and errors out on WebVTT, so a .vtt
-    retime would otherwise lose two of its four engines. Reached only when
+    The alignment copy when cleaning declines, so the engine's output is still
+    mapped back onto the original, and the escape hatch for a format the
+    aligners cannot read at all: alass v2 accepts SubRip/SubStationAlpha/VobSub
+    and errors out on WebVTT, so a .vtt retime would otherwise lose two of its
+    four engines. Reached only when
     :func:`clean_for_alignment` declines (too few dialogue cues, or an
     unparsable file) — when it succeeds it has already transcoded, because
     ``pysubs2.save`` takes its format from the destination extension.
@@ -283,12 +307,12 @@ def transcode_for_alignment(
         for i, event in enumerate(subs.events)
         if getattr(event, "is_comment", None) is not True and event.end > event.start
     ]
-    kept_set = set(kept_indices)
+    kept_indices = _time_ordered(subs.events, kept_indices)
 
     transcoded = pysubs2.SSAFile()
     transcoded.styles = subs.styles.copy()
     transcoded.info = subs.info.copy()
-    transcoded.events = [event.copy() for i, event in enumerate(subs.events) if i in kept_set]
+    transcoded.events = [subs.events[i].copy() for i in kept_indices]
     try:
         transcoded.save(str(dest), encoding="utf-8")
     except Exception:  # noqa: BLE001 — an unwritable copy falls back to as-is alignment
@@ -301,34 +325,42 @@ def map_deltas_back(
     original: Path,
     synced_clean: Path,
     kept_indices: list[int],
-    out: Path,
     *,
+    scale: float = 1.0,
     encodings: tuple[str, ...] | None = None,
     script_check: Callable[[str], bool] | None = None,
-) -> bool:
+) -> pysubs2.SSAFile | None:
     """Apply the aligner's timing changes to the untouched *original* file.
 
     *synced_clean* is the aligner's output for the cleaned copy; its i-th cue
     corresponds to original event ``kept_indices[i]``. Kept cues take their
-    exact new timings. Dropped cues take the start/end delta of the nearest
-    kept cue by original start time — aligners shift in per-block constants,
+    new start, and end their own original duration (times the engine's
+    framerate *scale*) later: engines only shift and scale cues, and
+    ffsubsync's output carries its parser's 10 s cap on every cue's length,
+    so the synced end is not the line's end. Dropped cues take the start/end
+    delta of the nearest kept cue by original start time — aligners shift in
+    per-block constants,
     so the nearest anchor's shift is the block-correct one, where linear
     interpolation across a block boundary would land between blocks.
 
-    Writes the result to *out* in the original's format (styles and all lines
-    preserved). Returns False when the cue counts do not match — the aligner
-    dropped or merged cues and the mapping would be wrong.
+    Returns the original, loaded and retimed, with its events in the
+    original's order (styles and all lines preserved), unsaved: the caller
+    validates these events and saves only an accepted result. Re-reading a
+    saved copy would not do, because pysubs2's WebVTT writer sorts cues by
+    start and so hides a scrambled split result from the validator. Returns
+    None when the cue counts do not match — the aligner dropped or merged cues
+    and the mapping would be wrong.
 
     *encodings* and *script_check* are the mining language's decode ladder; see
     :func:`_load`. This is the load whose text reaches disk, so a ladder that
-    does not match the user's subtitle writes mojibake into *out*.
+    does not match the user's subtitle writes mojibake into the saved result.
     """
     try:
         subs = _load(original, encodings=encodings, script_check=script_check)
         synced = _load(synced_clean, encodings=encodings, script_check=script_check)
     except Exception:  # noqa: BLE001 — parse failure means the candidate is unusable
         logger.warning("subtitle cleaner: map-back parse failed", exc_info=True)
-        return False
+        return None
 
     if len(synced.events) != len(kept_indices):
         logger.warning(
@@ -336,28 +368,28 @@ def map_deltas_back(
             len(kept_indices),
             len(synced.events),
         )
-        return False
+        return None
     if any(i >= len(subs.events) for i in kept_indices):
         logger.warning("subtitle cleaner: kept indices no longer fit the original; discarding")
-        return False
+        return None
 
-    # Anchors sorted by original start time for nearest-neighbour lookup.
-    anchors = sorted(
-        (
-            subs.events[orig_i].start,
-            synced_event.start - subs.events[orig_i].start,
-            synced_event.end - subs.events[orig_i].end,
+    new_spans = {
+        orig_i: (
+            synced_event.start,
+            synced_event.start + round((subs.events[orig_i].end - subs.events[orig_i].start) * scale),
         )
         for orig_i, synced_event in zip(kept_indices, synced.events, strict=True)
+    }
+    # Anchors sorted by original start time for nearest-neighbour lookup.
+    anchors = sorted(
+        (subs.events[orig_i].start, start - subs.events[orig_i].start, end - subs.events[orig_i].end)
+        for orig_i, (start, end) in new_spans.items()
     )
     starts = [a[0] for a in anchors]
 
-    kept_set = set(kept_indices)
-    by_original_index = dict(zip(kept_indices, synced.events, strict=True))
     for i, event in enumerate(subs.events):
-        if i in kept_set:
-            event.start = by_original_index[i].start
-            event.end = by_original_index[i].end
+        if i in new_spans:
+            event.start, event.end = new_spans[i]
             continue
         pos = bisect_left(starts, event.start)
         if pos <= 0:
@@ -370,13 +402,7 @@ def map_deltas_back(
             _, delta_start, delta_end = nearest
         event.start = max(0, event.start + delta_start)
         event.end = max(0, event.end + delta_end)
-
-    try:
-        subs.save(str(out), encoding="utf-8")
-    except Exception:  # noqa: BLE001 — write failure means the candidate is unusable
-        logger.warning("subtitle cleaner: could not write %s", out, exc_info=True)
-        return False
-    return True
+    return subs
 
 
 # ---------------------------------------------------------------------------
@@ -462,12 +488,31 @@ def collapse_frame_bursts(events: Sequence[pysubs2.SSAEvent]) -> list[pysubs2.SS
 
 
 def _main_styles(events: Sequence[pysubs2.SSAEvent]) -> frozenset[str]:
-    """The style (or tied styles) most cues use: the file's dialogue."""
-    counts = Counter(event.style for event in events)
-    if not counts:
+    """The style (or tied styles) on screen longest: the file's dialogue.
+
+    Time on screen is the length of the union of the style's cue spans, not
+    its cue count, so a song written one event per syllable cannot outweigh
+    the dialogue, while a dialogue style called "Caption" still wins by
+    covering most of the episode.
+    """
+    spans: dict[str, list[tuple[int, int]]] = {}
+    for event in events:
+        spans.setdefault(event.style, []).append((event.start, event.end))
+    if not spans:
         return frozenset()
-    most = max(counts.values())
-    return frozenset(style for style, count in counts.items() if count == most)
+    covered: dict[str, int] = {}
+    for style, style_spans in spans.items():
+        total = 0
+        reach = None
+        for start, end in sorted(style_spans):
+            if reach is not None and start < reach:
+                start = reach
+            if end > start:
+                total += end - start
+            reach = end if reach is None else max(reach, end)
+        covered[style] = total
+    most = max(covered.values())
+    return frozenset(style for style, total in covered.items() if total == most)
 
 
 def drop_non_dialogue_events(events: Sequence[pysubs2.SSAEvent]) -> list[pysubs2.SSAEvent]:
@@ -500,16 +545,19 @@ def clamp_rolling_ends(events: Sequence[pysubs2.SSAEvent]) -> list[pysubs2.SSAEv
     YouTube's auto-captions keep a line on screen until the line after next
     appears, so a cue's end is when it leaves the screen, not when its speech
     ends, and every clip cut from it carried about two seconds of the next
-    line. A track is rolling when more than half of its start-ordered
+    line. A track is rolling when at least four in five of its start-ordered
     transitions overlap (YouTube's measure 96%, ordinary subtitles almost
-    none); each of its cues then ends no later than the next strictly later
-    start, so lines sharing a start (a dual-language file's twins) never clamp
-    each other to nothing. Any other track comes back as it is. Order is kept;
+    none). A dual-language file whose twins come from two separately timed
+    releases overlaps on about half, and a per-syllable fx opening plus
+    dialogue stays well short too, so neither is clamped. Each cue of a
+    rolling track then ends no later than the next strictly later start, so
+    lines sharing a start (a dual-language file's twins) never clamp each
+    other to nothing. Any other track comes back as it is. Order is kept;
     *events* is not changed.
     """
     ordered = sorted(events, key=lambda event: event.start)
     overlapping = sum(1 for a, b in zip(ordered, ordered[1:], strict=False) if a.start < b.start < a.end)
-    if overlapping * 2 <= len(ordered) - 1:
+    if overlapping * 5 < (len(ordered) - 1) * 4:
         return list(events)
     starts = sorted({event.start for event in events})
     next_start = dict(zip(starts, starts[1:], strict=False))
@@ -526,17 +574,48 @@ def clamp_rolling_ends(events: Sequence[pysubs2.SSAEvent]) -> list[pysubs2.SSAEv
 def mining_events(events: Sequence[pysubs2.SSAEvent], *, skip_non_dialogue: bool) -> list[pysubs2.SSAEvent]:
     """The cues mining, Condense and Readability read from a loaded file.
 
-    Comment events go, karaoke and animated-sign bursts collapse (MS-12, always),
+    Comment events and ruby reading rows (:func:`_is_ruby_reading_event`) go,
+    karaoke and animated-sign bursts collapse (MS-12, always),
     and with *skip_non_dialogue* (``config.skip_opening_ending``, F-08) songs,
     signs and drawings go too. The collapse runs first, so a karaoke opening's
     hundreds of frames cannot make its style the file's main style. A rolling
     caption track then has its cue ends pulled in to the next cue's start
     (:func:`clamp_rolling_ends`), judged on the dialogue that is left.
     """
-    spoken = [event for event in events if getattr(event, "is_comment", None) is not True]
+    spoken = [
+        event
+        for event in events
+        if getattr(event, "is_comment", None) is not True and not _is_ruby_reading_event(event)
+    ]
     collapsed = collapse_frame_bursts(spoken)
     dialogue = drop_non_dialogue_events(collapsed) if skip_non_dialogue else collapsed
     return clamp_rolling_ends(dialogue)
+
+
+#: The first override block of an event, and one scale override in a block.
+_LEADING_OVERRIDE_RE = re.compile(r"^\{[^}]*\}")
+_SCALE_TAG_RE = re.compile(r"\\fsc([xy])(\d+(?:\.\d+)?)")
+
+
+def _is_ruby_reading_event(event: pysubs2.SSAEvent) -> bool:
+    """Whether a cue is a ruby reading drawn as its own half-size event.
+
+    A caption rip writes the reading of a kanji as a separate event in the
+    dialogue style, above the caption row and at the same time. It is drawn at
+    half size in both directions for the whole event: the first override block
+    sets ``\\fscx50`` and ``\\fscy50`` and no later block sets another scale.
+    The scale is exactly 50 and not a threshold: half width alone is half-width
+    kana and punctuation inside speech, and dialogue drawn at two thirds size
+    exists. Always dropped, like the burst collapse: the reading is not speech
+    whatever the opening/ending switch says.
+    """
+    text = event.text or ""
+    lead = _LEADING_OVERRIDE_RE.match(text)
+    if lead is None:
+        return False
+    if {axis for axis, _value in _SCALE_TAG_RE.findall(lead.group())} != {"x", "y"}:
+        return False
+    return all(value == "50" for _axis, value in _SCALE_TAG_RE.findall(text))
 
 
 #: Chapter titles that mark an opening, ending, preview or credits (F-08,

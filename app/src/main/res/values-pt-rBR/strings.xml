@@ -625,6 +625,7 @@
     <string name="known_words_format_migaku_legacy">backup do complemento antigo do Migaku</string>
     <string name="known_words_format_ankimorphs">morfemas conhecidos do AnkiMorphs</string>
     <string name="known_words_format_migaku_csv">exportação de palavras do Migaku (CSV)</string>
+    <string name="known_words_format_anki_miner_csv">exportação de palavras conhecidas do Anki Miner</string>
     <string name="known_words_format_generic">lista simples de palavras</string>
     <string name="known_words_format_unknown">formato não reconhecido</string>
     <string name="known_words_import_confirm">Importar</string>
