@@ -304,7 +304,7 @@ private fun SubtitleOverlay(
         Text(
             text = text,
             color = Color.White,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.minedText(),
         )
     }
 }
