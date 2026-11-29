@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Contraer vista previa de vídeo</string>
     <string name="curation_preview_expand_description">Expandir vista previa de vídeo</string>
     <string name="curation_preview_overlay_description">Superposición de subtítulos</string>
+    <string name="curation_preview_subtitles_description">Mostrar los subtítulos sobre el vídeo</string>
     <string name="curation_preview_cues_unavailable">Subtítulos no disponibles para la vista previa</string>
     <string name="curation_preview_video_unsupported">Este dispositivo no puede decodificar este vídeo (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Este dispositivo no puede decodificar este audio (%1$s)</string>

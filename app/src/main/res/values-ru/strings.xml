@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Свернуть предпросмотр видео</string>
     <string name="curation_preview_expand_description">Развернуть предпросмотр видео</string>
     <string name="curation_preview_overlay_description">Наложение субтитров</string>
+    <string name="curation_preview_subtitles_description">Показывать субтитры поверх видео</string>
     <string name="curation_preview_cues_unavailable">Субтитры недоступны для предпросмотра</string>
     <string name="curation_preview_video_unsupported">Это устройство не может декодировать это видео (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Это устройство не может декодировать это аудио (%1$s)</string>

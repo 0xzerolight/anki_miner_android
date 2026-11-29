@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Recolher prévia do vídeo</string>
     <string name="curation_preview_expand_description">Expandir prévia do vídeo</string>
     <string name="curation_preview_overlay_description">Sobreposição de legendas</string>
+    <string name="curation_preview_subtitles_description">Mostrar legendas sobre o vídeo</string>
     <string name="curation_preview_cues_unavailable">Legendas indisponíveis para prévia</string>
     <string name="curation_preview_video_unsupported">Este dispositivo não consegue decodificar este vídeo (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Este dispositivo não consegue decodificar este áudio (%1$s)</string>

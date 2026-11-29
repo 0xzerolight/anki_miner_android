@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Ciutkan pratinjau video</string>
     <string name="curation_preview_expand_description">Luaskan pratinjau video</string>
     <string name="curation_preview_overlay_description">Hamparan subtitel</string>
+    <string name="curation_preview_subtitles_description">Tampilkan subtitel di atas video</string>
     <string name="curation_preview_cues_unavailable">Subtitel tidak tersedia untuk pratinjau</string>
     <string name="curation_preview_video_unsupported">Perangkat ini tidak dapat mendekode video ini (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Perangkat ini tidak dapat mendekode audio ini (%1$s)</string>

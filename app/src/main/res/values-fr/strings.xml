@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Réduire l\'aperçu vidéo</string>
     <string name="curation_preview_expand_description">Agrandir l\'aperçu vidéo</string>
     <string name="curation_preview_overlay_description">Superposition des sous-titres</string>
+    <string name="curation_preview_subtitles_description">Afficher les sous-titres sur la vidéo</string>
     <string name="curation_preview_cues_unavailable">Sous-titres indisponibles pour l\'aperçu</string>
     <string name="curation_preview_video_unsupported">Cet appareil ne peut pas décoder cette vidéo (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Cet appareil ne peut pas décoder cet audio (%1$s)</string>

@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">動画プレビューを折りたたむ</string>
     <string name="curation_preview_expand_description">動画プレビューを展開</string>
     <string name="curation_preview_overlay_description">字幕オーバーレイ</string>
+    <string name="curation_preview_subtitles_description">動画の上に字幕を表示</string>
     <string name="curation_preview_cues_unavailable">プレビュー用の字幕を利用できません</string>
     <string name="curation_preview_video_unsupported">この動画はこの端末でデコードできません（%1$s）</string>
     <string name="curation_preview_audio_unsupported">この音声はこの端末でデコードできません（%1$s）</string>

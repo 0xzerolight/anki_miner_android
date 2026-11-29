@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Videovorschau einklappen</string>
     <string name="curation_preview_expand_description">Videovorschau ausklappen</string>
     <string name="curation_preview_overlay_description">Untertitelüberlagerung</string>
+    <string name="curation_preview_subtitles_description">Untertitel über dem Video anzeigen</string>
     <string name="curation_preview_cues_unavailable">Untertitel für die Vorschau nicht verfügbar</string>
     <string name="curation_preview_video_unsupported">Dieses Gerät kann dieses Video nicht dekodieren (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Dieses Gerät kann dieses Audio nicht dekodieren (%1$s)</string>

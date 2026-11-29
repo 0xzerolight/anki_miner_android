@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">收合影片預覽</string>
     <string name="curation_preview_expand_description">展開影片預覽</string>
     <string name="curation_preview_overlay_description">字幕疊加</string>
+    <string name="curation_preview_subtitles_description">在影片上顯示字幕</string>
     <string name="curation_preview_cues_unavailable">無可供預覽的字幕</string>
     <string name="curation_preview_video_unsupported">此裝置無法解碼此影片（%1$s）</string>
     <string name="curation_preview_audio_unsupported">此裝置無法解碼此音訊（%1$s）</string>

@@ -10,6 +10,7 @@ import com.ankiminer.android.data.anki.MiningRunUndoManager
 import com.ankiminer.android.data.anki.UndoRunOutcome
 import com.ankiminer.android.data.anki.UndoneRunReceipt
 import com.ankiminer.android.data.resources.InstalledAudioPack
+import com.ankiminer.android.data.settings.CurationPreviewSettingsRepository
 import com.ankiminer.android.dictionary.CurationDefinition
 import com.ankiminer.android.dictionary.DefinitionLookupService
 import com.ankiminer.android.dictionary.DefinitionResult
@@ -1399,6 +1400,56 @@ class MediaMiningViewModelTest {
             assertNotNull(viewModel.uiState.value.video.document)
             assertFalse(viewModel.uiState.value.canStart)
         }
+
+    @Test
+    fun theCurationSubtitlesChoiceFollowsTheStoreAndIsWrittenBack() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val store = FakeCurationPreviewSettings(shown = false)
+            val viewModel =
+                MediaMiningViewModel(
+                    repository = RecordingRepository(),
+                    safBroker = ImmediateSafBroker(),
+                    lane = MiningLane.VIDEO,
+                    curationPreviewSettings = store,
+                )
+            runCurrent()
+
+            assertFalse(viewModel.curationSubtitlesShown.value)
+
+            viewModel.setCurationSubtitlesShown(true)
+            runCurrent()
+
+            assertTrue(viewModel.curationSubtitlesShown.value)
+            assertEquals(listOf(true), store.writes)
+        }
+
+    @Test
+    fun withoutAStoreCurationSubtitlesShowAndStillToggle() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val viewModel =
+                MediaMiningViewModel(
+                    repository = RecordingRepository(),
+                    safBroker = ImmediateSafBroker(),
+                    lane = MiningLane.VIDEO,
+                )
+
+            assertTrue(viewModel.curationSubtitlesShown.value)
+
+            viewModel.setCurationSubtitlesShown(false)
+
+            assertFalse(viewModel.curationSubtitlesShown.value)
+        }
+
+    private class FakeCurationPreviewSettings(shown: Boolean) : CurationPreviewSettingsRepository {
+        private val state = MutableStateFlow(shown)
+        val writes = mutableListOf<Boolean>()
+        override val subtitlesShown: Flow<Boolean> = state
+
+        override suspend fun setSubtitlesShown(shown: Boolean) {
+            writes += shown
+            state.value = shown
+        }
+    }
 
     @Test
     fun theResultLineNamesTheDeckTheRunStartedWith() =

@@ -30,7 +30,9 @@ import com.ankiminer.android.data.settings.AppSettings
 import com.ankiminer.android.data.settings.AppSettingsRepository
 import com.ankiminer.android.data.settings.AndroidSettingsDocumentReader
 import com.ankiminer.android.data.settings.BridgeLanguageProfileSource
+import com.ankiminer.android.data.settings.CurationPreviewSettingsRepository
 import com.ankiminer.android.data.settings.DataStoreAppSettingsRepository
+import com.ankiminer.android.data.settings.DataStoreCurationPreviewSettingsRepository
 import com.ankiminer.android.data.settings.DataStoreDiagnosticsSettingsRepository
 import com.ankiminer.android.data.settings.DiagnosticsSettingsRepository
 import com.ankiminer.android.data.settings.EngineSettingsSnapshotMapper
@@ -460,6 +462,13 @@ class AnkiMinerApplication : Application() {
         LazyThreadSafetyMode.SYNCHRONIZED,
     ) {
         DataStoreDiagnosticsSettingsRepository(this)
+    }
+
+    /** One store for both lanes' view models: the curation preview's remembered CC choice. */
+    internal val curationPreviewSettings: CurationPreviewSettingsRepository by lazy(
+        LazyThreadSafetyMode.SYNCHRONIZED,
+    ) {
+        DataStoreCurationPreviewSettingsRepository(this)
     }
 
     /** Device-local update timing: the release check's state and the dictionary-update stamp. */

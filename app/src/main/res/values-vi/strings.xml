@@ -122,6 +122,7 @@
     <string name="curation_preview_collapse_description">Thu gọn xem trước video</string>
     <string name="curation_preview_expand_description">Mở rộng xem trước video</string>
     <string name="curation_preview_overlay_description">Lớp phủ phụ đề</string>
+    <string name="curation_preview_subtitles_description">Hiển thị phụ đề trên video</string>
     <string name="curation_preview_cues_unavailable">Không có phụ đề để xem trước</string>
     <string name="curation_preview_video_unsupported">Thiết bị này không thể giải mã video này (%1$s)</string>
     <string name="curation_preview_audio_unsupported">Thiết bị này không thể giải mã âm thanh này (%1$s)</string>

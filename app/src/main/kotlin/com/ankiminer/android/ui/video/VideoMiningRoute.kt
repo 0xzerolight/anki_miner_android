@@ -28,6 +28,7 @@ fun VideoMiningRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val audioTrackPicker by viewModel.audioTrackPickerState.collectAsStateWithLifecycle()
+    val curationSubtitlesShown by viewModel.curationSubtitlesShown.collectAsStateWithLifecycle()
     val videoPicker =
         rememberLauncherForActivityResult(OpenDocumentNear()) { uri ->
             uri?.let { viewModel.onVideoPicked(it.toString()) }
@@ -86,6 +87,8 @@ fun VideoMiningRoute(
         onDismissUndoConfirmation = viewModel::dismissUndoConfirmation,
         onReturnToActiveRun = onReturnToActiveRun,
         onMapFields = onMapFields,
+        curationSubtitlesShown = curationSubtitlesShown,
+        onCurationSubtitlesShownChange = viewModel::setCurationSubtitlesShown,
         modifier = modifier,
     )
 }

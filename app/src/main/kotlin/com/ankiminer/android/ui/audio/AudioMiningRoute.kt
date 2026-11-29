@@ -23,6 +23,7 @@ fun AudioMiningRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val audioTrackPicker by viewModel.audioTrackPickerState.collectAsStateWithLifecycle()
+    val curationSubtitlesShown by viewModel.curationSubtitlesShown.collectAsStateWithLifecycle()
     val audioPicker =
         rememberLauncherForActivityResult(OpenDocumentNear()) { uri ->
             uri?.let { viewModel.onVideoPicked(it.toString()) }
@@ -74,6 +75,8 @@ fun AudioMiningRoute(
         onDismissUndoConfirmation = viewModel::dismissUndoConfirmation,
         onReturnToActiveRun = onReturnToActiveRun,
         onMapFields = onMapFields,
+        curationSubtitlesShown = curationSubtitlesShown,
+        onCurationSubtitlesShownChange = viewModel::setCurationSubtitlesShown,
         labels = MediaMiningLabels.AUDIO,
         modifier = modifier,
     )
