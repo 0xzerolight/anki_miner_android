@@ -4,6 +4,56 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **Four Japanese grammar switches (Settings -> Word filters -> Grammar).**
+  - **Mine grammar points** (on): sentence grammar such as んだ, でしょう, ください and みたい becomes cards.
+  - **Mine interjections** (off): every interjection the dictionary lists (えっと, ねえ, あっ, ははは).
+  - **Mine person names** (off): names such as 佐藤 or 美咲; when off, a name is never mined, even when proper nouns are, and a whitelisted name is mined either way.
+  - **Mine words after a て-form** (on): やる, いただく and くださる after て, and いい after て or ても (見ていただく, 渡ってもいい).
+- **The word can go in any field of the note type (Settings -> Cards & Anki -> Field mapping).** A note type with the sentence first and the word later is accepted and mined as mapped. The first field must still hold the word or the sentence. For such a note type, Anki Miner checks duplicates on the word field itself: a word already on a card of that note type is skipped, and two words from one line both get cards.
+- **A CC button on Word Curation's video turns its subtitles off.** It is meant for videos with subtitles burned into the picture. The choice is remembered for the next run.
+
+### Changed
+
+- **The mining engine is updated to desktop Anki Miner 3.14.0 (desktop `2a57ef4ae`).** The entries that follow are what it changes in mining and on the cards.
+- **Japanese mines many more everyday words and expressions.** Examples:
+  - kana words and interjections (あの, やっぱ, はい, うん, ありがとう);
+  - grammar expressions as one word in every inflection (という, として, ことがある, かもしれない);
+  - ある, いる, なる, できる and いい where they are the line's own word (猫がいる);
+  - family words in kana (おばあちゃん);
+  - kana connectives and set greetings;
+  - katakana nouns a dictionary lists (スマホ);
+  - doubled sound words (ドキドキ);
+  - more counters with Mine numbers with their counters on (５体, ３曲).
+
+  After a verb, an adjective or て, helper words are still skipped.
+- **Japanese verb cards show the verb the line uses, and readings follow the sense.**
+  - Verbs: 持て mines 持つ, 刺された 刺す, 帰れない 帰る.
+  - Readings: 何 reads なん before だ and なに elsewhere; 抱く, 表, 開く and 私 read by context.
+- **Japanese person names stay out even when proper nouns are mined.** Turn on Mine person names to mine them.
+- **Card media is made faster.** Words from the same subtitle line share one screenshot and audio encode. Parallel media workers default to one per CPU core, up to 12 (it was 6); a value you set yourself is kept.
+- **Installed dictionaries take three to seven times less space.** Each one is rebuilt once, automatically, at the first launch after the update, which can take a few minutes for a large dictionary.
+- **Dictionary imports are faster.** Parsing is faster in the spaCy languages (German, Portuguese, Hungarian and others) and in Korean, because lines are tagged in batches.
+- **The default subtitle cleanup keeps clock times and number ranges (10:30, 2〜3日).** A stored cleanup pattern equal to an earlier default now reads as the current default; an edited pattern is kept.
+- **A subtitle track counts as rolling only when most of its lines overlap,** and "Skip openings, endings and signs" picks the main style by screen time.
+- **EPUB, Aozora and plain-text books split and label sentences better.** This covers Project Gutenberg headers, Aozora same-line headings, Kakuyomu emphasis, ruby bars and full-width decimal points (３．５).
+
+### Fixed
+
+- **Chinese lines and caption labels in Japanese subtitle files are no longer mined.** This covers a fansub's Chinese credits, the Chinese style of a bilingual ASS file, sound labels (〔ドアの開く音〕), 回想 and 心の声 rows, and song styles. Pieces of a name (雁助, 欧介) are no longer mined either.
+- **Card pictures from videos with non-square pixels are no longer squished.** With audio padding 0, a zero-length subtitle line no longer puts the rest of the episode on the card.
+- **Importing known words handles more files (Settings -> Word filters -> Import known words).**
+  - A tab-separated list whose meaning holds a comma imports the word.
+  - A file exported by Anki Miner (`word,source,added_at_utc`) no longer imports its header as a word.
+- **Japanese subtitles over Word Curation's video use the Japanese font.**
+- **Vietnamese words such as "mua" no longer get a duplicate card on every run when decks are excluded or suspended cards are ignored.**
+- **A settings backup without a mining language restores as Japanese settings.**
+- **Japanese kana-only words get their own kana as the reading (ズルい, キツい), and 不味い reads まずい.**
+- **Dictionary glossaries with cloze markup (`{{c1::…}}`) are unwrapped to their text on the card.**
+- **Chinese and Cantonese cards made with CC-CEDICT get their Measure Word.**
+- **Expanding a card's sentence to neighbouring lines keeps the corrected furigana (お父さん).** The curation preview's translation keeps every line of the translation track.
+
 ## [2.2.0] - 2026-11-09
 
 ### Added
