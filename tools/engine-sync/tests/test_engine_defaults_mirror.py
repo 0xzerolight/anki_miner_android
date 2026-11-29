@@ -71,7 +71,6 @@ MIRRORED_FIELDS = {
     "MINE_NUMBER_COUNTERS": "mine_number_counters",
     "MINE_GRAMMAR_POINTS": "mine_grammar_points",
     "MINE_INTERJECTIONS": "mine_interjections",
-    "MINE_PERSON_NAMES": "mine_person_names",
     "MINE_TE_AUXILIARIES": "mine_te_auxiliaries",
 }
 

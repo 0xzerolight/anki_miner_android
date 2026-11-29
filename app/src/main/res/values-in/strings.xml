@@ -778,8 +778,6 @@
     <string name="settings_mine_grammar_points_help">Tata bahasa kalimat seperti んだ, でしょう, dan ください menjadi kartu.</string>
     <string name="settings_mine_interjections">Mining interjeksi</string>
     <string name="settings_mine_interjections_help">Interjeksi yang tercantum di kamus menjadi kartu: えっと, ねえ, あっ, ははは. Gagap dan bunyi tanpa entri kamus tidak pernah.</string>
-    <string name="settings_mine_person_names">Mining nama orang</string>
-    <string name="settings_mine_person_names_help">Nama orang menjadi kartu: 佐藤, 美咲, 山田太郎. Jika nonaktif, nama tidak pernah menjadi kartu, bahkan saat nama diri di-mining. Nama dalam daftar putih tetap di-mining.</string>
     <string name="settings_mine_te_auxiliaries">Mining kata setelah bentuk て</string>
     <string name="settings_mine_te_auxiliaries_help">やる, いただく, dan くださる setelah て, serta いい setelah て atau ても, menjadi kartu: 見ていただく, 渡ってもいい. ている dan てしまう tidak pernah.</string>
     <string name="settings_bold_target">Tebalkan kata target dalam kalimat</string>

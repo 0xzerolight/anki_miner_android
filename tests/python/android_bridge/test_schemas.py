@@ -183,7 +183,6 @@ def _full_config_payload(home: Path) -> dict[str, Any]:
         "mine_number_counters": False,
         "mine_grammar_points": True,
         "mine_interjections": False,
-        "mine_person_names": False,
         "mine_te_auxiliaries": True,
         "reading_min_occurrence": 2,
         "max_parallel_workers": 4,

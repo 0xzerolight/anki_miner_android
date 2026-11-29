@@ -781,8 +781,6 @@
     <string name="settings_mine_grammar_points_help">んだ、でしょう、ください などの文の文法をカードにします。</string>
     <string name="settings_mine_interjections">感動詞をマイニング</string>
     <string name="settings_mine_interjections_help">辞書に載っている感動詞をカードにします：えっと、ねえ、あっ、ははは。辞書にない言いよどみや音はカードにしません。</string>
-    <string name="settings_mine_person_names">人名をマイニング</string>
-    <string name="settings_mine_person_names_help">人名をカードにします：佐藤、美咲、山田太郎。オフにすると、固有名詞をマイニングする場合でも人名はカードになりません。ホワイトリストの名前はどちらの場合もマイニングします。</string>
     <string name="settings_mine_te_auxiliaries">て形の後の語をマイニング</string>
     <string name="settings_mine_te_auxiliaries_help">て の後の やる・いただく・くださる と、て や ても の後の いい をカードにします：見ていただく、渡ってもいい。ている と てしまう はカードにしません。</string>
     <string name="settings_bold_target">例文内の対象語を太字に</string>

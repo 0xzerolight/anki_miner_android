@@ -462,34 +462,21 @@ def test_a_japanese_run_mines_a_number_with_its_counter_only_when_asked(
         assert "4人" not in readings
 
 
-@pytest.mark.parametrize("on", [True, False], ids=["on", "off"])
-def test_a_japanese_run_mines_a_person_name_only_when_asked(
+def test_a_japanese_run_never_mines_a_person_name(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    on: bool,
 ) -> None:
-    """Desktop 3.14.0: the snapshot's mine_person_names reaches the parser through config_map.
-
-    Proper nouns are mined and no name wordset is on, so only the switch decides: off, a
-    name is no card even then.
-    """
+    """Android maps no part-of-speech filter or mine_person_names: 固有名詞 stays excluded, so 佐藤 is no card."""
     _runtime_lane()
     sato = _tagger_token("佐藤", "名詞", "固有名詞")
     sato.feature.pos3 = "人名"
     sato.feature.pos4 = "姓"
     tokens = [sato, _tagger_token("が", "助詞", "格助詞"), _tagger_token("来る", "動詞", "非自立可能")]
 
-    words = _curated_japanese_words(
-        monkeypatch,
-        tmp_path,
-        "佐藤が来る",
-        tokens,
-        mine_person_names=on,
-        excluded_subtypes=["非自立", "数詞", "接尾", "助動詞", "接頭"],
-        excluded_wordsets=[],
-    )
+    words = _curated_japanese_words(monkeypatch, tmp_path, "佐藤が来る", tokens)
 
-    assert ("佐藤" in {word.mined_form for word in words}) is on
+    assert "佐藤" not in {word.mined_form for word in words}
+    assert "来る" in {word.mined_form for word in words}
 
 
 class _RecordedUniDic:

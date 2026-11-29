@@ -91,7 +91,6 @@ _BOOL_FIELDS = frozenset(
         # install; only the Japanese parser reads them.
         "mine_grammar_points",
         "mine_interjections",
-        "mine_person_names",
         "mine_te_auxiliaries",
     }
 )

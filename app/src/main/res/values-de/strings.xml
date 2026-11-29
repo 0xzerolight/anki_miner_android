@@ -784,8 +784,6 @@
     <string name="settings_mine_grammar_points_help">Satzgrammatik wie んだ, でしょう und ください wird zu Karten.</string>
     <string name="settings_mine_interjections">Interjektionen sammeln</string>
     <string name="settings_mine_interjections_help">Interjektionen, die das Wörterbuch führt, werden zu Karten: えっと, ねえ, あっ, ははは. Stottern und Laute ohne Wörterbucheintrag nie.</string>
-    <string name="settings_mine_person_names">Personennamen sammeln</string>
-    <string name="settings_mine_person_names_help">Namen von Personen werden zu Karten: 佐藤, 美咲, 山田太郎. Aus: Ein Name wird nie zur Karte, auch wenn Eigennamen gesammelt werden. Namen auf der Whitelist werden in jedem Fall gesammelt.</string>
     <string name="settings_mine_te_auxiliaries">Wörter nach einer て-Form sammeln</string>
     <string name="settings_mine_te_auxiliaries_help">やる, いただく und くださる nach て sowie いい nach て oder ても werden zu Karten: 見ていただく, 渡ってもいい. ている und てしまう nie.</string>
     <string name="settings_bold_target">Zielwort im Satz fett hervorheben</string>

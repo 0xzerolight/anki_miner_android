@@ -790,8 +790,6 @@
     <string name="settings_mine_grammar_points_help">La grammaire de phrase comme んだ, でしょう et ください devient des cartes.</string>
     <string name="settings_mine_interjections">Extraire les interjections</string>
     <string name="settings_mine_interjections_help">Les interjections que le dictionnaire recense deviennent des cartes : えっと, ねえ, あっ, ははは. Les bégaiements et les sons sans entrée dans le dictionnaire, jamais.</string>
-    <string name="settings_mine_person_names">Extraire les noms de personnes</string>
-    <string name="settings_mine_person_names_help">Les noms de personnes deviennent des cartes : 佐藤, 美咲, 山田太郎. Désactivé, un nom ne devient jamais une carte, même quand les noms propres sont extraits. Les noms de la liste blanche sont extraits dans tous les cas.</string>
     <string name="settings_mine_te_auxiliaries">Extraire les mots après une forme en て</string>
     <string name="settings_mine_te_auxiliaries_help">やる, いただく et くださる après て, et いい après て ou ても, deviennent des cartes : 見ていただく, 渡ってもいい. ている et てしまう, jamais.</string>
     <string name="settings_bold_target">Mettre la cible en gras dans sa phrase</string>

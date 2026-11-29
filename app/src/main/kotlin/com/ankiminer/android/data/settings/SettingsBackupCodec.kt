@@ -148,7 +148,6 @@ internal object SettingsBackupCodec {
             "mine_number_counters",
             "mine_grammar_points",
             "mine_interjections",
-            "mine_person_names",
             "mine_te_auxiliaries",
             "secondary_subtitle_enabled",
             // Appearance travels: a built-in palette always resolves on the receiving device, and

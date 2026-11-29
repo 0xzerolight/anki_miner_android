@@ -195,12 +195,12 @@ data class AppSettings(
     val mineNumberCounters: Boolean? = null,
     /**
      * Desktop 3.13.0's Grammar switches (Japanese only), portable and global, with no upgrader
-     * split: grammar points and the words after a て-form are on by default, interjections and
-     * person names off.
+     * split: grammar points and the words after a て-form are on by default, interjections off.
+     * Desktop's fourth, Mine person names, is not offered: Android has no part-of-speech filter,
+     * so proper nouns stay excluded and the switch could change nothing.
      */
     val mineGrammarPoints: Boolean? = null,
     val mineInterjections: Boolean? = null,
-    val minePersonNames: Boolean? = null,
     val mineTeAuxiliaries: Boolean? = null,
     /**
      * Shows the Video tab's second subtitle picker. Kotlin-only: the engine now reads its own
@@ -279,7 +279,6 @@ data class AppSettings(
             mineNumberCounters = null,
             mineGrammarPoints = null,
             mineInterjections = null,
-            minePersonNames = null,
             mineTeAuxiliaries = null,
             secondarySubtitleEnabled = false,
             pitchCategoryFormat = null,
@@ -909,7 +908,6 @@ internal object EngineSettingsSnapshotMapper {
         settings.mineNumberCounters?.let { values["mine_number_counters"] = bool(it) }
         settings.mineGrammarPoints?.let { values["mine_grammar_points"] = bool(it) }
         settings.mineInterjections?.let { values["mine_interjections"] = bool(it) }
-        settings.minePersonNames?.let { values["mine_person_names"] = bool(it) }
         settings.mineTeAuxiliaries?.let { values["mine_te_auxiliaries"] = bool(it) }
         // secondarySubtitleEnabled is deliberately absent: it only gates the Video tab's picker.
         settings.pitchCategoryFormat?.let { values["pitch_category_format"] = text(it.wireValue) }

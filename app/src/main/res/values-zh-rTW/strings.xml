@@ -778,8 +778,6 @@
     <string name="settings_mine_grammar_points_help">んだ、でしょう、ください 等句子文法會製成卡片。</string>
     <string name="settings_mine_interjections">採集時收錄感嘆詞</string>
     <string name="settings_mine_interjections_help">辭典收錄的感嘆詞會製成卡片：えっと、ねえ、あっ、ははは。結巴和辭典中沒有詞條的聲音一律不會。</string>
-    <string name="settings_mine_person_names">採集時收錄人名</string>
-    <string name="settings_mine_person_names_help">人名會製成卡片：佐藤、美咲、山田太郎。關閉時，即使採集專有名詞，人名也不會製成卡片。白名單中的人名無論如何都會採集。</string>
     <string name="settings_mine_te_auxiliaries">採集時收錄て形後面的詞</string>
     <string name="settings_mine_te_auxiliaries_help">て 後面的 やる、いただく、くださる，以及 て 或 ても 後面的 いい，會製成卡片：見ていただく、渡ってもいい。ている 和 てしまう 一律不會。</string>
     <string name="settings_bold_target">在句子中將目標單字加粗</string>

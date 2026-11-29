@@ -790,8 +790,6 @@
     <string name="settings_mine_grammar_points_help">La grammatica della frase come んだ, でしょう e ください diventa carte.</string>
     <string name="settings_mine_interjections">Estrai le interiezioni</string>
     <string name="settings_mine_interjections_help">Le interiezioni presenti nel dizionario diventano carte: えっと, ねえ, あっ, ははは. Balbettii e suoni senza voce nel dizionario, mai.</string>
-    <string name="settings_mine_person_names">Estrai i nomi di persona</string>
-    <string name="settings_mine_person_names_help">I nomi di persona diventano carte: 佐藤, 美咲, 山田太郎. Se disattivato, un nome non diventa mai una carta, anche quando si estraggono i nomi propri. I nomi nella lista bianca vengono estratti comunque.</string>
     <string name="settings_mine_te_auxiliaries">Estrai le parole dopo una forma in て</string>
     <string name="settings_mine_te_auxiliaries_help">やる, いただく e くださる dopo て, e いい dopo て o ても, diventano carte: 見ていただく, 渡ってもいい. ている e てしまう, mai.</string>
     <string name="settings_bold_target">Parola di destinazione in grassetto nella frase</string>

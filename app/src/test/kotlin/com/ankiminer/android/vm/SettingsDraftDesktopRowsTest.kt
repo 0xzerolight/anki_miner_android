@@ -108,7 +108,6 @@ class SettingsDraftDesktopRowsTest {
             AppSettings(
                 mineGrammarPoints = false,
                 mineInterjections = true,
-                minePersonNames = true,
                 mineTeAuxiliaries = false,
             )
         val before = draft()
@@ -119,14 +118,12 @@ class SettingsDraftDesktopRowsTest {
             before.copy(
                 mineGrammarPoints = false,
                 mineInterjections = true,
-                minePersonNames = true,
                 mineTeAuxiliaries = false,
             ).toSettings(AppSettings()),
         )
         listOf(
             before.copy(mineGrammarPoints = false),
             before.copy(mineInterjections = true),
-            before.copy(minePersonNames = true),
             before.copy(mineTeAuxiliaries = false),
         ).forEach { edited ->
             assertEquals(SettingsWriteCadence.IMMEDIATE, settingsWriteCadence(before, edited))
