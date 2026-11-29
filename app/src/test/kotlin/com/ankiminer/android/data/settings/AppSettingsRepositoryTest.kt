@@ -538,6 +538,22 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
+    fun `an upgrader's cleanup left on over an earlier default stays on`() {
+        // v2.0's five presets ticked in order wrote exactly v3.10.0's default: a pattern, not an unset one.
+        val ticked =
+            upgradedStore(schemaVersion = 3).toMutablePreferences().apply {
+                this[booleanPreferencesKey("use_subtitle_regex_filter")] = true
+                this[stringPreferencesKey("subtitle_regex_filter")] = PREVIOUS_CLEANUP_DEFAULTS.first()
+            }.toPreferences()
+
+        val settings =
+            DataStoreAppSettingsRepository.decodePreferences(DataStoreAppSettingsRepository.migratePreferences(ticked))
+
+        assertEquals(true, settings.useSubtitleRegexFilter)
+        assertNull(settings.subtitleRegexFilter)
+    }
+
+    @Test
     fun `a ja toggle left on over an unset pattern is pinned off`() {
         // Before the re-pin that pattern was ja's empty default, so the toggle filtered nothing.
         val toggleOnly =

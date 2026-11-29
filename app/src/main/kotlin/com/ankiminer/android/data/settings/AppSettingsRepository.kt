@@ -180,7 +180,7 @@ class DataStoreAppSettingsRepository internal constructor(
                     candidate -= Keys.legacyExcludedWordsets
                 }
                 if (foldSentenceLength) foldSentenceLengthToggle(preferences, candidate)
-                if (keepLegacyDefaults) keepLegacyEngineDefaults(decoded.settings, candidate)
+                if (keepLegacyDefaults) keepLegacyEngineDefaults(decoded.settings, preferences, candidate)
                 if (decoded.schemaVersion == null || decoded.schemaVersion < CURRENT_SCHEMA_VERSION) {
                     candidate[Keys.schemaVersion] = CURRENT_SCHEMA_VERSION
                 }
@@ -213,16 +213,24 @@ class DataStoreAppSettingsRepository internal constructor(
         /**
          * Write [LegacyEngineDefaults] wherever [settings] leaves them unset, in the active language
          * and in every parked one, so an upgrade changes no mining output until the user opts in.
+         * An earlier cleanup default in [preferences] decodes as unset, but it is a pattern the user
+         * stored, so it keeps their cleanup switch as it is.
          */
         private fun keepLegacyEngineDefaults(
             settings: AppSettings,
+            preferences: Preferences,
             candidate: MutablePreferences,
         ) {
             val stored = encodePreferences(settings, emptyPreferences()).asMap().mapKeys { it.key.name }
             LegacyEngineDefaults.GLOBAL.forEach { (name, legacy) ->
                 if (stored[name] == null) candidate.setByName(name, legacy)
             }
-            if (LegacyEngineDefaults.pinsCleanupOff(settings.language) { stored[it] == null }) {
+            val earlierCleanupDefault =
+                preferences.asMap()[Keys.subtitleRegexFilter] in EngineDefaults.PREVIOUS_SUBTITLE_REGEX_FILTERS
+            val unset = { name: String ->
+                stored[name] == null && !(name == Keys.subtitleRegexFilter.name && earlierCleanupDefault)
+            }
+            if (LegacyEngineDefaults.pinsCleanupOff(settings.language, unset)) {
                 candidate.setByName(
                     LegacyEngineDefaults.USE_SUBTITLE_REGEX_FILTER_KEY,
                     LegacyEngineDefaults.USE_SUBTITLE_REGEX_FILTER,
