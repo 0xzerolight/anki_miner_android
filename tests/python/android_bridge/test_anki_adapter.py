@@ -60,6 +60,7 @@ from android_bridge.protocol import BridgeProtocolError, encode_message
 from jsonschema import Draft202012Validator
 
 RUN_ID = "run_" + "a" * 32
+_TARGET_MODEL_ID = 20  # FakeKotlinAnki's verifyTarget modelId
 _DUPLICATE_LIMITS = {
     "maxHitsPerCandidate": 100,
     "maxTotalHits": 1000,
@@ -1015,6 +1016,7 @@ def _adapter(
                 else (sorted(required) or ["Expression"])
             )
         adapter._verified_field_names = tuple(fields)
+        adapter._verified_model_id = _TARGET_MODEL_ID
         kotlin._verified_first_fields[(RUN_ID, config.anki_note_type)] = fields[0]
     return adapter
 
@@ -1363,14 +1365,10 @@ def test_blank_word_is_rejected_after_verify_before_any_card_creation(
     assert not kotlin.requests_for("ankiCreateNotes")
 
 
-def test_a_word_after_a_sentence_first_field_stops_at_the_target_preflight(
+def test_a_word_after_a_sentence_first_field_passes_the_target_preflight(
     initialized_bridge_home: Path,
 ) -> None:
-    """Until card creation checks the word field itself, a word off the first field fails closed.
-
-    Setup now accepts a Sentence-first note type; the bridge must still refuse it
-    before any scan, media or note reaches Kotlin.
-    """
+    """The first field must hold the word or the sentence: Anki refuses a card with it empty."""
     config = _config(initialized_bridge_home)
     assert config.anki_fields["sentence"] == "Sentence"
     kotlin = FakeKotlinAnki()
@@ -1378,14 +1376,28 @@ def test_a_word_after_a_sentence_first_field_stops_at_the_target_preflight(
     kotlin.verify_fields = ["Sentence", *sorted(required_fields - {"Sentence"})]
     adapter = _adapter(config, kotlin, target_verified=False)
 
+    adapter.verify_card_target()
+
+    assert adapter._verified_field_names == tuple(kotlin.verify_fields)
+    assert adapter._verified_model_id == _TARGET_MODEL_ID
+
+
+def test_a_first_field_neither_word_nor_sentence_fills_stops_at_the_target_preflight(
+    initialized_bridge_home: Path,
+) -> None:
+    config = _config(initialized_bridge_home)
+    kotlin = FakeKotlinAnki()
+    required_fields = {value for value in config.anki_fields.values() if value}
+    kotlin.verify_fields = ["Index", *sorted(required_fields)]
+    adapter = _adapter(config, kotlin, target_verified=False)
+
     with pytest.raises(BridgeProtocolError) as error:
         adapter.verify_card_target()
 
     assert error.value.code == "invalid_config_field"
-    assert "anki_fields.word" in str(error.value)
+    assert "'Index'" in str(error.value)
     assert adapter._verified_field_names is None
     assert not kotlin.requests_for("ankiScanFirstFields")
-    assert not kotlin.requests_for("ankiStoreMedia")
     assert not kotlin.requests_for("ankiCreateNotes")
 
 
@@ -3531,36 +3543,6 @@ def test_create_notes_batches_at_100_and_reports_cumulative_progress(
     ]
 
 
-def test_non_first_word_mapping_is_rejected_after_verify_before_any_card_creation(
-    initialized_bridge_home: Path,
-) -> None:
-    base = _config(initialized_bridge_home)
-    config = replace(
-        base,
-        anki_fields={
-            **base.anki_fields,
-            "word": "Sentence",
-            "sentence": "Expression",
-        },
-    )
-    kotlin = FakeKotlinAnki()
-    required = {value for value in config.anki_fields.values() if value}
-    kotlin.verify_fields = ["Expression", *sorted(required - {"Expression"})]
-    adapter = _adapter(config, kotlin, target_verified=False)
-
-    with pytest.raises(BridgeProtocolError) as error:
-        adapter.verify_card_target()
-
-    assert error.value.code == "invalid_config_field"
-    assert "word" in str(error.value)
-    assert "Sentence" in str(error.value)
-    assert "Expression" in str(error.value)
-    assert adapter._verified_field_names is None
-    assert len(kotlin.requests_for("ankiVerifyTarget")) == 1
-    assert not kotlin.requests_for("ankiScanFirstFields")
-    assert not kotlin.requests_for("ankiCreateNotes")
-
-
 def test_missing_verified_model_first_field_fails_before_duplicate_probe(
     initialized_bridge_home: Path,
 ) -> None:
@@ -4235,6 +4217,9 @@ def test_uploadable_dictionary_html_spellings_collapse_to_one_note(
         *sorted(required - {"MainDefinition"}),
     ]
     adapter = _adapter(config, kotlin)
+    # Setup refuses a first field that holds neither word nor sentence; this models the provider
+    # identity of a first field carrying dictionary HTML, judged as a first-field run.
+    adapter._checks_word_itself = lambda: False  # type: ignore[method-assign]
     cards = [
         *[_card(f"甲{index}", definition=marked(source)) for index in range(51)],
         *[_card(f"乙{index}", definition=marked(encoded_source)) for index in range(50)],
@@ -4323,6 +4308,9 @@ def test_cached_dictionary_source_spellings_share_one_duplicate_identity(
         *sorted(required - {"MainDefinition"}),
     ]
     adapter = _adapter(config, kotlin)
+    # Setup refuses a first field that holds neither word nor sentence; this models the provider
+    # identity of a first field carrying dictionary HTML, judged as a first-field run.
+    adapter._checks_word_itself = lambda: False  # type: ignore[method-assign]
     assert len(adapter.create_cards_batch([_card("初", definition=marked(source))])) == 1
     prior_requests = len(kotlin.requests)
     spellings = [f"dict__&#{'0' * leading_zeroes}99;ached-spellings.png" for leading_zeroes in range(101)]
@@ -7296,3 +7284,184 @@ def test_not_created_is_reset_by_every_call_including_an_empty_one(initialized_b
     adapter.create_cards_batch([_card("既存")])
     adapter.create_cards_batch([])
     assert adapter.last_not_created == {}
+
+
+# The word in any field (desktop 6c0ccc4ce). Anki keys duplicates on a note type's first field, so a
+# run whose word sits in a later field judges duplicates on the word field itself and adds with
+# allowDuplicates; a first-field run sends the bytes it always did.
+
+
+def _first_field_run_requests(home: Path, monkeypatch: pytest.MonkeyPatch, **changes: object) -> str:
+    """Every raw callback of a known-words read and a create call on a first-field note type."""
+    import android_bridge.anki_adapter as adapter_module
+    import android_bridge.callbacks as callbacks_module
+
+    counter = iter(range(10_000))
+    for module in (callbacks_module, adapter_module):
+        monkeypatch.setattr(module, "uuid4", lambda: types.SimpleNamespace(hex=f"{next(counter):032x}"))
+    kotlin = FakeKotlinAnki()
+    kotlin.known_note_types = [
+        {"modelId": _TARGET_MODEL_ID, "name": "Lapis", "fieldNames": ["Expression", "Sentence", "Vocab"]},
+        {"modelId": 2, "name": "Other", "fieldNames": ["Front", "Word"]},
+    ]
+    kotlin.known_notes = [
+        (_TARGET_MODEL_ID, ["犬", "犬だ", "犬"]),
+        (2, ["文です。", "鳥"]),
+        (_TARGET_MODEL_ID, ["魚", "魚だ", "魚"]),
+    ]
+    kotlin.known_note_decks = [{"Main"}, {"Main"}, {"Archive"}]
+    kotlin.duplicate_fields = ["犬", "魚"]
+    adapter = _adapter(_config(home, **changes), kotlin)
+    adapter.get_existing_vocabulary()
+    adapter.create_cards_batch([_card("猫"), _card("犬"), _card("猫"), _card("魚"), _card("馬")])
+    return "\n".join(f"{method} {raw}" for method, raw in kotlin.raw_requests)
+
+
+@pytest.mark.parametrize(
+    ("changes", "digest"),
+    [
+        ({}, "6602d94d06d8a6138f9dd437b2f4951fac20cddf80795beb94c65051232223b3"),
+        ({"excluded_decks": ("Archive",)}, "c2214cd29a0645767ca30c09b3e79d8f50557efdac5dcff154920ad60803e42a"),
+    ],
+    ids=["collection", "excluded-decks"],
+)
+def test_a_first_field_run_sends_the_bytes_it_always_did(
+    initialized_bridge_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    changes: dict[str, object],
+    digest: str,
+) -> None:
+    """Every request byte, and so every Kotlin request digest, of a run before the word could move."""
+    import hashlib
+
+    raws = _first_field_run_requests(initialized_bridge_home, monkeypatch, **changes)
+
+    assert hashlib.sha256(raws.encode("utf-8")).hexdigest() == digest
+
+
+def _sentence_first_adapter(home: Path, kotlin: FakeKotlinAnki, **changes: object) -> AndroidAnkiAdapter:
+    """A Lapis-like note type reordered so the sentence comes first and the word second."""
+    config = _config(home, **changes)
+    required = {value for value in config.anki_fields.values() if value}
+    word, sentence = config.anki_fields["word"], config.anki_fields["sentence"]
+    kotlin.verify_fields = [sentence, word, *sorted(required - {sentence, word})]
+    kotlin.known_note_types = [
+        {"modelId": _TARGET_MODEL_ID, "name": config.anki_note_type, "fieldNames": kotlin.verify_fields}
+    ]
+    return _adapter(config, kotlin)
+
+
+def _target_note(kotlin: FakeKotlinAnki, word: str, sentence: str) -> tuple[int, list[str]]:
+    """One note of the sentence-first target type, as the known-vocabulary scan reads it."""
+    fields = kotlin.verify_fields or []
+    return _TARGET_MODEL_ID, [sentence if index == 0 else word if index == 1 else "" for index in range(len(fields))]
+
+
+def _line_card(surface: str, sentence: str) -> Any:
+    card = _card(surface)
+    return replace(card, word=replace(card.word, sentence=sentence, sentence_furigana=sentence))
+
+
+def test_two_words_from_one_line_both_get_cards_when_the_sentence_comes_first(
+    initialized_bridge_home: Path,
+) -> None:
+    """Anki would compare the shared sentence and refuse the second word; the word field decides."""
+    kotlin = FakeKotlinAnki()
+    adapter = _sentence_first_adapter(initialized_bridge_home, kotlin)
+    kotlin.known_notes = []
+
+    created = adapter.create_cards_batch([_line_card("猫", "猫と犬だ"), _line_card("犬", "猫と犬だ")])
+
+    assert len(created) == 2
+    assert adapter.last_not_created == {}
+    request = kotlin.requests_for("ankiCreateNotes")[0]["payload"]
+    assert request["duplicateScope"]["kind"] == "allowDuplicates"
+    assert [note["fields"]["Expression"] for note in request["notes"]] == ["猫", "犬"]
+    # The wire candidate stays the first field Kotlin keys its baseline on.
+    assert [note["duplicateCandidate"]["firstField"] for note in request["notes"]] == ["猫と犬だ", "猫と犬だ"]
+
+
+@pytest.mark.parametrize(
+    ("front", "narrowing"),
+    [
+        ("ねこ", {}),
+        # Out of the ja script, so the narrowed known words never vouch for it.
+        ("Neko", {"excluded_decks": ("Archive",), "ignore_suspended_cards": True}),
+    ],
+    ids=["plain", "narrowed-out-of-script"],
+)
+def test_a_word_already_on_a_card_of_the_note_type_is_skipped_whatever_its_deck(
+    initialized_bridge_home: Path,
+    front: str,
+    narrowing: dict[str, object],
+) -> None:
+    """Desktop ``_word_field_forms``: every note of the target type counts, in any deck, suspended too.
+
+    The sentence differs, so Anki's first-field rule would let the word in twice.
+    """
+    kotlin = FakeKotlinAnki()
+    adapter = _sentence_first_adapter(initialized_bridge_home, kotlin, **narrowing)
+    kotlin.known_notes = [_target_note(kotlin, front, "古い文")]
+    kotlin.known_note_decks = [{"Archive"}]
+    kotlin.known_note_suspended = [True]
+    kotlin.duplicate_fields = ["古い文"]
+
+    created = adapter.create_cards_batch([_line_card(front, "新しい文"), _line_card("犬", "新しい文")])
+
+    assert len(created) == 1
+    assert adapter.last_not_created == {front: "duplicate"}
+    assert adapter.last_skipped_duplicates == 1
+    word_walk = _known_scopes(kotlin)[-1]
+    assert word_walk["excludedDecks"] == []
+    assert "ignoreSuspended" not in word_walk
+    assert word_walk["fieldOrdinals"] == [{"modelId": _TARGET_MODEL_ID, "ordinals": [0, 1]}]
+
+
+def test_a_vi_word_known_outside_the_excluded_decks_is_not_carded_again_when_the_sentence_comes_first(
+    initialized_bridge_home: Path,
+) -> None:
+    pytest.importorskip("pysubs2", reason="runtime dependency lane")
+    kotlin = FakeKotlinAnki()
+    config = _language_config(initialized_bridge_home, "vi", excluded_decks=("Archive",))
+    required = {value for value in config.anki_fields.values() if value}
+    word, sentence = config.anki_fields["word"], config.anki_fields["sentence"]
+    kotlin.verify_fields = [sentence, word, *sorted(required - {sentence, word})]
+    adapter = _adapter(config, kotlin)
+    kotlin.known_notes = [_target_note(kotlin, "mua", "Tôi mua xe.")]
+    kotlin.known_note_decks = [{"Main"}]
+
+    assert adapter.create_cards_batch([_line_card("mua", "Họ mua nhà.")]) == []
+    assert adapter.last_not_created == {"mua": "duplicate"}
+    assert kotlin.requests_for("ankiCreateNotes") == []
+
+
+def test_a_word_carded_in_this_call_is_known_to_the_rest_of_the_run(
+    initialized_bridge_home: Path,
+) -> None:
+    kotlin = FakeKotlinAnki()
+    adapter = _sentence_first_adapter(initialized_bridge_home, kotlin)
+    kotlin.known_notes = []
+    adapter.get_existing_vocabulary()
+
+    created = adapter.create_cards_batch(
+        [_line_card("猫", "猫だ"), _line_card("犬", "犬だ"), _line_card("猫", "また猫だ")]
+    )
+
+    assert len(created) == 2
+    assert adapter.last_not_created == {"猫": "duplicate"}
+    # The known words learn the words, not the sentences that are the notes' first fields.
+    assert adapter.get_existing_vocabulary() == {"猫", "犬"}
+
+
+def test_the_known_scan_reads_the_word_where_the_target_note_type_maps_it(
+    initialized_bridge_home: Path,
+) -> None:
+    """Desktop ``choose_expression_field(mapped=)``: the target type's word field, unsampled."""
+    kotlin = FakeKotlinAnki()
+    fields = {**_config(initialized_bridge_home).anki_fields, "word": "Item"}
+    adapter = _sentence_first_adapter(initialized_bridge_home, kotlin, anki_fields=fields)
+    # Short sentences pass as words, so without the mapping the first field would be kept.
+    kotlin.known_notes = [_target_note(kotlin, "猫", "猫と犬"), _target_note(kotlin, "犬", "犬と鳥")]
+
+    assert adapter.get_existing_vocabulary() == {"猫", "犬"}
+    assert _known_scopes(kotlin)[0]["fieldOrdinals"] == [{"modelId": _TARGET_MODEL_ID, "ordinals": [0, 1]}]
