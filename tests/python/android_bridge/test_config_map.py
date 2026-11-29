@@ -111,7 +111,7 @@ def test_a_note_type_alone_keeps_all_146_desktop_defaults_except_targeted_androi
     # Desktop 3.12.0's two switches: unset, both stay at the desktop default.
     assert mapped.engine_config.ignore_suspended_cards is False
     assert mapped.engine_config.mine_number_counters is False
-    # Desktop 3.14.0's four Japanese Word Filters: unmapped, at the desktop default.
+    # Desktop 3.14.0's four Japanese Word Filters: unset, all stay at the desktop default.
     assert mapped.engine_config.mine_grammar_points is True
     assert mapped.engine_config.mine_interjections is False
     assert mapped.engine_config.mine_person_names is False
@@ -391,7 +391,9 @@ def test_wave_b_fields_are_exposed_and_the_exposed_set_is_pinned() -> None:
     assert set(_FEATURE_BATCH_FIELDS) <= exposed
     # Plus desktop 3.12.0's two switches (_DESKTOP_3_12_FIELDS).
     assert set(_DESKTOP_3_12_FIELDS) <= exposed
-    assert len(exposed) == 60
+    # Plus desktop 3.14.0's four Japanese Word Filters (_DESKTOP_3_14_FIELDS).
+    assert set(_DESKTOP_3_14_FIELDS) <= exposed
+    assert len(exposed) == 64
     assert exposed <= {field.name for field in fields(AnkiMinerConfig)}
 
 
@@ -440,6 +442,28 @@ def test_desktop_3_12_fields_reach_the_engine_config(tmp_path: Path) -> None:
     mapped = map_config_settings({**_NOTE_TYPE, **_DESKTOP_3_12_FIELDS}, _paths(tmp_path))
 
     assert {name: getattr(mapped.engine_config, name) for name in _DESKTOP_3_12_FIELDS} == _DESKTOP_3_12_FIELDS
+
+
+# Desktop 3.14.0's four Japanese Word Filters, each set to its non-default value.
+_DESKTOP_3_14_FIELDS = {
+    "mine_grammar_points": False,
+    "mine_interjections": True,
+    "mine_person_names": True,
+    "mine_te_auxiliaries": False,
+}
+
+
+def test_desktop_3_14_fields_reach_the_engine_config(tmp_path: Path) -> None:
+    from anki_miner.config import AnkiMinerConfig
+
+    defaults = AnkiMinerConfig()
+    assert {name: getattr(defaults, name) for name in _DESKTOP_3_14_FIELDS} == {
+        name: not value for name, value in _DESKTOP_3_14_FIELDS.items()
+    }
+
+    mapped = map_config_settings({**_NOTE_TYPE, **_DESKTOP_3_14_FIELDS}, _paths(tmp_path))
+
+    assert {name: getattr(mapped.engine_config, name) for name in _DESKTOP_3_14_FIELDS} == _DESKTOP_3_14_FIELDS
 
 
 def test_wave_b_fields_reach_the_engine_config(tmp_path: Path) -> None:

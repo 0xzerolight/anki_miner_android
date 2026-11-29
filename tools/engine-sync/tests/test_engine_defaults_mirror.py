@@ -68,6 +68,10 @@ MIRRORED_FIELDS = {
     "KNOWN_FROM_REVIEWED_CARDS": "known_from_reviewed_cards",
     "IGNORE_SUSPENDED_CARDS": "ignore_suspended_cards",
     "MINE_NUMBER_COUNTERS": "mine_number_counters",
+    "MINE_GRAMMAR_POINTS": "mine_grammar_points",
+    "MINE_INTERJECTIONS": "mine_interjections",
+    "MINE_PERSON_NAMES": "mine_person_names",
+    "MINE_TE_AUXILIARIES": "mine_te_auxiliaries",
 }
 
 # Kotlin constants with no literal engine default to compare against: since desktop 3.14.0 the
