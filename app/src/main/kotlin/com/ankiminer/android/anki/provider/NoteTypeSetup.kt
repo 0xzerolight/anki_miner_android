@@ -55,8 +55,8 @@ internal sealed interface NoteTypeSetupStatus {
     ) : NoteTypeSetupStatus
 
     /**
-     * The word field is not the note type's first field. AnkiDroid dedup keys on the first field,
-     * so mining would silently mis-dedup or fail; block until the mapping/note type is corrected.
+     * The note type's first field holds neither the word nor the sentence. Anki refuses a note whose
+     * first field is empty, so block until the mapping or the note type is corrected.
      */
     data object FirstFieldMismatch : NoteTypeSetupStatus
 
@@ -68,6 +68,6 @@ internal sealed interface NoteTypeSetupStatus {
         val stableMessage: String,
     ) : NoteTypeSetupStatus
 
-    /** The note type exists, destinations are unique, every mapped field exists, and word is field[0]. */
+    /** The note type exists, destinations are unique, every mapped field exists, and field[0] holds the word or sentence. */
     data class Verified(val modelId: Long) : NoteTypeSetupStatus
 }

@@ -315,7 +315,7 @@
     <string name="mining_target_note_type_missing">Không tìm thấy loại ghi chú đã chọn trong AnkiDroid. Chọn một loại trong Cài đặt.</string>
     <string name="mining_target_fields_missing">Loại ghi chú thiếu trường đã ánh xạ. Sửa trong Cài đặt.</string>
     <string name="mining_target_field_map_invalid">Một trường Anki được dùng bởi nhiều ánh xạ. Sửa trong Cài đặt.</string>
-    <string name="mining_target_first_field_mismatch">Trường đầu tiên của loại ghi chú phải chứa từ. Sửa trong Cài đặt.</string>
+    <string name="mining_target_first_field_mismatch">Trường đầu tiên của loại ghi chú phải chứa từ hoặc câu. Sửa trong Cài đặt.</string>
     <string name="mining_target_provider_api_disabled">API AnkiDroid bị tắt</string>
     <string name="mining_target_provider_api_incompatible">API AnkiDroid đã cài đặt không tương thích</string>
     <string name="mining_target_provider_api_disabled_or_incompatible">API AnkiDroid đã bị tắt hoặc không tương thích</string>
@@ -441,7 +441,7 @@
     <string name="anki_note_type_status_missing">Loại ghi chú đã chọn không còn tồn tại trong AnkiDroid. Hãy chọn loại khác.</string>
     <string name="anki_note_type_status_fields_missing">Các trường bắt buộc chưa được ánh xạ.</string>
     <string name="anki_note_type_status_field_map_invalid">Một trường Anki được dùng bởi nhiều ánh xạ.</string>
-    <string name="anki_note_type_status_first_field">Trường Word phải là trường đầu tiên của loại ghi chú.</string>
+    <string name="anki_note_type_status_first_field">Trường đầu tiên của loại ghi chú phải chứa từ hoặc câu: Anki từ chối thẻ để trống trường này.</string>
     <string name="anki_note_type_status_provider_error">Không thể đọc AnkiDroid. Kiểm tra ứng dụng đang mở và đã cấp quyền truy cập.</string>
     <string name="anki_note_type_guidance">Thiếu trường bắt buộc. Nhập loại ghi chú khai thác tiếng Nhật rồi kiểm tra lại.</string>
     <string name="anki_quality_limited_warning">Loại ghi chú này không thể giữ cả ngữ cảnh câu lẫn định nghĩa.</string>
@@ -971,7 +971,7 @@
     <string name="b3_wizard_skip_title">Bỏ qua thiết lập?</string>
     <string name="b3_wizard_skip_body">Hoàn tất sau trong Cài đặt › Giao diện › Chạy trình hướng dẫn cài đặt.</string>
     <string name="b3_wizard_confirm_skip">Bỏ qua thiết lập</string>
-    <string name="wizard_note_type_help">Loại ghi chú nào cũng dùng được khi các trường đã được ánh xạ. Anki Miner đặt từ vào trường đầu tiên và điền các trường nhận ra theo tên, như Word, Sentence, Reading, Definition, Picture và Audio. Bạn có thể đổi trường nào nhận gì trong Cài đặt › Thẻ &amp; Anki.</string>
+    <string name="wizard_note_type_help">Loại ghi chú nào cũng dùng được khi các trường đã được ánh xạ. Anki Miner điền các trường nhận ra theo tên, như Word, Sentence, Reading, Definition, Picture và Audio. Bạn có thể đổi trường nào nhận gì trong Cài đặt › Thẻ &amp; Anki.</string>
     <string name="b3_wizard_ready_title">Sẵn sàng khai thác</string>
     <string name="b3_wizard_incomplete_title">Thiết lập chưa hoàn tất</string>
     <string name="b3_settings_category_language">Ngôn ngữ</string>

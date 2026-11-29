@@ -20,8 +20,8 @@ internal object AnkiFieldAutoMap {
      * Ported verbatim from the engine's `FIELD_KEYWORDS`. Keys are engine logical field keys; values
      * are lowercase/normalized patterns a field name must equal (after normalization) to match.
      *
-     * The `word` list is never consulted here ([autoMap] pins word to the first field) but is kept
-     * whole, Chinese spellings included, so the mirror test compares the tables verbatim.
+     * [autoMap] pins word to the first field; [AnkiFieldMapPolicy] matches it through this `word`
+     * list, kept whole, Chinese spellings included, so the mirror test compares the tables verbatim.
      *
      * Card-type marker fields (desktop `_CARD_TYPE_MARKER_DEFAULTS`) are deliberately absent — they
      * are never auto-mapped.
@@ -58,9 +58,9 @@ internal object AnkiFieldAutoMap {
      * Map every logical key in [AnkiFieldKeys.ALL] to a field drawn from [fieldNames], or `""` when
      * nothing matches.
      *
-     * - [AnkiFieldKeys.WORD] is forced to the FIRST field (or `""` when [fieldNames] is empty). This
-     *   is the AnkiDroid dedup contract: dedup keys on field[0], so the word key must be field[0]
-     *   regardless of keyword matches, overriding any keyword-based pick.
+     * - [AnkiFieldKeys.WORD] is forced to the FIRST field (or `""` when [fieldNames] is empty),
+     *   overriding any keyword-based pick. Only tests build maps this way; setup and Settings use
+     *   [AnkiFieldMapPolicy], where the word takes its keyword match.
      * - Every other key is keyword-matched against [FIELD_KEYWORDS]: the first still-unowned field
      *   (in [fieldNames] order) whose normalized name exactly matches one of the key's keywords
      *   wins. This keeps all non-empty destinations unique and reserves field[0] for word.
