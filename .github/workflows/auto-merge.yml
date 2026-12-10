@@ -5,12 +5,13 @@ name: Auto-merge bot PRs
 # pre-commit.ci (quarterly hook autoupdate). GitHub does the waiting: the merge
 # only lands once every status check the main branch ruleset requires is green.
 #
-# pull_request_target, not pull_request, because a GITHUB_TOKEN handed to a
-# workflow triggered by Dependabot is read-only whatever `permissions` asks
-# for. Nothing here checks out or runs the pull request's code.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target in
+# public repositories by default. A Dependabot-triggered run gets a read-only
+# GITHUB_TOKEN unless `permissions` raises it, as below. A fork pull request's
+# token stays read-only, and the head.repo check below skips forks anyway.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
     branches: [main]
 
