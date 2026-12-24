@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
+import com.ankiminer.android.anki.provider.AnkiProviderReadiness
 import com.ankiminer.android.anki.provider.NoteTypeSetupStatus
 import com.ankiminer.android.player.FakeCurationPreviewPlayer
 import com.ankiminer.android.player.PreviewFailure
@@ -224,6 +225,23 @@ class UiAuditScreenshotTest {
                                 noteTypeStatus = NoteTypeSetupStatus.NotSelected,
                             ),
                         message = stringResource(R.string.readiness_model_required),
+                        onRequestPermissions = {},
+                        onInstallUniDic = {},
+                        onInstallAnkiDroid = {},
+                        onOpenAnkiDroid = {},
+                        onCheckAgain = {},
+                        onOpenSettings = {},
+                        onImportDictionary = {},
+                    )
+                },
+                CaptureTarget(
+                    screen = "readiness",
+                    state = "permission-blocked",
+                    destination = AnkiMinerDestination.VIDEO,
+                ) {
+                    MiningReadinessNotice(
+                        state = permissionBlockedAuditState(),
+                        message = stringResource(R.string.readiness_anki_required),
                         onRequestPermissions = {},
                         onInstallUniDic = {},
                         onInstallAnkiDroid = {},

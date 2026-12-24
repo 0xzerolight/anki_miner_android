@@ -357,6 +357,13 @@ internal fun readingAuditState(
     }
 }
 
+/** AnkiDroid access refused for good: the readiness notice's longest state. */
+internal fun permissionBlockedAuditState(): SetupUiState =
+    setupAuditState().copy(
+        anki = AnkiProviderReadiness.PermissionDenied,
+        ankiPermissionBlocked = true,
+    )
+
 internal fun setupAuditState(): SetupUiState {
     val catalog = FrozenResourceCatalog.value
     val dictionaries =
