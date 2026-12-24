@@ -25,6 +25,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.nio.charset.Charset
 import java.nio.file.Files
 import java.util.ArrayDeque
 import java.util.concurrent.CountDownLatch
@@ -780,6 +781,31 @@ class ReadingSourceStagerTest {
     }
 
     @Test
+    fun `embedded sidecar is extracted when member names are stored without the UTF-8 flag`() {
+        // Japanese Windows stores cp932 names, macOS Finder stores unflagged UTF-8.
+        listOf(Charset.forName("windows-31j"), Charsets.UTF_8).forEachIndexed { index, stored ->
+            val root = File(temporary.root, "unflagged-$index")
+            fun unflagged(name: String) = String(name.toByteArray(stored), UNFLAGGED_ZIP_NAME_CHARSET)
+            val archiveBytes =
+                zipBytes(
+                    unflagged("第1巻/001.jpg") to "jpeg".toByteArray(),
+                    unflagged("第1巻/第1巻.mokuro") to "ocr".toByteArray(),
+                    nameCharset = UNFLAGGED_ZIP_NAME_CHARSET,
+                )
+            val document =
+                document("content://reading/unflagged-$index", "volume.cbz", archiveBytes.size.toLong())
+            val opener = FakeReadingSourceOpener(mapOf(document.uri to archiveBytes))
+
+            val staged =
+                stager(root, opener, limits = archiveLimits())
+                    .stage(ReadingSourceSelection.Single(document))
+
+            assertArrayEquals("ocr".toByteArray(), File(staged.detectorPath).readBytes())
+            staged.close()
+        }
+    }
+
+    @Test
     fun `top level embedded sidecar does not override a nested duplicate`() {
         val root = File(temporary.root, "top-level-duplicate")
         val archiveBytes =
@@ -1001,9 +1027,12 @@ class ReadingSourceStagerTest {
             jobMaxBytes = 8192L,
         )
 
-    private fun zipBytes(vararg members: Pair<String, ByteArray>): ByteArray {
+    private fun zipBytes(
+        vararg members: Pair<String, ByteArray>,
+        nameCharset: Charset = Charsets.UTF_8,
+    ): ByteArray {
         val bytes = java.io.ByteArrayOutputStream()
-        java.util.zip.ZipOutputStream(bytes).use { zip ->
+        java.util.zip.ZipOutputStream(bytes, nameCharset).use { zip ->
             members.forEach { (name, content) ->
                 zip.putNextEntry(java.util.zip.ZipEntry(name))
                 zip.write(content)

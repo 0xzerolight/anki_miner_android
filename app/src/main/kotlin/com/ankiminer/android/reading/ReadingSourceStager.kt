@@ -385,7 +385,9 @@ internal class ReadingSourceStager(
         preflightArchiveDirectory(archive, cancellation)
         val zip =
             try {
-                ZipFile(archive)
+                // Unflagged names may be in any legacy code page; read as UTF-8 they fail to decode
+                // and the whole archive becomes unreadable. Flagged names stay UTF-8 either way.
+                ZipFile(archive, UNFLAGGED_ZIP_NAME_CHARSET)
             } catch (failure: IOException) {
                 throw embeddedSidecarUnreadable(failure)
             } catch (failure: RuntimeException) {
