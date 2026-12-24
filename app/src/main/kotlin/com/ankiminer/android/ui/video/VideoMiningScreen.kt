@@ -3,6 +3,7 @@ package com.ankiminer.android.ui.video
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,6 +96,7 @@ import com.ankiminer.android.ui.theme.AnkiMinerTokens
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.TextButton
 import com.ankiminer.android.ui.theme.accentTextButtonColors
+import com.ankiminer.android.ui.theme.isCompactLayout
 import com.ankiminer.android.ui.theme.SupportingText
 import com.ankiminer.android.ui.theme.SecondaryActionButton
 
@@ -567,11 +569,7 @@ private fun LazyListScope.setupItems(
     }
     if (state.subtitle.document != null) {
         item(key = "subtitle_offset", contentType = "field") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
-                verticalAlignment = Alignment.Top,
-            ) {
+            val offsetField: @Composable (Modifier) -> Unit = { fieldModifier ->
                 NumericField(
                     value = state.subtitleOffsetDraft,
                     onChange = onSubtitleOffsetDraftChange,
@@ -581,10 +579,7 @@ private fun LazyListScope.setupItems(
                     error =
                         stringResource(R.string.b3_validation_numeric_incomplete)
                             .takeIf { state.subtitleOffsetDraftInvalid },
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .testTag(VideoMiningTestTags.SUBTITLE_OFFSET_FIELD),
+                    modifier = fieldModifier.testTag(VideoMiningTestTags.SUBTITLE_OFFSET_FIELD),
                     placeholder = {
                         Text(
                             stringResource(
@@ -594,18 +589,35 @@ private fun LazyListScope.setupItems(
                         )
                     },
                 )
-                // Test timing lives with the offset it tests (desktop A05).
+            }
+            // Test timing lives with the offset it tests (desktop A05).
+            val testTimingButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 TextButton(
                     onClick = onTestTiming,
                     enabled = state.canTestTiming,
                     modifier =
-                        Modifier
-                            .padding(top = AnkiMinerTokens.Space.related)
+                        buttonModifier
                             .heightIn(min = 48.dp)
                             .testTag(VideoMiningTestTags.TEST_TIMING),
                     colors = accentTextButtonColors(),
                 ) {
                     Text(stringResource(R.string.timing_preview_test_action))
+                }
+            }
+            // Beside the field the button would cut the field's one-line label.
+            if (isCompactLayout()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    offsetField(Modifier)
+                    testTimingButton(Modifier.align(Alignment.End))
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    offsetField(Modifier.weight(1f))
+                    testTimingButton(Modifier)
                 }
             }
         }

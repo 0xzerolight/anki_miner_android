@@ -130,11 +130,17 @@ class VideoMiningScreenTest {
                     subtitle = DocumentSlotState(document("subtitle", "episode.srt")),
                 ),
             onTestTiming = { opened = true },
+            fontScale = 2f,
         )
 
         composeRule
             .onNodeWithTag(VideoMiningTestTags.CONTENT)
             .performScrollToNode(hasTestTag(VideoMiningTestTags.TEST_TIMING))
+        // Large text is compact at any width: the button goes under the field, not into its label.
+        val field =
+            composeRule.onNodeWithTag(VideoMiningTestTags.SUBTITLE_OFFSET_FIELD).getUnclippedBoundsInRoot()
+        val button = composeRule.onNodeWithTag(VideoMiningTestTags.TEST_TIMING).getUnclippedBoundsInRoot()
+        assertTrue("Test timing must not take width from the field", button.top >= field.bottom)
         composeRule.onNodeWithTag(VideoMiningTestTags.TEST_TIMING).assertIsEnabled().performClick()
 
         composeRule.runOnIdle { assertTrue(opened) }
@@ -2548,32 +2554,37 @@ class VideoMiningScreenTest {
         onResetClipWindow: (String) -> Unit = {},
         onMapFields: () -> Unit = {},
         playerFactory: (Context) -> CurationPreviewPlayer = { FakeCurationPreviewPlayer() },
+        fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            AnkiMinerTheme {
-                ScreenUnderTest(
-                    state = state,
-                    labels = labels,
-                    onPickVideo = onPickVideo,
-                    onPickSubtitle = onPickSubtitle,
-                    onStart = onStart,
-                    onTestTiming = onTestTiming,
-                    audioTrackPicker = audioTrackPicker,
-                    onAudioTracks = onAudioTracks,
-                    onSelectAudioTrack = onSelectAudioTrack,
-                    onApplyAudioTrackPicker = onApplyAudioTrackPicker,
-                    onDismissAudioTrackPicker = onDismissAudioTrackPicker,
-                    onDismissAudioTrackPickerError = onDismissAudioTrackPickerError,
-                    onMarkCandidateKnown = onMarkCandidateKnown,
-                    onSetSelectionForVisible = onSetSelectionForVisible,
-                    onSelectSentence = onSelectSentence,
-                    onConfirmCuration = onConfirmCuration,
-                    onCancel = onCancel,
-                    onSetClipWindow = onSetClipWindow,
-                    onResetClipWindow = onResetClipWindow,
-                    onMapFields = onMapFields,
-                    playerFactory = playerFactory,
-                )
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale),
+            ) {
+                AnkiMinerTheme {
+                    ScreenUnderTest(
+                        state = state,
+                        labels = labels,
+                        onPickVideo = onPickVideo,
+                        onPickSubtitle = onPickSubtitle,
+                        onStart = onStart,
+                        onTestTiming = onTestTiming,
+                        audioTrackPicker = audioTrackPicker,
+                        onAudioTracks = onAudioTracks,
+                        onSelectAudioTrack = onSelectAudioTrack,
+                        onApplyAudioTrackPicker = onApplyAudioTrackPicker,
+                        onDismissAudioTrackPicker = onDismissAudioTrackPicker,
+                        onDismissAudioTrackPickerError = onDismissAudioTrackPickerError,
+                        onMarkCandidateKnown = onMarkCandidateKnown,
+                        onSetSelectionForVisible = onSetSelectionForVisible,
+                        onSelectSentence = onSelectSentence,
+                        onConfirmCuration = onConfirmCuration,
+                        onCancel = onCancel,
+                        onSetClipWindow = onSetClipWindow,
+                        onResetClipWindow = onResetClipWindow,
+                        onMapFields = onMapFields,
+                        playerFactory = playerFactory,
+                    )
+                }
             }
         }
     }

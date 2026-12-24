@@ -161,7 +161,6 @@ internal fun TimingPreviewOverlay(
                             NudgeButton(
                                 label = stringResource(R.string.timing_preview_nudge_earlier),
                                 testTag = VideoMiningTestTags.TIMING_PREVIEW_NUDGE_EARLIER,
-                                modifier = Modifier.padding(top = AnkiMinerTokens.Space.related),
                             ) {
                                 val updated = state.nudge(-TimingPreviewState.NUDGE_SECONDS)
                                 offsetDraft = editableOffset(updated.workingOffset)
@@ -187,7 +186,6 @@ internal fun TimingPreviewOverlay(
                             NudgeButton(
                                 label = stringResource(R.string.timing_preview_nudge_later),
                                 testTag = VideoMiningTestTags.TIMING_PREVIEW_NUDGE_LATER,
-                                modifier = Modifier.padding(top = AnkiMinerTokens.Space.related),
                             ) {
                                 val updated = state.nudge(TimingPreviewState.NUDGE_SECONDS)
                                 offsetDraft = editableOffset(updated.workingOffset)
@@ -318,12 +316,11 @@ private fun TimingPreviewVideo(
 private fun NudgeButton(
     label: String,
     testTag: String,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     SecondaryActionButton(
         onClick = onClick,
-        modifier = modifier.testTag(testTag),
+        modifier = Modifier.testTag(testTag),
     ) {
         Text(label)
     }
