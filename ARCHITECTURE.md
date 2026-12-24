@@ -131,7 +131,7 @@ evidence of current behavior.
   grouped into families: the base runtime, f1 tr (zeyrek), f2 the spaCy
   languages with pymorphy3 for ru and uk, f3 ko (kiwipiepy), f4 vi and yue, and
   f5 zh. Wheels are repacked with the desktop `pack.py` excludes: pythainlp and
-  tzdata by `repack_wheels.py`, and nltk, pycantonese, underthesea and jieba by
+  tzdata by `repack_wheels.py`, and zeyrek, pycantonese, underthesea and jieba by
   `runtime_wheels.py` `REPACKS` at publication.
 - Every native `.so` must have 16 KiB `PT_LOAD` alignment. On arm64, an ISA
   audit of every wheel native rejects any instruction beyond ARMv8.0 that no

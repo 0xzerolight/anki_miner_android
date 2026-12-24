@@ -15,7 +15,7 @@ class RuntimeHostLaneTests(unittest.TestCase):
             lock,
             flags=re.MULTILINE,
         )
-        self.assertEqual(80, len(records))
+        self.assertEqual(77, len(records))
         self.assertTrue(all(len(sha256) == 64 for _, _, sha256 in records))
         versions = {name.lower(): version for name, version, _ in records}
         direct = {
@@ -35,8 +35,8 @@ class RuntimeHostLaneTests(unittest.TestCase):
                 "idna": "3.18",
                 "jieba": "0.42.1",
                 "joblib": "1.6.0",
-                "kiwipiepy": "0.23.2",
-                "kiwipiepy-model": "0.23.0",
+                "kiwipiepy": "0.26.0",
+                "kiwipiepy-model": "0.26.0",
                 "lxml": "6.1.1",
                 "opencc": "1.4.2",
                 "pillow": "13.0.0",

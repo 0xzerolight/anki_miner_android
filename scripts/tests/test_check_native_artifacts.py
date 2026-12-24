@@ -1216,7 +1216,7 @@ class RequirementNativePolicyTest(unittest.TestCase):
 
     def test_artifact_rejects_requirement_extension_with_soname(self) -> None:
         common = {
-            "kiwipiepy-0.23.2.dist-info/METADATA": b"Name: kiwipiepy\n",
+            "kiwipiepy-0.26.0.dist-info/METADATA": b"Name: kiwipiepy\n",
             "_kiwipiepy.so": dynamic_elf(soname="lib_kiwipiepy.so", needed=("libc.so",)),
         }
         payload = archive(
