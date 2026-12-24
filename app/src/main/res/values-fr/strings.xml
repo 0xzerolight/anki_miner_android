@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">Aucune piste audio trouvée dans ce fichier.</string>
     <string name="audio_tracks_single">Ce fichier n\'a qu\'une seule piste audio.</string>
     <string name="audio_tracks_auto_detected">Détection automatique (actuellement : piste %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Détection automatique (aucune piste japonaise trouvée — la première piste sera utilisée)</string>
+    <string name="audio_tracks_auto_none">Détection automatique (aucune piste dans la langue d\'extraction — la première piste sera utilisée)</string>
     <string name="audio_tracks_apply">Appliquer</string>
     <string name="audio_tracks_close">Fermer</string>
     <string name="audio_tracks_track_label">Piste %1$d — %2$s · %3$s</string>
@@ -455,7 +455,7 @@
     <string name="anki_note_type_status_field_map_invalid">Un champ Anki est utilisé par plusieurs mappages.</string>
     <string name="anki_note_type_status_first_field">Le premier champ du type de note doit contenir le mot ou la phrase : Anki refuse les cartes où il est vide.</string>
     <string name="anki_note_type_status_provider_error">Impossible de lire AnkiDroid. Vérifiez qu\'il est ouvert et que l\'accès est accordé.</string>
-    <string name="anki_note_type_guidance">Champs requis manquants. Importez un type de note japonais d\'extraction, puis vérifiez de nouveau.</string>
+    <string name="anki_note_type_guidance">Certains champs mappés sont absents de ce type de note. Remappez-les ci-dessus ou choisissez un autre type de note.</string>
     <string name="anki_quality_limited_warning">Ce type de note ne peut pas conserver à la fois le contexte de phrase et une définition.</string>
     <string name="anki_quality_optional_warning">Les champs audio et image ne sont pas mappés.</string>
     <string name="anki_setup_working">Mise à jour de la configuration Anki vérifiée…</string>

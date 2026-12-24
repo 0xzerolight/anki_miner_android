@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">Tidak ada trek audio yang ditemukan dalam berkas ini.</string>
     <string name="audio_tracks_single">Berkas ini hanya memiliki satu trek audio.</string>
     <string name="audio_tracks_auto_detected">Deteksi otomatis (saat ini: Trek %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Deteksi otomatis (tidak ada trek Jepang — akan menggunakan trek pertama)</string>
+    <string name="audio_tracks_auto_none">Deteksi otomatis (tidak ada trek dalam bahasa mining — akan menggunakan trek pertama)</string>
     <string name="audio_tracks_apply">Terapkan</string>
     <string name="audio_tracks_close">Tutup</string>
     <string name="audio_tracks_track_label">Trek %1$d — %2$s · %3$s</string>
@@ -443,7 +443,7 @@
     <string name="anki_note_type_status_field_map_invalid">Satu bidang Anki digunakan oleh lebih dari satu pemetaan.</string>
     <string name="anki_note_type_status_first_field">Bidang pertama tipe catatan harus memuat kata atau kalimat: Anki menolak kartu jika bidang itu kosong.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid tidak dapat dibaca. Periksa bahwa AnkiDroid terbuka dan akses diberikan.</string>
-    <string name="anki_note_type_guidance">Bidang wajib tidak ada. Impor tipe catatan mining bahasa Jepang, lalu periksa lagi.</string>
+    <string name="anki_note_type_guidance">Beberapa bidang yang dipetakan tidak ada di tipe catatan ini. Petakan ulang di atas, atau pilih tipe catatan lain.</string>
     <string name="anki_quality_limited_warning">Tipe catatan ini tidak dapat menyimpan konteks kalimat dan definisi sekaligus.</string>
     <string name="anki_quality_optional_warning">Bidang audio dan gambar tidak dipetakan.</string>
     <string name="anki_setup_working">Memperbarui penyiapan Anki terverifikasi…</string>

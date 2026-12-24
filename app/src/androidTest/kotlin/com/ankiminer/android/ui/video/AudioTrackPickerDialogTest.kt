@@ -104,14 +104,14 @@ class AudioTrackPickerDialogTest {
     }
 
     @Test
-    fun autoLabelShowsNoJapaneseVariantWhenAutoTrackAbsent() {
+    fun autoLabelShowsNoMiningLanguageVariantWhenAutoTrackAbsent() {
         val tracks = listOf(track(audioIndex = 0, languageTag = "eng"), track(audioIndex = 1, languageTag = "fra"))
         setDialog(
             state = AudioTrackPickerState(tracks = tracks, autoAudioIndex = null, selectedAudioIndex = null),
         )
 
         composeRule
-            .onNodeWithText("Auto-detect (no Japanese track found — will use the first track)")
+            .onNodeWithText("Auto-detect (no track in the mining language — will use the first track)")
             .assertIsDisplayed()
     }
 

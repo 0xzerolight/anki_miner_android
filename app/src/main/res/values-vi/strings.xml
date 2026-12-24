@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">Không tìm thấy bản âm thanh nào trong tệp này.</string>
     <string name="audio_tracks_single">Tệp này chỉ có một bản âm thanh.</string>
     <string name="audio_tracks_auto_detected">Tự động phát hiện (hiện tại: Bản %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Tự động phát hiện (không tìm thấy bản tiếng Nhật — sẽ dùng bản đầu tiên)</string>
+    <string name="audio_tracks_auto_none">Tự động phát hiện (không có bản nào bằng ngôn ngữ khai thác — sẽ dùng bản đầu tiên)</string>
     <string name="audio_tracks_apply">Áp dụng</string>
     <string name="audio_tracks_close">Đóng</string>
     <string name="audio_tracks_track_label">Bản %1$d — %2$s · %3$s</string>
@@ -443,7 +443,7 @@
     <string name="anki_note_type_status_field_map_invalid">Một trường Anki được dùng bởi nhiều ánh xạ.</string>
     <string name="anki_note_type_status_first_field">Trường đầu tiên của loại ghi chú phải chứa từ hoặc câu: Anki từ chối thẻ để trống trường này.</string>
     <string name="anki_note_type_status_provider_error">Không thể đọc AnkiDroid. Kiểm tra ứng dụng đang mở và đã cấp quyền truy cập.</string>
-    <string name="anki_note_type_guidance">Thiếu trường bắt buộc. Nhập loại ghi chú khai thác tiếng Nhật rồi kiểm tra lại.</string>
+    <string name="anki_note_type_guidance">Một số trường đã ánh xạ không có trong loại ghi chú này. Hãy ánh xạ lại ở trên hoặc chọn loại ghi chú khác.</string>
     <string name="anki_quality_limited_warning">Loại ghi chú này không thể giữ cả ngữ cảnh câu lẫn định nghĩa.</string>
     <string name="anki_quality_optional_warning">Trường âm thanh và hình ảnh chưa được ánh xạ.</string>
     <string name="anki_setup_working">Đang cập nhật thiết lập Anki đã xác minh…</string>

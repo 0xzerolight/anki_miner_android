@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">In dieser Datei wurden keine Audiospuren gefunden.</string>
     <string name="audio_tracks_single">Diese Datei hat nur eine Audiospur.</string>
     <string name="audio_tracks_auto_detected">Automatisch erkennen (aktuell: Spur %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Automatisch erkennen (keine japanische Spur gefunden — die erste Spur wird verwendet)</string>
+    <string name="audio_tracks_auto_none">Automatisch erkennen (keine Spur in der Mining-Sprache — die erste Spur wird verwendet)</string>
     <string name="audio_tracks_apply">Anwenden</string>
     <string name="audio_tracks_close">Schließen</string>
     <string name="audio_tracks_track_label">Spur %1$d — %2$s · %3$s</string>
@@ -449,7 +449,7 @@
     <string name="anki_note_type_status_field_map_invalid">Ein Anki-Feld ist mehr als einer Zuordnung zugewiesen.</string>
     <string name="anki_note_type_status_first_field">Das erste Feld des Notiztyps muss das Wort oder den Satz enthalten: Anki lehnt Karten ab, bei denen es leer ist.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid konnte nicht gelesen werden. Prüfen Sie, ob es geöffnet ist und Zugriff gewährt wurde.</string>
-    <string name="anki_note_type_guidance">Erforderliche Felder fehlen. Importieren Sie einen japanischen Mining-Notiztyp und prüfen Sie erneut.</string>
+    <string name="anki_note_type_guidance">Einige zugeordnete Felder sind in diesem Notiztyp nicht vorhanden. Ordnen Sie sie oben neu zu oder wählen Sie einen anderen Notiztyp.</string>
     <string name="anki_quality_limited_warning">Dieser Notiztyp kann nicht gleichzeitig Satzkontext und eine Definition aufnehmen.</string>
     <string name="anki_quality_optional_warning">Audio- und Bildfelder sind nicht zugeordnet.</string>
     <string name="anki_setup_working">Überprüfte Anki-Einrichtung wird aktualisiert…</string>

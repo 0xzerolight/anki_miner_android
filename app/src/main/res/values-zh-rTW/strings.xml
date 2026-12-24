@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">此檔案中找不到音軌。</string>
     <string name="audio_tracks_single">此檔案只有一條音軌。</string>
     <string name="audio_tracks_auto_detected">自動偵測（目前：音軌 %1$d — %2$s）</string>
-    <string name="audio_tracks_auto_none">自動偵測（找不到日語音軌 — 將使用第一條音軌）</string>
+    <string name="audio_tracks_auto_none">自動偵測（找不到採集語言的音軌 — 將使用第一條音軌）</string>
     <string name="audio_tracks_apply">套用</string>
     <string name="audio_tracks_close">關閉</string>
     <string name="audio_tracks_track_label">音軌 %1$d — %2$s · %3$s</string>
@@ -443,7 +443,7 @@
     <string name="anki_note_type_status_field_map_invalid">一個 Anki 欄位被多個對應使用。</string>
     <string name="anki_note_type_status_first_field">筆記類型的第一個欄位必須存放單字或句子：該欄位為空時，Anki 會拒絕建立卡片。</string>
     <string name="anki_note_type_status_provider_error">無法讀取 AnkiDroid。請確認其已開啟並已授權。</string>
-    <string name="anki_note_type_guidance">缺少必要欄位。請匯入日文採集筆記類型，然後重新檢查。</string>
+    <string name="anki_note_type_guidance">部分已對應的欄位不在此筆記類型中。請在上方重新對應，或選擇其他筆記類型。</string>
     <string name="anki_quality_limited_warning">此筆記類型無法同時保留例句與釋義。</string>
     <string name="anki_quality_optional_warning">音訊與影像欄位尚未對應。</string>
     <string name="anki_setup_working">正在更新已驗證的 Anki 設定…</string>

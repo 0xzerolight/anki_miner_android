@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">このファイルに音声トラックが見つかりません。</string>
     <string name="audio_tracks_single">このファイルには音声トラックが1つしかありません。</string>
     <string name="audio_tracks_auto_detected">自動検出（現在: トラック %1$d — %2$s）</string>
-    <string name="audio_tracks_auto_none">自動検出（日本語トラックが見つかりません — 最初のトラックを使用します）</string>
+    <string name="audio_tracks_auto_none">自動検出（マイニング言語のトラックが見つかりません — 最初のトラックを使用します）</string>
     <string name="audio_tracks_apply">適用</string>
     <string name="audio_tracks_close">閉じる</string>
     <string name="audio_tracks_track_label">トラック %1$d — %2$s · %3$s</string>
@@ -445,7 +445,7 @@
     <string name="anki_note_type_status_field_map_invalid">同じAnkiフィールドが複数の対応付けに使用されています。</string>
     <string name="anki_note_type_status_first_field">ノートタイプの最初のフィールドには単語か文が入っている必要があります。空の場合、Anki はカードを作成できません。</string>
     <string name="anki_note_type_status_provider_error">AnkiDroidを読み取れませんでした。起動していてアクセスが許可されているか確認してください。</string>
-    <string name="anki_note_type_guidance">必須フィールドが不足しています。日本語マイニング用ノートタイプをインポートし、再確認してください。</string>
+    <string name="anki_note_type_guidance">対応付けたフィールドの一部がこのノートタイプにありません。上で対応付け直すか、別のノートタイプを選択してください。</string>
     <string name="anki_quality_limited_warning">このノートタイプは、例文と定義の両方を保存できません。</string>
     <string name="anki_quality_optional_warning">音声フィールドと画像フィールドが対応付けられていません。</string>
     <string name="anki_setup_working">検証済みのAnkiセットアップを更新中…</string>

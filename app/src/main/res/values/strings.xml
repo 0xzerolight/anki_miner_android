@@ -51,7 +51,7 @@
     <string name="audio_tracks_none">No audio tracks found in this file.</string>
     <string name="audio_tracks_single">This file has only one audio track.</string>
     <string name="audio_tracks_auto_detected">Auto-detect (currently: Track %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Auto-detect (no Japanese track found — will use the first track)</string>
+    <string name="audio_tracks_auto_none">Auto-detect (no track in the mining language — will use the first track)</string>
     <string name="audio_tracks_apply">Apply</string>
     <string name="audio_tracks_close">Close</string>
     <string name="audio_tracks_track_label">Track %1$d — %2$s · %3$s</string>
@@ -458,7 +458,7 @@
     <string name="anki_note_type_status_field_map_invalid">One Anki field is used by more than one mapping.</string>
     <string name="anki_note_type_status_first_field">The note type\'s first field must hold the word or the sentence: Anki refuses cards with it empty.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid could not be read. Check it is open and access is granted.</string>
-    <string name="anki_note_type_guidance">Missing required fields. Import a Japanese mining note type, then re-check.</string>
+    <string name="anki_note_type_guidance">Some mapped fields are not in this note type. Remap them above, or choose another note type.</string>
     <string name="anki_quality_limited_warning">This note type cannot hold both sentence context and a definition.</string>
     <string name="anki_quality_optional_warning">Audio and image fields are not mapped.</string>
     <string name="anki_setup_working">Updating verified Anki setup…</string>

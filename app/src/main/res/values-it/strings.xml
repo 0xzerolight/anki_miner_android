@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">Nessuna traccia audio trovata in questo file.</string>
     <string name="audio_tracks_single">Questo file ha una sola traccia audio.</string>
     <string name="audio_tracks_auto_detected">Rilevamento automatico (attuale: traccia %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Rilevamento automatico (nessuna traccia giapponese trovata — verrà usata la prima traccia)</string>
+    <string name="audio_tracks_auto_none">Rilevamento automatico (nessuna traccia nella lingua di mining — verrà usata la prima traccia)</string>
     <string name="audio_tracks_apply">Applica</string>
     <string name="audio_tracks_close">Chiudi</string>
     <string name="audio_tracks_track_label">Traccia %1$d — %2$s · %3$s</string>
@@ -455,7 +455,7 @@
     <string name="anki_note_type_status_field_map_invalid">Un campo Anki è usato da più di una mappatura.</string>
     <string name="anki_note_type_status_first_field">Il primo campo del tipo di nota deve contenere la parola o la frase: Anki rifiuta le carte in cui è vuoto.</string>
     <string name="anki_note_type_status_provider_error">Impossibile leggere AnkiDroid. Verifica che sia aperto e che l\'accesso sia concesso.</string>
-    <string name="anki_note_type_guidance">Campi obbligatori mancanti. Importa un tipo di nota per il mining giapponese, poi ricontrolla.</string>
+    <string name="anki_note_type_guidance">Alcuni campi mappati non sono presenti in questo tipo di nota. Rimappali qui sopra o scegli un altro tipo di nota.</string>
     <string name="anki_quality_limited_warning">Questo tipo di nota non può conservare sia il contesto della frase sia una definizione.</string>
     <string name="anki_quality_optional_warning">I campi audio e immagine non sono mappati.</string>
     <string name="anki_setup_working">Aggiornamento della configurazione Anki verificata…</string>
