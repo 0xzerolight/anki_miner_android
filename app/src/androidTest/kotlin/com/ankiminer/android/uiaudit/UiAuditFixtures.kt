@@ -357,6 +357,13 @@ internal fun readingAuditState(
     }
 }
 
+/** The notes are gone but the known words are not reverted: the longer of the two Undo errors. */
+internal fun readingUndoFailedAuditState(): ReadingMiningUiState =
+    readingAuditState(MiningAuditState.RESULTS).copy(
+        undoAvailable = true,
+        commandError = ReadingMiningCommandError.UNDO_WORDS,
+    )
+
 internal fun setupAuditState(): SetupUiState {
     val catalog = FrozenResourceCatalog.value
     val dictionaries =

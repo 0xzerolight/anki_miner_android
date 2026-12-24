@@ -356,7 +356,6 @@ fun ReadingMiningScreen(
                     onClearPastedText = onClearPastedText,
                     onSeriesNameChanged = onSeriesNameChanged,
                     onDismissDocumentError = onDismissDocumentError,
-                    onDismissCommandError = onDismissCommandError,
                     onMapFields = onMapFields,
                     onRequestUndo = onRequestUndo,
                     onReturnToActiveRun = onReturnToActiveRun,
@@ -381,7 +380,6 @@ private fun LazyListScope.setupItems(
     onClearPastedText: () -> Unit,
     onSeriesNameChanged: (String) -> Unit,
     onDismissDocumentError: (ReadingDocumentSelectionError) -> Unit,
-    onDismissCommandError: () -> Unit,
     onMapFields: () -> Unit,
     onRequestUndo: () -> Unit,
     onReturnToActiveRun: (() -> Unit)?,
@@ -610,20 +608,6 @@ private fun LazyListScope.setupItems(
                 },
         )
     }
-    state.commandError
-        ?.takeIf { it == ReadingMiningCommandError.UNDO || it == ReadingMiningCommandError.UNDO_WORDS }
-        ?.let { error ->
-            item(key = "reading_undo_error", contentType = "error") {
-                MiningFailureCard(
-                    message = error.message(),
-                    primaryAction =
-                        MiningFailureAction(
-                            label = stringResource(R.string.dismiss_error),
-                            onClick = onDismissCommandError,
-                        ),
-                )
-            }
-        }
 }
 
 private fun LazyListScope.curationItems(
@@ -920,8 +904,7 @@ private fun ReadingMiningBottomBar(
                         testTag = ReadingMiningTestTags.START,
                         onMine = onStart,
                     ),
-                commandErrorMessage =
-                    state.commandError?.takeIf { it == ReadingMiningCommandError.START }?.message(),
+                commandErrorMessage = state.mineBarError?.message(),
                 onDismissCommandError = onDismissCommandError,
             )
     }

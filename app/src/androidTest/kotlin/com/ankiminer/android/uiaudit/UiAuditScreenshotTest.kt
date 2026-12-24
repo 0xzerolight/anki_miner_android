@@ -36,6 +36,7 @@ import com.ankiminer.android.ui.navigation.AnkiMinerDestination
 import com.ankiminer.android.ui.navigation.MiningReadinessNotice
 import com.ankiminer.android.ui.reading.ReadingMiningScreen
 import com.ankiminer.android.ui.reading.ReadingMiningTestTags
+import com.ankiminer.android.ui.reading.ReadingMiningUiState
 import com.ankiminer.android.ui.settings.MessageSnackbarEffect
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import com.ankiminer.android.ui.theme.ThemePalette
@@ -133,31 +134,45 @@ class UiAuditScreenshotTest {
                     state = state.fileName,
                     destination = AnkiMinerDestination.READING,
                 ) {
-                    ReadingMiningScreen(
-                        state = readingAuditState(state),
-                        onPickSource = {},
-                        onPickArchive = {},
-                        onClearSource = {},
-                        onClearArchive = {},
-                        onSeriesNameChanged = {},
-                        onDismissDocumentError = {},
-                        onDismissCommandError = {},
-                        onStart = {},
-                        onFocusCandidate = {},
-                        onSetCandidateSelected = { _, _ -> },
-                        onMarkCandidateKnown = { _, _ -> },
-                        onSetSelectionForVisible = { _, _ -> },
-                            onReconcileFocus = { _, _ -> },
-                        onSelectSentence = { _, _ -> },
-                        onConfirmCuration = {},
-                        onCancel = {},
-                        onSourceModeChanged = {},
-                        onPastedTextChanged = {},
-                        onClearPastedText = {},
-                        modifier = Modifier.testTag(ReadingMiningTestTags.SCREEN),
-                    )
+                    AuditReadingMiningScreen(readingAuditState(state))
                 }
-            },
+            } +
+                listOf(
+                    CaptureTarget(
+                        screen = "reading",
+                        state = "undo-failed",
+                        destination = AnkiMinerDestination.READING,
+                    ) {
+                        AuditReadingMiningScreen(readingUndoFailedAuditState())
+                    },
+                ),
+        )
+    }
+
+    @Composable
+    private fun AuditReadingMiningScreen(state: ReadingMiningUiState) {
+        ReadingMiningScreen(
+            state = state,
+            onPickSource = {},
+            onPickArchive = {},
+            onClearSource = {},
+            onClearArchive = {},
+            onSeriesNameChanged = {},
+            onDismissDocumentError = {},
+            onDismissCommandError = {},
+            onStart = {},
+            onFocusCandidate = {},
+            onSetCandidateSelected = { _, _ -> },
+            onMarkCandidateKnown = { _, _ -> },
+            onSetSelectionForVisible = { _, _ -> },
+            onReconcileFocus = { _, _ -> },
+            onSelectSentence = { _, _ -> },
+            onConfirmCuration = {},
+            onCancel = {},
+            onSourceModeChanged = {},
+            onPastedTextChanged = {},
+            onClearPastedText = {},
+            modifier = Modifier.testTag(ReadingMiningTestTags.SCREEN),
         )
     }
 
