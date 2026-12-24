@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -77,6 +78,7 @@ import com.ankiminer.android.data.resources.ResourceStartupReadiness
 import com.ankiminer.android.engine.PythonRuntimeReadiness
 import com.ankiminer.android.ui.theme.AdaptiveActionGroup
 import com.ankiminer.android.ui.theme.AnkiMinerTokens
+import com.ankiminer.android.ui.theme.ChevronGlyph
 import com.ankiminer.android.ui.theme.CompactLayoutWidthDp
 import com.ankiminer.android.ui.theme.CompactOutlinedTextField
 import com.ankiminer.android.ui.theme.PrimaryActionButton
@@ -181,7 +183,11 @@ internal fun SettingsDisclosure(
                     heading()
                     stateDescription = if (showContent) expandedLabel else collapsedLabel
                 },
+        // The title starts at the edge, in line with the rows around it, so the stock capsule's
+        // rounded ends would clip it.
+        shape = MaterialTheme.shapes.small,
         colors = accentTextButtonColors(),
+        contentPadding = PaddingValues(vertical = AnkiMinerTokens.Space.related),
     ) {
         Text(
             title,
@@ -189,6 +195,7 @@ internal fun SettingsDisclosure(
             textAlign = TextAlign.Start,
             modifier = Modifier.weight(1f),
         )
+        ChevronGlyph(pointsUp = showContent)
     }
     if (showContent) {
         content()

@@ -600,6 +600,40 @@ class SettingsComponentsTest {
         composeRule.onNodeWithText("Definition").assertExists()
     }
 
+    /** The mapping's own copy of the header sat 12dp right of the controls around it. */
+    @Test
+    fun theFieldMappingHeaderLinesUpWithItsSiblingsAndOpensTheRows() {
+        composeRule.setContent {
+            AnkiMinerTheme {
+                AnkiTargetCard(
+                    state =
+                        SetupUiState(
+                            resourceStartup = ResourceStartupReadiness.READY,
+                            anki = AnkiProviderReadiness.Ready(apiSpecVersion = 7, versionCode = 1L),
+                            availableNoteTypes = listOf(ModelSummary(id = 1L, name = "Basic", fieldNames = listOf("Front", "Back"))),
+                            noteType = "Basic",
+                            fieldMap = mapOf("word" to "Front"),
+                            noteTypeStatus = NoteTypeSetupStatus.Verified(1L),
+                        ),
+                    onSelectNoteType = {},
+                    onSetFieldMapping = { _, _ -> },
+                    onSelectCardType = {},
+                    onSelectCardTypeMarker = {},
+                    onFillFieldsAutomatically = {},
+                )
+            }
+        }
+
+        fun left(matcher: SemanticsMatcher) =
+            composeRule.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        val header = hasText("Field mapping (", substring = true)
+        assertEquals(left(hasText("Anki note type")), left(header), 1f)
+
+        composeRule.onNodeWithText("Definition").assertDoesNotExist()
+        composeRule.onNode(header).performClick()
+        composeRule.onNodeWithText("Definition").assertExists()
+    }
+
     /** Desktop moved "Colour the reading by tone" beside the reading rows it colours. */
     @Test
     fun theToneColourToggleFollowsTheReadingRowsOnlyForATonalLanguage() {
