@@ -2403,9 +2403,17 @@ def _known_words_inventory(home: Path, language: str = JAPANESE) -> dict[str, ob
             "schemaOk": False,
         }
     try:
-        connection = sqlite3.connect(f"file:{database.as_posix()}?mode=ro", uri=True)
+        # Read-write, never creating: a process killed mid-commit leaves a hot journal, which only a
+        # writable connection can roll back. Every known-words repair waits for this verdict.
+        connection = sqlite3.connect(f"file:{database.as_posix()}?mode=rw", uri=True)
         try:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(known_words)")}
+            if not columns:
+                # Killed between creating the file and committing its table.
+                from anki_miner.services.known_word_db import KnownWordDB
+
+                KnownWordDB(database, **language_kwarg(language)).initialize()
+                columns = {row[1] for row in connection.execute("PRAGMA table_info(known_words)")}
             if not {"lemma", "source"}.issubset(columns):
                 raise sqlite3.DatabaseError("missing known_words schema")
             for source, count in connection.execute("SELECT source, COUNT(*) FROM known_words GROUP BY source"):

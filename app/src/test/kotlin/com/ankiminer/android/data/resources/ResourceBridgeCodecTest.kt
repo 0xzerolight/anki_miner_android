@@ -4,6 +4,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1033,7 +1034,6 @@ class ResourceBridgeCodecTest {
     @Test
     fun updatesCheckedRefusesAnAnswerOutsideTheBridgeContract() {
         listOf(
-            """{"checked":1,"reached":true,"failedCount":0,"updates":[${updateJson(downloadUrl = "http://example.org/x.zip")}]}""",
             """{"checked":1,"reached":true,"failedCount":0,"updates":[${updateJson(kind = "audio")}]}""",
             """{"checked":1,"reached":true,"failedCount":0,"updates":[${updateJson(slotId = "../x")}]}""",
             """{"checked":1,"reached":true,"failedCount":0,"updates":[${updateJson(title = " padded ")}]}""",
@@ -1049,6 +1049,49 @@ class ResourceBridgeCodecTest {
                 }
             assertEquals(payload, "invalid_resource_response", failure.code)
         }
+    }
+
+    @Test
+    fun updatesCheckedFailsOnlyTheSlotWhoseDownloadUrlIsUnusable() {
+        listOf(
+            "http://example.org/x.zip",
+            "https://example.org/[Freq] List.zip",
+            "https://example.org/x.zip#latest",
+            "https://user@example.org/x.zip",
+        ).forEach { downloadUrl ->
+            val unusable = updateJson(slotId = "broken-url", downloadUrl = downloadUrl)
+
+            val mixed =
+                ResourceBridgeCodec.decodeUpdatesChecked(
+                    updatesChecked("""{"checked":3,"reached":true,"failedCount":1,"updates":[$unusable,${updateJson()}]}"""),
+                )
+            assertEquals(downloadUrl, listOf("jitendex"), mixed.updates.map { it.slotId })
+            assertEquals(downloadUrl, 2, mixed.failedCount)
+            assertTrue(downloadUrl, mixed.reached)
+
+            // Nothing usable came back, so the check must not read as up to date.
+            val alone =
+                ResourceBridgeCodec.decodeUpdatesChecked(
+                    updatesChecked("""{"checked":1,"reached":true,"failedCount":0,"updates":[$unusable]}"""),
+                )
+            assertTrue(downloadUrl, alone.updates.isEmpty())
+            assertEquals(downloadUrl, 1, alone.failedCount)
+            assertFalse(downloadUrl, alone.reached)
+        }
+    }
+
+    @Test
+    fun updatesCheckedRefusesMoreAnswersThanSlotsEvenWhenAUrlIsUnusable() {
+        val unusable = updateJson(downloadUrl = "http://example.org/x.zip")
+
+        val failure =
+            assertThrows(ResourceBridgeException::class.java) {
+                ResourceBridgeCodec.decodeUpdatesChecked(
+                    updatesChecked("""{"checked":1,"reached":true,"failedCount":1,"updates":[$unusable]}"""),
+                )
+            }
+
+        assertEquals("invalid_resource_response", failure.code)
     }
 
     @Test

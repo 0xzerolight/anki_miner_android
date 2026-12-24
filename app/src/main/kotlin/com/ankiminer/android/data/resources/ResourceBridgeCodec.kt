@@ -1,5 +1,7 @@
 package com.ankiminer.android.data.resources
 
+import com.ankiminer.android.diagnostics.log.AppLog
+import com.ankiminer.android.diagnostics.log.LogComponent
 import com.ankiminer.android.engine.BridgeJsonValue
 import com.fasterxml.jackson.core.JsonFactory
 import com.fasterxml.jackson.core.JsonFactoryBuilder
@@ -420,23 +422,35 @@ object ResourceBridgeCodec {
     }
 
     /**
-     * `resource.updates.checked`. Every update must already meet the install's contract: an https
-     * download URL, a title fit for `displayName`, and its family's archive cap.
+     * `resource.updates.checked`. Every update must already meet the install's contract: a title
+     * fit for `displayName` and its family's archive cap. The download URL is the publisher's own
+     * text, which Python passes on unparsed, so one Android cannot use fails that slot alone.
      */
     fun decodeUpdatesChecked(raw: String): ResourceUpdateCheck {
         val value = payload(raw, "resource.updates.checked")
         exact(value, setOf("checked", "reached", "failedCount", "updates"), "update check")
         val checked = nonNegative(value.getValue("checked"), "checked")
         val failedCount = nonNegative(value.getValue("failedCount"), "failedCount")
-        val updates = array(value.getValue("updates"), "updates").map(::resourceUpdate)
+        val published = array(value.getValue("updates"), "updates").map(::resourceUpdate)
         // Each asked slot either failed, has an update, or is current.
-        if (checked > 3L * MAX_UPDATE_CHAIN_IDS || failedCount + updates.size > checked) {
+        if (checked > 3L * MAX_UPDATE_CHAIN_IDS || failedCount + published.size > checked) {
             invalid("Update check counts are inconsistent")
         }
+        val (updates, unusable) = published.partition { isHttpsUrl(it.downloadUrl) }
+        unusable.forEach { update ->
+            AppLog.i(
+                LogComponent.RESOURCES,
+                "update.check",
+                "outcome" to "skip",
+                "code" to "download_url_invalid",
+                "slot" to update.slotId,
+            )
+        }
+        val failed = failedCount.toInt() + unusable.size
         return ResourceUpdateCheck(
             checked = checked.toInt(),
-            reached = bool(value.getValue("reached"), "reached"),
-            failedCount = failedCount.toInt(),
+            reached = bool(value.getValue("reached"), "reached") && (checked == 0L || failed < checked),
+            failedCount = failed,
             updates = updates,
         )
     }
@@ -491,7 +505,7 @@ object ResourceBridgeCodec {
                 boundedText(value.getValue("currentRevision"), "currentRevision", MAX_SOURCE_REVISION_BYTES, allowEmpty = true),
             latestRevision = boundedText(value.getValue("latestRevision"), "latestRevision", MAX_SOURCE_REVISION_BYTES),
             title = title,
-            downloadUrl = requireHttpsUrl(boundedText(value.getValue("downloadUrl"), "downloadUrl", MAX_UPDATE_URL_BYTES)),
+            downloadUrl = boundedText(value.getValue("downloadUrl"), "downloadUrl", MAX_UPDATE_URL_BYTES),
             maxArchiveBytes = maxArchiveBytes,
         )
     }
@@ -1623,6 +1637,8 @@ object ResourceBridgeCodec {
         boundedText(value, "sourceFormat", 16).also {
             if (it !in allowed) invalid("Source format is invalid")
         }
+
+    private fun isHttpsUrl(value: String): Boolean = runCatching { requireHttpsUrl(value) }.isSuccess
 
     private fun requireHttpsUrl(value: String): String =
         value.also {
