@@ -216,10 +216,14 @@ internal fun SettingTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     placeholder: @Composable (() -> Unit)? = null,
 ) {
-    // The floating label's upper half is drawn above the compact field's bounds. Stock
-    // OutlinedTextField reserves that height; without it the label runs into the line above.
+    // The floating label's upper half is drawn above the compact field's bounds; without this
+    // height the label runs into the line above. Sized as text layout sizes the label's line, from
+    // the scaled font size: above 1x font scale `lineHeight.toDp()` is shorter than the drawn line.
+    val labelStyle = MaterialTheme.typography.bodySmall
     val labelOverhang =
-        with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() / 2 }
+        with(LocalDensity.current) {
+            labelStyle.fontSize.toDp() * (labelStyle.lineHeight.value / labelStyle.fontSize.value) / 2
+        }
     CompactOutlinedTextField(
         value = value,
         onValueChange = onChange,
