@@ -15,7 +15,7 @@
     <string name="reading_paste_clear">Borrar texto pegado</string>
     <string name="process_text_mine_words">Minar palabras</string>
     <string name="reading_source_access_error">Se perdió el acceso. Elija de nuevo.</string>
-    <string name="reading_source_type_error">Compatibles: TXT, EPUB, SRT, ASS, SSA, VTT, MOKURO, ZIP, CBZ.</string>
+    <string name="reading_source_type_error">Compatibles: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Se perdió el acceso. Elija de nuevo.</string>
     <string name="reading_archive_type_error">Elija un archivo de imágenes ZIP o CBZ.</string>
     <string name="reading_archive_name_error">Los nombres del archivo y de .mokuro deben coincidir.</string>
@@ -76,7 +76,7 @@
     <string name="mining_advisory_sentence_and_word_audio">Las tarjetas no tendrán audio de la frase ni de la palabra: no hay campos asignados.</string>
     <string name="mining_advisory_map_fields">Asignar campos</string>
     <string name="subtitle_file_error">Se perdió el acceso. Elija de nuevo.</string>
-    <string name="subtitle_selection_error_type">Elija un archivo de subtítulos (.srt, .ass, .ssa, .vtt).</string>
+    <string name="subtitle_selection_error_type">Elija un archivo de subtítulos (.srt, .ass, .ssa, .vtt, .lrc).</string>
     <string name="secondary_subtitle_file_error">Subtítulos de traducción: se perdió el acceso. Elija de nuevo.</string>
     <string name="dismiss_error">Descartar error</string>
     <string name="start_mining">Minar</string>

@@ -132,6 +132,13 @@ class ReadingBridgeJsonCodecTest {
                 .request,
         )
 
+        val lyrics = subtitle.copy(sourcePath = "/cache/job/Song.lrc")
+        assertEquals(
+            lyrics,
+            (BridgeJsonCodec.decode(BridgeJsonCodec.encodeReadingRun(lyrics)) as BridgeMessage.ReadingRun)
+                .request,
+        )
+
         val invalid =
             listOf(
                 subtitle.copy(seriesName = null),

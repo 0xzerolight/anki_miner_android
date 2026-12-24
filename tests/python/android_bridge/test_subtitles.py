@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -53,6 +55,10 @@ def _install_subtitle_parser(
         pysubs2.__dict__["formats"] = formats
         monkeypatch.setitem(sys.modules, "pysubs2", pysubs2)
         monkeypatch.setitem(sys.modules, "pysubs2.formats", formats)
+        # The real module subclasses pysubs2's FormatBase, which this lane lacks.
+        lrc_format = ModuleType("anki_miner.services.lrc_format")
+        lrc_format.__dict__["register_lrc_format"] = lambda: None
+        monkeypatch.setitem(sys.modules, "anki_miner.services.lrc_format", lrc_format)
 
     # Common host tests intentionally omit runtime pip packages. Match the
     # tokenizer-selection suites: load only the engine seam this bridge calls.
@@ -538,3 +544,72 @@ def test_cues_engine_default_offset_is_zero() -> None:
     from anki_miner.config.config import AnkiMinerConfig
 
     assert AnkiMinerConfig().subtitle_offset == 0.0
+
+
+_LRC_CUES_SCRIPT = """
+import json, os, sys
+os.makedirs(sys.argv[1])
+from android_bridge.bootstrap import initialize
+initialize(sys.argv[1])
+from android_bridge import boundary, subtitles
+from android_bridge.protocol import encode_message
+
+if len(sys.argv) > 3:
+    # No tokenizer here: configuring one imports the engine parser, which registers .lrc itself.
+    assert "anki_miner.services.lrc_format" not in sys.modules
+    subtitles.MAX_CUES = int(sys.argv[3])
+    def forbidden_parser(_config):
+        raise AssertionError("oversized cue graph reached parser construction")
+    subtitles._build_parser = forbidden_parser
+else:
+    import android_bridge.unidic_resource as resource
+    resource.require_registered_unidic = lambda: object()
+    import android_bridge.tokenizer_s1a as adapter
+    adapter.create_s1a_tagger = lambda _registration: (lambda text: [])
+    from android_bridge.tokenizer_selection import configure_tokenizer_backend
+    configure_tokenizer_backend("s1a")
+print(boundary.dispatch(encode_message("subtitle.cues", {"runId": None, "subtitlePath": sys.argv[2]})))
+"""
+
+
+def _lrc_cues_in_a_fresh_process(tmp_path: Path, lyrics: bytes, *limit: str) -> dict[str, object]:
+    """An earlier test's parser import registers ``.lrc`` for the whole process, so run in a new one."""
+
+    for module in ("pysubs2", "charset_normalizer", "requests"):
+        pytest.importorskip(module, reason="runtime dependency lane")
+    song = tmp_path / "song.lrc"
+    song.write_bytes(lyrics)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[3] / "app" / "src" / "main" / "python")
+    env.pop("ANKI_MINER_HOME", None)
+    result = subprocess.run(
+        [sys.executable, "-c", _LRC_CUES_SCRIPT, str(tmp_path / "home"), str(song), *limit],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout.splitlines()[-1])
+
+
+_LRC = "[ti:歌]\n[00:01.00][00:20.00]猫が好き\n[00:04.50]犬もいる\n[00:06.00]\n"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "cp932"])
+def test_lrc_cues_repeat_a_line_at_each_of_its_stamps(tmp_path: Path, encoding: str) -> None:
+    result = _lrc_cues_in_a_fresh_process(tmp_path, _LRC.encode(encoding))
+
+    assert result["type"] == "subtitle.cues.result", result
+    assert result["payload"]["cues"] == [
+        {"start": 1.0, "end": 4.5, "text": "猫が好き"},
+        {"start": 4.5, "end": 6.0, "text": "犬もいる"},
+        {"start": 20.0, "end": 25.0, "text": "猫が好き"},
+    ]
+
+
+def test_lrc_over_the_cue_limit_is_refused_before_the_parser_is_built(tmp_path: Path) -> None:
+    # Two lines, three cues: the limit counts stamps, not lines.
+    result = _lrc_cues_in_a_fresh_process(tmp_path, _LRC.encode("utf-8"), "2")
+
+    assert result["payload"]["code"] == "subtitle_cues_too_large"

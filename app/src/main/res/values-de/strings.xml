@@ -15,7 +15,7 @@
     <string name="reading_paste_clear">Eingefügten Text löschen</string>
     <string name="process_text_mine_words">Wörter sammeln</string>
     <string name="reading_source_access_error">Zugriff verloren. Erneut auswählen.</string>
-    <string name="reading_source_type_error">Unterstützt: TXT, EPUB, SRT, ASS, SSA, VTT, MOKURO, ZIP, CBZ.</string>
+    <string name="reading_source_type_error">Unterstützt: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Zugriff verloren. Erneut auswählen.</string>
     <string name="reading_archive_type_error">Wählen Sie ein ZIP- oder CBZ-Bildarchiv.</string>
     <string name="reading_archive_name_error">Die Namen des Archivs und von .mokuro müssen übereinstimmen.</string>
@@ -76,7 +76,7 @@
     <string name="mining_advisory_sentence_and_word_audio">Karten erhalten weder Satz- noch Wort-Audio: Für beides ist kein Feld zugeordnet.</string>
     <string name="mining_advisory_map_fields">Felder zuordnen</string>
     <string name="subtitle_file_error">Zugriff verloren. Erneut auswählen.</string>
-    <string name="subtitle_selection_error_type">Wählen Sie eine Untertiteldatei (.srt, .ass, .ssa, .vtt).</string>
+    <string name="subtitle_selection_error_type">Wählen Sie eine Untertiteldatei (.srt, .ass, .ssa, .vtt, .lrc).</string>
     <string name="secondary_subtitle_file_error">Übersetzungs-Untertitel: Zugriff verloren. Erneut auswählen.</string>
     <string name="dismiss_error">Fehler schließen</string>
     <string name="start_mining">Sammeln</string>

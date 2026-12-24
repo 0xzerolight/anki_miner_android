@@ -48,7 +48,7 @@ _SOURCE_SUFFIXES = {
     "txt": frozenset({".txt"}),
     "text": frozenset({".text"}),
     "epub": frozenset({".epub"}),
-    "subtitle": frozenset({".ass", ".srt", ".ssa", ".vtt"}),
+    "subtitle": frozenset({".ass", ".lrc", ".srt", ".ssa", ".vtt"}),
     "mokuro": frozenset({".mokuro"}),
 }
 _ARCHIVE_SUFFIXES = frozenset({".cbz", ".zip"})

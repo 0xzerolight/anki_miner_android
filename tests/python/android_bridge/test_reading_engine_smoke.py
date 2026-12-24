@@ -324,6 +324,31 @@ def test_real_subtitle_detector_and_loader_match_contract(
     }
 
 
+def test_real_lrc_detector_and_loader_read_lyrics_in_time_order(
+    initialized_bridge_home: Path,
+    tmp_path: Path,
+) -> None:
+    del initialized_bridge_home
+    pytest.importorskip("pysubs2")
+    job_dir = tmp_path / "reading-job-v1-lyrics"
+    job_dir.mkdir()
+    source = job_dir / "song.lrc"
+    source.write_text("[ti:歌]\n[00:01.00][01:23.50]猫を見る。\n[00:05.00]犬もいる。\n", encoding="utf-8")
+
+    document = _load_real_document(
+        cache_dir=tmp_path,
+        source_kind="subtitle",
+        source_path=source,
+        series_name="Songs",
+    )
+
+    assert [(unit.location_label, unit.text) for unit in document.units] == [
+        ("0:01", "猫を見る。"),
+        ("0:05", "犬もいる。"),
+        ("1:23", "猫を見る。"),
+    ]
+
+
 def test_real_epub_detector_and_loader_match_contract(
     initialized_bridge_home: Path,
     tmp_path: Path,

@@ -2457,7 +2457,7 @@ class VideoMiningScreenTest {
         composeRule
             .onNodeWithTag(VideoMiningTestTags.CONTENT)
             .performScrollToNode(hasTestTag(MINING_FAILURE_TEST_TAG))
-        composeRule.onNodeWithText("Pick a subtitle file (.srt, .ass, .ssa, .vtt).").assertIsDisplayed()
+        composeRule.onNodeWithText("Pick a subtitle file (.srt, .ass, .ssa, .vtt, .lrc).").assertIsDisplayed()
         composeRule.onNodeWithText("Access lost. Choose again.").assertDoesNotExist()
     }
 

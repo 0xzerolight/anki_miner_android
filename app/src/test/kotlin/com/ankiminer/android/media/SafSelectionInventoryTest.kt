@@ -85,6 +85,20 @@ class SafSelectionInventoryTest {
     }
 
     @Test
+    fun lrcReadingSourceKeepsItsSeriesName() {
+        val inventory = TransientSafSelectionInventory()
+        inventory.putSelection(
+            SafSelectionSlot.READING_SOURCE,
+            SafSelectionRecord("content://provider/song", "song.lrc"),
+        )
+        inventory.putText(SafSelectionSlot.READING_SUBTITLE_SERIES, "Artist")
+
+        inventory.pruneMissingGrants(setOf("content://provider/song"))
+
+        assertEquals("Artist", inventory.text(SafSelectionSlot.READING_SUBTITLE_SERIES))
+    }
+
+    @Test
     fun invalidDurableMetadataIsRejected() {
         assertNull(safSelectionRecordOrNull("file:///private/video.mkv", "video.mkv"))
         assertNull(safSelectionRecordOrNull("content://provider/video", "../video.mkv"))

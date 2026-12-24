@@ -151,7 +151,7 @@ internal class TransientSafSelectionInventory : SafSelectionInventory {
             if (source?.hasExtension("mokuro") != true) {
                 selections.remove(SafSelectionSlot.READING_ARCHIVE)
             }
-            if (source?.hasExtension("ass", "srt", "ssa", "vtt") != true) {
+            if (source?.hasExtension("ass", "lrc", "srt", "ssa", "vtt") != true) {
                 textValues.remove(SafSelectionSlot.READING_SUBTITLE_SERIES)
             }
         }
@@ -268,7 +268,7 @@ internal class AndroidSafSelectionInventory(
                 staleSlots += SafSelectionSlot.READING_ARCHIVE
             }
             val clearSeries =
-                retainedSource?.hasExtension("ass", "srt", "ssa", "vtt") != true
+                retainedSource?.hasExtension("ass", "lrc", "srt", "ssa", "vtt") != true
             if (
                 staleSlots.isEmpty() &&
                 (!clearSeries ||

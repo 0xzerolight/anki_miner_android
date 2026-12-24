@@ -13,4 +13,10 @@ class VideoMimeTypesTest {
             )
         }
     }
+
+    /** Android's MimeTypeMap reports `.lrc` as `application/lrc`, which no other entry covers. */
+    @Test
+    fun subtitlePickerAcceptsLrcLyrics() {
+        assertTrue(SUBTITLE_MIME_TYPES.contains("application/lrc"))
+    }
 }

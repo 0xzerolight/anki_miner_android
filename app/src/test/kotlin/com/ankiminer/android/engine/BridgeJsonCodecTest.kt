@@ -355,6 +355,20 @@ class BridgeJsonCodecTest {
     }
 
     @Test
+    fun `lrc lyrics cross the bridge as a primary and a secondary subtitle`() {
+        val request =
+            videoRequest(audioOnly = true).copy(
+                subtitlePath = "/cache/song.lrc",
+                secondarySubtitlePath = "/cache/translation.LRC",
+            )
+
+        assertEquals(
+            BridgeMessage.VideoRun(request),
+            BridgeJsonCodec.decode(BridgeJsonCodec.encodeVideoRun(request)),
+        )
+    }
+
+    @Test
     fun `video run decoder accepts an integral offset spelled as a decimal`() {
         val decoded =
             BridgeJsonCodec.decode(videoRunWithSecondary(path = "\"/cache/secondary.vtt\"", offsetMs = "500.0"))

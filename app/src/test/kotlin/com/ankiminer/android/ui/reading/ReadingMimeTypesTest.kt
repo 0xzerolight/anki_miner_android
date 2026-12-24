@@ -28,7 +28,7 @@ class ReadingMimeTypesTest {
     }
 
     @Test
-    fun readingSourcePickerKeepsThePreArchiveAllowlist() {
+    fun readingSourcePickerAcceptsTextBookAndSubtitleTypes() {
         listOf(
             "text/plain",
             "text/*",
@@ -36,6 +36,7 @@ class ReadingMimeTypesTest {
             "application/x-subrip",
             "application/x-ass",
             "application/x-ssa",
+            "application/lrc",
             "application/json",
             "application/octet-stream",
         ).forEach { mimeType ->

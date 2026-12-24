@@ -15,6 +15,7 @@ internal val SUBTITLE_MIME_TYPES =
         "application/x-subrip",
         "application/x-ass",
         "application/x-ssa",
+        "application/lrc",
         "text/*",
         "application/octet-stream",
     )

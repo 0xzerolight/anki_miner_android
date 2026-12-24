@@ -15,7 +15,7 @@
     <string name="reading_paste_clear">Limpar texto colado</string>
     <string name="process_text_mine_words">Minerar palavras</string>
     <string name="reading_source_access_error">Acesso perdido. Escolha novamente.</string>
-    <string name="reading_source_type_error">Compatíveis: TXT, EPUB, SRT, ASS, SSA, VTT, MOKURO, ZIP, CBZ.</string>
+    <string name="reading_source_type_error">Compatíveis: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Acesso perdido. Escolha novamente.</string>
     <string name="reading_archive_type_error">Escolha um arquivo de imagens ZIP ou CBZ.</string>
     <string name="reading_archive_name_error">Os nomes do arquivo e de .mokuro devem coincidir.</string>
@@ -76,7 +76,7 @@
     <string name="mining_advisory_sentence_and_word_audio">Os cartões ficarão sem áudio da frase e da palavra: nenhum campo está mapeado.</string>
     <string name="mining_advisory_map_fields">Mapear campos</string>
     <string name="subtitle_file_error">Acesso perdido. Escolha novamente.</string>
-    <string name="subtitle_selection_error_type">Escolha um arquivo de legendas (.srt, .ass, .ssa, .vtt).</string>
+    <string name="subtitle_selection_error_type">Escolha um arquivo de legendas (.srt, .ass, .ssa, .vtt, .lrc).</string>
     <string name="secondary_subtitle_file_error">Legendas de tradução: acesso perdido. Escolha novamente.</string>
     <string name="dismiss_error">Fechar erro</string>
     <string name="start_mining">Minerar</string>

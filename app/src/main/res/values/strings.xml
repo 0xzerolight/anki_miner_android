@@ -22,7 +22,7 @@
     <string name="reading_paste_clear">Clear pasted text</string>
     <string name="process_text_mine_words">Mine words</string>
     <string name="reading_source_access_error">Access lost. Choose again.</string>
-    <string name="reading_source_type_error">Supported: TXT, EPUB, SRT, ASS, SSA, VTT, MOKURO, ZIP, CBZ.</string>
+    <string name="reading_source_type_error">Supported: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Access lost. Choose again.</string>
     <string name="reading_archive_type_error">Choose a ZIP or CBZ image archive.</string>
     <string name="reading_archive_name_error">Archive and .mokuro names must match.</string>
@@ -83,7 +83,7 @@
     <string name="mining_advisory_sentence_and_word_audio">Cards get no sentence or word audio: no field is mapped for either.</string>
     <string name="mining_advisory_map_fields">Map fields</string>
     <string name="subtitle_file_error">Access lost. Choose again.</string>
-    <string name="subtitle_selection_error_type">Pick a subtitle file (.srt, .ass, .ssa, .vtt).</string>
+    <string name="subtitle_selection_error_type">Pick a subtitle file (.srt, .ass, .ssa, .vtt, .lrc).</string>
     <string name="secondary_subtitle_file_error">Translation subtitles: access lost. Choose again.</string>
     <string name="dismiss_error">Dismiss error</string>
     <string name="start_mining">Mine</string>

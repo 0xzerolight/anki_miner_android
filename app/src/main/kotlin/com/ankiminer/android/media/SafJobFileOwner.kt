@@ -28,7 +28,7 @@ internal enum class SafCopyRole {
     SUBTITLE,
 }
 
-private val SUBTITLE_EXTENSIONS = setOf("ass", "srt", "ssa", "vtt")
+private val SUBTITLE_EXTENSIONS = setOf("ass", "lrc", "srt", "ssa", "vtt")
 
 internal fun hasSupportedSubtitleExtension(displayName: String): Boolean =
     normalizedSubtitleExtension(displayName) in SUBTITLE_EXTENSIONS
@@ -213,7 +213,7 @@ class SafJobFileOwner internal constructor(
     private fun subtitleSuffix(displayName: String): String {
         require(displayName.isNotBlank()) { "Subtitle display name must not be blank" }
         require(hasSupportedSubtitleExtension(displayName)) {
-            "Subtitle filename must end in .srt, .ass, .ssa, or .vtt"
+            "Subtitle filename must end in .srt, .ass, .ssa, .vtt, or .lrc"
         }
         return ".${normalizedSubtitleExtension(displayName)}"
     }
@@ -468,6 +468,6 @@ class SafInputCacheJanitor internal constructor(
     }
 
     private companion object {
-        val OWNED_NAME = Regex("input-[A-Za-z0-9._-]+\\.(?:media|ass|srt|ssa|vtt)")
+        val OWNED_NAME = Regex("input-[A-Za-z0-9._-]+\\.(?:media|ass|lrc|srt|ssa|vtt)")
     }
 }

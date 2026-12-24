@@ -12,6 +12,7 @@ class ReadingMiningUiStateTest {
         assertTrue(readingSourceKind("aozora.TXT") == ReadingSourceKindUi.TXT)
         assertTrue(readingSourceKind("book.epub") == ReadingSourceKindUi.EPUB)
         assertTrue(readingSourceKind("episode.SRT") == ReadingSourceKindUi.SUBTITLE)
+        assertTrue(readingSourceKind("song.lrc") == ReadingSourceKindUi.SUBTITLE)
         assertTrue(readingSourceKind("page.mokuro") == ReadingSourceKindUi.MOKURO)
         assertTrue(readingSourceKind("images.cbz") == ReadingSourceKindUi.MOKURO_ARCHIVE)
         assertTrue(readingSourceKind("images.ZIP") == ReadingSourceKindUi.MOKURO_ARCHIVE)

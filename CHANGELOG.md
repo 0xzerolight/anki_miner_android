@@ -4,6 +4,10 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **`.lrc` lyrics files can be picked in the Video, Audio and Reading tabs.** Mine a song from its audio file and its lyrics.
+
 ## [2.3.0] - 2026-11-29
 
 ### Added

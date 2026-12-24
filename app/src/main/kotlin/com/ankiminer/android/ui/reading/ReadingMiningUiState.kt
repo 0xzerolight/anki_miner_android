@@ -145,7 +145,7 @@ internal fun readingSourceKind(displayName: String): ReadingSourceKindUi? =
     when (readingExtension(displayName)) {
         "txt" -> ReadingSourceKindUi.TXT
         "epub" -> ReadingSourceKindUi.EPUB
-        "ass", "srt", "ssa", "vtt" -> ReadingSourceKindUi.SUBTITLE
+        "ass", "lrc", "srt", "ssa", "vtt" -> ReadingSourceKindUi.SUBTITLE
         "mokuro" -> ReadingSourceKindUi.MOKURO
         // A lone cbz/zip is a self-contained Mokuro volume; its .mokuro sidecar
         // is extracted from the archive during staging, so no archive slot.

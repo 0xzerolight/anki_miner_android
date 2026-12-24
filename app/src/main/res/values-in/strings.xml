@@ -15,7 +15,7 @@
     <string name="reading_paste_clear">Hapus teks yang ditempel</string>
     <string name="process_text_mine_words">Mining kata</string>
     <string name="reading_source_access_error">Akses hilang. Pilih lagi.</string>
-    <string name="reading_source_type_error">Didukung: TXT, EPUB, SRT, ASS, SSA, VTT, MOKURO, ZIP, CBZ.</string>
+    <string name="reading_source_type_error">Didukung: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Akses hilang. Pilih lagi.</string>
     <string name="reading_archive_type_error">Pilih arsip gambar ZIP atau CBZ.</string>
     <string name="reading_archive_name_error">Nama arsip dan .mokuro harus cocok.</string>
@@ -76,7 +76,7 @@
     <string name="mining_advisory_sentence_and_word_audio">Kartu tidak mendapat audio kalimat maupun kata: tidak ada bidang yang dipetakan.</string>
     <string name="mining_advisory_map_fields">Petakan bidang</string>
     <string name="subtitle_file_error">Akses hilang. Pilih lagi.</string>
-    <string name="subtitle_selection_error_type">Pilih berkas subtitel (.srt, .ass, .ssa, .vtt).</string>
+    <string name="subtitle_selection_error_type">Pilih berkas subtitel (.srt, .ass, .ssa, .vtt, .lrc).</string>
     <string name="secondary_subtitle_file_error">Subtitel terjemahan: akses hilang. Pilih lagi.</string>
     <string name="dismiss_error">Tutup kesalahan</string>
     <string name="start_mining">Mining</string>

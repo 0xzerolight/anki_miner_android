@@ -15,7 +15,7 @@
     <string name="reading_paste_clear">Effacer le texte collé</string>
     <string name="process_text_mine_words">Extraire des mots</string>
     <string name="reading_source_access_error">Accès perdu. Choisissez de nouveau.</string>
-    <string name="reading_source_type_error">Formats pris en charge : TXT, EPUB, SRT, ASS, SSA, VTT, MOKURO, ZIP, CBZ.</string>
+    <string name="reading_source_type_error">Formats pris en charge : TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Accès perdu. Choisissez de nouveau.</string>
     <string name="reading_archive_type_error">Choisissez une archive d\'images ZIP ou CBZ.</string>
     <string name="reading_archive_name_error">Les noms de l\'archive et de .mokuro doivent correspondre.</string>
@@ -76,7 +76,7 @@
     <string name="mining_advisory_sentence_and_word_audio">Les cartes n\'auront ni l\'audio de la phrase ni celui du mot : aucun champ n\'est mappé.</string>
     <string name="mining_advisory_map_fields">Mapper les champs</string>
     <string name="subtitle_file_error">Accès perdu. Choisissez de nouveau.</string>
-    <string name="subtitle_selection_error_type">Choisissez un fichier de sous-titres (.srt, .ass, .ssa, .vtt).</string>
+    <string name="subtitle_selection_error_type">Choisissez un fichier de sous-titres (.srt, .ass, .ssa, .vtt, .lrc).</string>
     <string name="secondary_subtitle_file_error">Sous-titres de traduction : accès perdu. Choisissez de nouveau.</string>
     <string name="dismiss_error">Fermer l\'erreur</string>
     <string name="start_mining">Extraire</string>

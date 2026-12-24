@@ -17,6 +17,7 @@ internal val READING_SOURCE_MIME_TYPES =
         "application/x-subrip",
         "application/x-ass",
         "application/x-ssa",
+        "application/lrc",
         "application/json",
         "application/octet-stream",
         // A self-contained Mokuro archive (.cbz/.zip with its .mokuro inside)

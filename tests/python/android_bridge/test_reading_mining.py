@@ -178,6 +178,7 @@ class RecordingCallbacks:
         ("text", "pasted.TEXT", None, None),
         ("epub", "book.EPUB", None, None),
         ("subtitle", "dialogue.VTT", None, "Subtitles"),
+        ("subtitle", "song.LRC", None, "Subtitles"),
         ("mokuro", "volume.MOKURO", "volume.CBZ", None),
     ],
 )

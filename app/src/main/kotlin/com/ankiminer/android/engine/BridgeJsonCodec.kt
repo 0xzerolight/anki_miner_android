@@ -56,6 +56,7 @@ object BridgeJsonCodec {
     // Mirrors _MAX_LINE_EXPANSION and the curation schema's lineExpansionCount bound.
     private const val MAX_LINE_EXPANSION = 100L
     private val SELECTION_KEYS = setOf("candidateId", "sentenceId", "linesBefore", "linesAfter", "clipStart", "clipEnd")
+    private val SUBTITLE_SUFFIXES = setOf(".ass", ".lrc", ".srt", ".ssa", ".vtt")
     private const val MAX_JSON_DEPTH = 128
     private const val MAX_JSON_TOKENS = 1_000_000L
     private const val MAX_JSON_NUMBER_CHARS = 1000
@@ -1179,7 +1180,7 @@ object BridgeJsonCodec {
         context: String,
     ): String =
         absolutePath(value, context).also { path ->
-            if (!path.lowercase().let { it.endsWith(".ass") || it.endsWith(".srt") || it.endsWith(".ssa") || it.endsWith(".vtt") }) {
+            if (SUBTITLE_SUFFIXES.none(path.lowercase()::endsWith)) {
                 fail(BridgeProtocolCategory.INVALID_VALUE, "$context must preserve a supported suffix")
             }
         }
@@ -1291,7 +1292,7 @@ object BridgeJsonCodec {
                 ReadingMiningSourceKind.TXT -> setOf(".txt")
                 ReadingMiningSourceKind.TEXT -> setOf(".text")
                 ReadingMiningSourceKind.EPUB -> setOf(".epub")
-                ReadingMiningSourceKind.SUBTITLE -> setOf(".ass", ".srt", ".ssa", ".vtt")
+                ReadingMiningSourceKind.SUBTITLE -> SUBTITLE_SUFFIXES
                 ReadingMiningSourceKind.MOKURO -> setOf(".mokuro")
             }
         if (suffixes.none(sourcePath.lowercase()::endsWith)) {

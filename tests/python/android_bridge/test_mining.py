@@ -2327,6 +2327,12 @@ def test_request_requires_exact_fields_and_preserves_fd_paths_and_identity() -> 
     assert parsed.secondary_subtitle_path is None
     assert parsed.secondary_subtitle_offset == 0.0
 
+    lyrics = mining._parse_request(
+        _request(subtitlePath="/cache/song.lrc", secondarySubtitlePath="/cache/translation.lrc")
+    )
+    assert lyrics.subtitle_path == Path("/cache/song.lrc")
+    assert lyrics.secondary_subtitle_path == Path("/cache/translation.lrc")
+
 
 @pytest.mark.parametrize(
     ("offset_ms", "seconds"),

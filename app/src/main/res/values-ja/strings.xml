@@ -15,7 +15,7 @@
     <string name="reading_paste_clear">貼り付けたテキストを消去</string>
     <string name="process_text_mine_words">単語をマイニング</string>
     <string name="reading_source_access_error">アクセスが失われました。選び直してください。</string>
-    <string name="reading_source_type_error">対応形式: TXT, EPUB, SRT, ASS, SSA, VTT, MOKURO, ZIP, CBZ。</string>
+    <string name="reading_source_type_error">対応形式: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ。</string>
     <string name="reading_archive_access_error">アクセスが失われました。選び直してください。</string>
     <string name="reading_archive_type_error">ZIPまたはCBZの画像アーカイブを選択してください。</string>
     <string name="reading_archive_name_error">アーカイブと.mokuroの名前は一致している必要があります。</string>
@@ -76,7 +76,7 @@
     <string name="mining_advisory_sentence_and_word_audio">例文音声と単語音声のフィールドが対応付けられていないため、カードに音声が付きません。</string>
     <string name="mining_advisory_map_fields">フィールドを対応付ける</string>
     <string name="subtitle_file_error">アクセスが失われました。選び直してください。</string>
-    <string name="subtitle_selection_error_type">字幕ファイルを選択してください（.srt、.ass、.ssa、.vtt）。</string>
+    <string name="subtitle_selection_error_type">字幕ファイルを選択してください（.srt、.ass、.ssa、.vtt、.lrc）。</string>
     <string name="secondary_subtitle_file_error">翻訳字幕：アクセスが失われました。選び直してください。</string>
     <string name="dismiss_error">エラーを閉じる</string>
     <string name="start_mining">マイニング</string>

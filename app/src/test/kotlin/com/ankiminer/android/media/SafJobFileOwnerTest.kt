@@ -367,16 +367,26 @@ class SafJobFileOwnerTest {
     }
 
     @Test
+    fun everySubtitleFormatTheEngineReadsIsAccepted() {
+        listOf("song.lrc", "Episode.SRT", "a.ass", "a.ssa", "a.vtt").forEach { name ->
+            assertTrue(name, hasSupportedSubtitleExtension(name))
+        }
+        assertFalse(hasSupportedSubtitleExtension("song.smi"))
+        assertFalse(hasSupportedSubtitleExtension("lrc"))
+    }
+
+    @Test
     fun startupJanitorRemovesOnlyDirectOrphanEntries() {
         val directory = Files.createTempDirectory("saf-janitor-test").toFile()
         try {
             File(directory, "input-one.media").writeText("video")
             File(directory, "input-two.srt").writeText("subtitle")
+            File(directory, "input-three.lrc").writeText("lyrics")
             val unrelated = File(directory, "future-resource.bin").apply { writeText("keep") }
             val nested = File(directory, "input-nested.srt").apply { mkdir() }
             File(nested, "payload").writeText("keep")
 
-            assertEquals(2, SafInputCacheJanitor(directory).removeOrphans())
+            assertEquals(3, SafInputCacheJanitor(directory).removeOrphans())
             assertTrue(directory.isDirectory)
             assertTrue(unrelated.isFile)
             assertTrue(nested.isDirectory)

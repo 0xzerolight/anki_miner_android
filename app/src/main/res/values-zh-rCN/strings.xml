@@ -15,7 +15,7 @@
     <string name="reading_paste_clear">清除粘贴的文本</string>
     <string name="process_text_mine_words">挖词</string>
     <string name="reading_source_access_error">访问已丢失。请重新选择。</string>
-    <string name="reading_source_type_error">支持：TXT、EPUB、SRT、ASS、SSA、VTT、MOKURO、ZIP、CBZ。</string>
+    <string name="reading_source_type_error">支持：TXT、EPUB、SRT、ASS、SSA、VTT、LRC、MOKURO、ZIP、CBZ。</string>
     <string name="reading_archive_access_error">访问已丢失。请重新选择。</string>
     <string name="reading_archive_type_error">请选择 ZIP 或 CBZ 图像压缩包。</string>
     <string name="reading_archive_name_error">压缩包与 .mokuro 的名称必须相同。</string>
@@ -76,7 +76,7 @@
     <string name="mining_advisory_sentence_and_word_audio">未映射例句音频和单词音频字段，卡片没有音频。</string>
     <string name="mining_advisory_map_fields">映射字段</string>
     <string name="subtitle_file_error">访问已丢失。请重新选择。</string>
-    <string name="subtitle_selection_error_type">请选择字幕文件（.srt、.ass、.ssa、.vtt）。</string>
+    <string name="subtitle_selection_error_type">请选择字幕文件（.srt、.ass、.ssa、.vtt、.lrc）。</string>
     <string name="secondary_subtitle_file_error">翻译字幕：访问已丢失。请重新选择。</string>
     <string name="dismiss_error">关闭错误</string>
     <string name="start_mining">挖词</string>

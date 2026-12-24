@@ -38,7 +38,7 @@ from .protocol import BridgeProtocolError, encode_message
 logger = logging.getLogger(__name__)
 
 _RUN_ID_RE = re.compile(r"^run_[0-9a-f]{32}$")
-ALLOWED_SUFFIXES = {".ass", ".srt", ".ssa", ".vtt"}
+ALLOWED_SUFFIXES = {".ass", ".lrc", ".srt", ".ssa", ".vtt"}
 MAX_SUBTITLE_BYTES = 32 * 1024 * 1024  # matches SafJobFileOwner's staging cap
 MAX_CUES = 20_000
 MAX_RESULT_UTF8_BYTES = 2 * 1024 * 1024
@@ -53,10 +53,14 @@ def _fail(code: str, message: str) -> BridgeProtocolError:
 def _detect_cue_format(path: Path, encoding: str) -> str:
     with path.open("r", encoding=encoding) as subtitle:
         fragment = subtitle.read(10_000)
+    from anki_miner.services.lrc_format import register_lrc_format
     from pysubs2.formats import autodetect_format
 
+    # pysubs2 knows .lrc only once this runs, and the preflight can be the first
+    # engine subtitle code a process runs.
+    register_lrc_format()
     cue_format = autodetect_format(fragment)
-    if cue_format not in {"ass", "srt", "ssa", "vtt"}:
+    if cue_format not in {"ass", "lrc", "srt", "ssa", "vtt"}:
         raise ValueError(f"Unsupported subtitle content format: {cue_format}")
     return cue_format
 
@@ -97,10 +101,19 @@ def _iter_substation_cues(path: Path, encoding: str) -> Iterator[tuple[str, bool
             yield text, event_type == "Comment"
 
 
+def _iter_lrc_cues(path: Path, encoding: str) -> Iterator[tuple[str, bool]]:
+    from anki_miner.services.lrc_format import parse_lrc
+
+    for _start, _end, text in parse_lrc(path.read_text(encoding=encoding)):
+        yield text, False
+
+
 def _iter_raw_cues(path: Path, encoding: str) -> Iterator[tuple[str, bool]]:
     cue_format = _detect_cue_format(path, encoding)
     if cue_format in {"ass", "ssa"}:
         yield from _iter_substation_cues(path, encoding)
+    elif cue_format == "lrc":
+        yield from _iter_lrc_cues(path, encoding)
     else:
         yield from _iter_subrip_cues(path, encoding, cue_format)
 

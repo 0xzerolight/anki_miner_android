@@ -72,7 +72,7 @@ _VIDEO_REQUEST_FIELDS = frozenset(
     }
 )
 _CONFIG_SNAPSHOT_FIELDS = frozenset({"settings", "androidTtsEnabled"})
-_SUBTITLE_SUFFIXES = frozenset({".ass", ".srt", ".ssa", ".vtt"})
+_SUBTITLE_SUFFIXES = frozenset({".ass", ".lrc", ".srt", ".ssa", ".vtt"})
 # Desktop's spin box range for the translation track's offset
 # (gui/constants.py SUBTITLE_OFFSET_MIN/MAX, +-300 s).
 _MAX_SECONDARY_OFFSET_MS = 300_000

@@ -217,6 +217,12 @@ class ReadingSourceStagerTest {
                     "Episode.srt",
                 ),
                 SingleCase(
+                    "Song.LRC",
+                    ReadingSourceStageRole.SUBTITLE,
+                    StagedReadingSourceKind.SUBTITLE,
+                    "Song.lrc",
+                ),
+                SingleCase(
                     "Volume.MOKURO",
                     ReadingSourceStageRole.MOKURO_SIDECAR,
                     StagedReadingSourceKind.MOKURO,
