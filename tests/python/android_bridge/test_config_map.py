@@ -82,7 +82,7 @@ def test_an_empty_snapshot_is_refused_because_the_desktop_note_type_is_blank(tmp
     assert str(error.value).startswith("anki_note_type:")
 
 
-def test_a_note_type_alone_keeps_all_146_desktop_defaults_except_targeted_android_overrides(
+def test_a_note_type_alone_keeps_all_147_desktop_defaults_except_targeted_android_overrides(
     tmp_path: Path,
 ) -> None:
     from anki_miner.config import AnkiMinerConfig
@@ -103,7 +103,7 @@ def test_a_note_type_alone_keeps_all_146_desktop_defaults_except_targeted_androi
     )
 
     desktop_fields = fields(AnkiMinerConfig)
-    assert len(desktop_fields) == 146
+    assert len(desktop_fields) == 147
     assert {field.name: getattr(mapped.engine_config, field.name) for field in desktop_fields} == {
         field.name: getattr(expected, field.name) for field in desktop_fields
     }

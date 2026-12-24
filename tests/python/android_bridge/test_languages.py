@@ -476,6 +476,17 @@ def test_a_missing_bundled_engine_is_unsupported_not_downloadable(monkeypatch: p
     assert languages.unavailable_reason_code(no_pack) == "language_unsupported"
 
 
+def test_a_spacy_language_needs_no_windows_only_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    """colorama is in spaCy's pack for Windows consoles; any other missing runtime package still refuses."""
+    _runtime_lane()
+
+    bundled = languages.bundled_modules()
+    monkeypatch.setattr(languages, "bundled_modules", lambda: bundled - {"colorama"})
+    assert languages.unavailable_reason_code(languages.get_profile("de")) == "language_data_required"
+    monkeypatch.setattr(languages, "bundled_modules", lambda: bundled - {"colorama", "thinc"})
+    assert languages.unavailable_reason_code(languages.get_profile("de")) == "language_unsupported"
+
+
 def test_no_engine_sentence_crosses_in_a_profile() -> None:
     _runtime_lane()
     import json
@@ -503,18 +514,24 @@ def test_every_vendored_pack_component_is_downloadable_data_or_ships_in_the_apk(
 
     from anki_miner.services.language_pack_installer import load_pack
 
+    packs = {code: load_pack(code) for code in _available()}
+    # The packs a manifest requires (spaCy's runtime) decide a language's availability too.
+    for required in {name for pack in packs.values() if pack is not None for name in pack.requires}:
+        packs[required] = load_pack(required)
     seen: set[tuple[str, str]] = set()
-    for code in _available():
-        pack = load_pack(code)
+    for code, pack in packs.items():
         for component in pack.components if pack is not None else ():
             key = (code, component.import_name)
             seen.add(key)
+            if key in languages.WINDOWS_ONLY_COMPONENTS:
+                continue
             if key in languages.DOWNLOADABLE_DATA_COMPONENTS:
                 assert find_spec(component.import_name) is None, key
             else:
                 assert find_spec(component.import_name) is not None, f"{key} is neither data nor bundled"
     split = set(languages.SPLIT_DATA_COMPONENTS)
     assert seen >= languages.DOWNLOADABLE_DATA_COMPONENTS - split
+    assert seen >= languages.WINDOWS_ONLY_COMPONENTS
     # Split models are no pack component: the component they come from ships in the APK.
     assert {(code, source) for (code, _), source in languages.SPLIT_DATA_COMPONENTS.items()} <= seen - split
     assert not split & seen

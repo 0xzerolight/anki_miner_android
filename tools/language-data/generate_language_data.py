@@ -25,7 +25,10 @@ Every component of every vendored pack must be classified in ``pins.json``:
   loads them from there by path.
 
 A data component must look like data in its manifest: one universal artifact,
-a zip, wheel or sdist, no root members and no ABI pin. A pin may name code
+a zip, wheel or sdist, and no ABI pin. Its only root member is an sdist's
+version marker (``version_marker``): desktop pins the model to its engine with
+the sdist's ``PKG-INFO``, and the bridge derives the same path from the catalog
+entry, so the entry needs no key for it. A pin may name code
 members of its archive to drop (``dropCode``: an sdist's ``__init__.py``, which
 desktop imports and Android never does); they follow the vendored excludes in
 the catalog entry. The bridge's extraction pre-filter refuses any code member
@@ -180,16 +183,25 @@ def _resource_id(code: str, import_name: str) -> str:
     return f"{code}-{import_name.replace('_', '-')}"
 
 
+def version_marker(kind: str, member_prefix: str) -> tuple[str, ...]:
+    """The root members a data artifact must declare (mirrors ``language_data.version_marker``)."""
+
+    return (f"{member_prefix.split('/', 1)[0]}/PKG-INFO",) if kind == "sdist" else ()
+
+
 def _data_entry(code: str, component: Mapping[str, Any], pin: Mapping[str, Any]) -> dict[str, Any]:
     name = component["import_name"]
     spec = component.get("universal")
     where = f"{code}/{name}"
     if not isinstance(spec, dict) or component.get("per_platform") is not None:
         raise GenerationError(f"{where}: a data component needs exactly one universal artifact")
-    if component.get("abi") is not None or spec.get("root_members"):
-        raise GenerationError(f"{where}: an ABI pin or root members mean code, not data")
+    if component.get("abi") is not None:
+        raise GenerationError(f"{where}: an ABI pin means code, not data")
     if spec["kind"] not in DATA_KINDS:
         raise GenerationError(f"{where}: artifact kind {spec['kind']!r} is not a data archive")
+    marker = version_marker(spec["kind"], spec["member_prefix"])
+    if tuple(spec.get("root_members", ())) != marker:
+        raise GenerationError(f"{where}: root members other than {marker} (an sdist's version marker) mean code")
     if pin.get("sha256") != spec["sha256"]:
         raise GenerationError(
             f"{where}: pins.json measured {pin.get('sha256')!r} but pack.py pins {spec['sha256']!r}; "

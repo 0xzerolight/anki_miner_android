@@ -2250,18 +2250,18 @@ object FrozenResourceCatalog {
                 listOf(
                     LanguageDataCatalogResource(
                         resourceId = "ko-kiwipiepy-model",
-                        displayName = "Kiwi 0.23.0 Korean morphological model",
+                        displayName = "Kiwi 0.26.0 Korean morphological model",
                         importName = "kiwipiepy_model",
                         archive =
                             ResourceArchive(
-                                url = "https://files.pythonhosted.org/packages/77/59/28403890c5f757254bf2068ff321fb3e656fb2e5658a3de8bfc092e4fd83/kiwipiepy_model-0.23.0.tar.gz",
-                                sha256 = "498a22f5585e6c4a162423d7557eb3ee3f71cddc6e0aeb2650c50467e85933e2",
-                                sizeBytes = 87_976_912,
+                                url = "https://files.pythonhosted.org/packages/b2/a3/4c00792cd2317f844663783ed56c47da7aff7baf7c57fe8c2e93af77b187/kiwipiepy_model-0.26.0.tar.gz",
+                                sha256 = "79d1782ae762dba69e2379b311a705b2babfdb791a766d879800b2e5b534e9d4",
+                                sizeBytes = 98_317_614,
                                 format = "sdist",
                             ),
                         install =
                             LanguageDataInstallIdentity(
-                                memberPrefix = "kiwipiepy_model-0.23.0/kiwipiepy_model/",
+                                memberPrefix = "kiwipiepy_model-0.26.0/kiwipiepy_model/",
                                 exclude = listOf("__init__.py", "_version.py"),
                                 sentinels = listOf("sj.morph", "default.dict", "combiningRule.txt"),
                                 innerSha256 = emptyList(),
@@ -2269,31 +2269,31 @@ object FrozenResourceCatalog {
                         attribution =
                             listOf(
                                 ResourceAttribution(
-                                    "kiwipiepy_model 0.23.0 (Kiwi)",
+                                    "kiwipiepy_model 0.26.0 (Kiwi)",
                                     "bab2min (Minchul Lee); model files for kiwipiepy",
-                                    "LGPL-3.0",
+                                    "Apache-2.0",
                                     "https://github.com/bab2min/Kiwi",
                                 ),
                             ),
                     ),
                     YomitanCatalogResource(
-                        resourceId = "krdict-en-1.0.0",
+                        resourceId = "krdict-en-2.0.0",
                         displayName = "KRDICT (Korean-English)",
                         slotId = "krdict-en",
                         archive =
                             ResourceArchive(
-                                url = "https://github.com/Lyroxide/yomitan-ko-dic/releases/download/1.0.0/KO-EN.KRDICT.No.Examples.zip",
-                                sha256 = "c7aeb60823781388e68e941ece27694e09b868aa1832a980a116874d4dad07cf",
-                                sizeBytes = 4_475_945,
+                                url = "https://github.com/Lyroxide/yomitan-ko-dic/releases/download/2.0.0/KO-EN.KRDICT.-.no.examples.261203.zip",
+                                sha256 = "75e17e6fd19bc6814afba8897cb2f84b8d8669a0f146ccf9d164a3cfa9f71e83",
+                                sizeBytes = 4_934_265,
                                 format = "zip",
                             ),
                         dictionary =
                             YomitanDictionaryIdentity(
                                 title = "KRDICT EN",
-                                revision = "krdict_ko-en_0924",
+                                revision = "krdict_ko-en_261203_no-examples",
                                 format = 3,
-                                memberCount = 12,
-                                uncompressedBytes = 71_717_828,
+                                memberCount = 15,
+                                uncompressedBytes = 71_287_463,
                                 archiveMemberLimit = 4096,
                                 uncompressedBytesLimit = 2_147_483_648,
                                 fileBytesLimit = 16_777_216,
@@ -2305,7 +2305,7 @@ object FrozenResourceCatalog {
                             ),
                     ),
                 ),
-            recommended = listOf("krdict-en-1.0.0"),
+            recommended = listOf("krdict-en-2.0.0"),
         )
 
     val vietnamese =

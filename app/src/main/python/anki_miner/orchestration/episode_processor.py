@@ -1927,11 +1927,11 @@ class EpisodeProcessor:
             _note_dropped(drops, NotMinedReason.OCCURRENCE, previous, unknown_words)
             counts.episode_rejects += before - len(unknown_words)
 
-        # i+1 sentence filtering. Restricts mining to words with an i+1 example
-        # sentence (exactly one unknown overall — checked against the pre-filter
-        # snapshot, Issue #74 — and that unknown must be mineable). Rescans
-        # lines and may swap the chosen sentence per word. Drops words with no
-        # i+1 coverage.
+        # i+N sentence filtering. Restricts mining to words with an i+N example
+        # sentence (at most N unknowns overall, N = sentence_rule_max_unknown —
+        # checked against the pre-filter snapshot, Issue #74 — and the word one
+        # of them). Rescans lines and may swap the chosen sentence per word.
+        # Drops words with no i+N coverage.
         if self.config.use_i_plus_one_filter and not self.config.bypass_optional_filters:
             before = len(unknown_words)
             previous = unknown_words
@@ -1940,6 +1940,7 @@ class EpisodeProcessor:
                 line_index or [],
                 all_unknown_lemmas=all_unknown_lemmas,
                 all_unknown_fronts=all_unknown_fronts,
+                max_unknown=self.config.sentence_rule_max_unknown,
             )
             _note_dropped(drops, NotMinedReason.I_PLUS_ONE, previous, unknown_words)
             kept = len(unknown_words)
@@ -1947,7 +1948,8 @@ class EpisodeProcessor:
             pct = (kept / before * 100.0) if before else 0.0
             self.presenter.show_info(
                 tr_format(
-                    QCoreApplication.translate("EpisodeProcessor", "i+1 filter: kept %1/%2 words (%3%)"),
+                    QCoreApplication.translate("EpisodeProcessor", "i+%1 filter: kept %2/%3 words (%4%)"),
+                    self.config.sentence_rule_max_unknown,
                     kept,
                     before,
                     f"{pct:.0f}",
@@ -1956,8 +1958,8 @@ class EpisodeProcessor:
 
         # Best sentence (F-07, ruling R5). A word that appears on several lines
         # moves to its clearest one: fewest unknown words, then a length inside
-        # the band, then the shorter, then the earlier line. After i+1, whose
-        # pick it refines among i+1 lines (every line holds the word itself, so
+        # the band, then the shorter, then the earlier line. After i+N, whose
+        # pick it refines among i+N lines (every line holds the word itself, so
         # the fewest unknowns there is 1); before dedup, which then sees the
         # chosen lines. Lines over the length caps are never picked. Whether
         # length counts words or characters is the profile's
@@ -1972,17 +1974,18 @@ class EpisodeProcessor:
                 spaced=self.profile.sentence_rules.space_aware,
                 max_duration=self.config.max_sentence_duration_seconds,
                 max_chars=self.config.max_sentence_chars,
-                # With i+1 the pick stays among i+1 lines (one unknown, the word).
-                max_unknown=1 if self.config.use_i_plus_one_filter else 0,
+                # With i+N the pick stays among i+N lines.
+                max_unknown=self.config.sentence_rule_max_unknown if self.config.use_i_plus_one_filter else 0,
             )
             _log_sentence_moves("Best sentence", previous, unknown_words)
 
-        # Sentence deduplication (one card per sentence). i+1 filter does its own
-        # sentence picking; dedup would be a no-op (post-i+1 sentences are unique
-        # by construction). With a line index, a word whose line an earlier word
-        # kept moves to another of its lines that no word holds and that passes
-        # the length caps (F-06); only a word with no such line is dropped. The
-        # one-argument call without an index is the pre-F-06 first-wins rule.
+        # Sentence deduplication (one card per sentence). The Sentence Rule picks
+        # one of dedup and i+N, and a config holding both (from before the
+        # combo) means i+N: the i+N filter does its own sentence picking. With
+        # a line index, a word whose line an earlier word kept moves to another
+        # of its lines that no word holds and that passes the length caps
+        # (F-06); only a word with no such line is dropped. The one-argument
+        # call without an index is the pre-F-06 first-wins rule.
         if (
             self.config.deduplicate_sentences
             and not self.config.use_i_plus_one_filter
@@ -2759,7 +2762,7 @@ class EpisodeProcessor:
         if config.deduplicate_sentences and not config.use_i_plus_one_filter:
             names.append("dedup")
         if config.use_i_plus_one_filter:
-            names.append("i+1")
+            names.append(f"i+{config.sentence_rule_max_unknown}")
         if config.max_sentence_duration_seconds > 0.0 or config.max_sentence_chars > 0:
             names.append("sentence-length")
         return names
@@ -2815,7 +2818,7 @@ class EpisodeProcessor:
         self,
         ctx: _EpisodeContext,
         cancel_event: threading.Event | None,
-        body: Callable[[Path], ProcessingResult],
+        body: Callable[[Callable[[], Path]], ProcessingResult],
     ) -> ProcessingResult:
         """Stamp the run receipt around :meth:`_run_pipeline_body`.
 
@@ -2855,30 +2858,36 @@ class EpisodeProcessor:
         self,
         ctx: _EpisodeContext,
         cancel_event: threading.Event | None,
-        body: Callable[[Path], ProcessingResult],
+        body: Callable[[Callable[[], Path]], ProcessingResult],
     ) -> ProcessingResult:
         """Shared run skeleton for :meth:`process_episode` / :meth:`process_reading`.
 
         Owns ONLY the machinery both entry points share verbatim: the pre-flight
         gates (staleness backstop, card-target verify, then offline dictionary),
         all *outside* the main try so a ``SetupError``/``AnkiConnectionError``
-        propagates instead of collapsing into a "completed" result and *before*
-        temp allocation so no dir leaks on failure), the per-run temp folder, the
-        partial-IDs reset, the per-run ``_external_cancel`` bridge, and the
-        try/except/finally tail (partial-card harvest on failure; bridge drop +
-        definition-service run-cache clear + temp cleanup in ``finally``). A
-        narrower try wraps only the two pre-flight
-        steps that touch the network/filesystem (card-target verify, temp-folder
-        allocation): any ``AnkiMinerException`` they raise still propagates raw
-        (unchanged contract), but a genuinely unexpected exception (e.g. an
-        ``OSError`` from ``mkdtemp``) is converted to a structured
-        ``ProcessingResult`` via :meth:`_unexpected_exception_result` instead of
-        escaping with no result at all (Task 15 / SM7). ``body`` receives the
-        allocated ``run_temp_folder`` and returns this run's ``ProcessingResult``;
-        it may early-return at phase boundaries and may raise (caught here).
-        Everything path-specific — identity/ctx construction, the video-only
-        audio-stream-cache invalidation, the occurrence counts the reading
-        path hands phase 2's floor — lives in the caller's ``body`` closure.
+        propagates instead of collapsing into a "completed" result), the per-run
+        temp folder, the partial-IDs reset, the per-run ``_external_cancel``
+        bridge, and the try/except/finally tail (partial-card harvest on failure;
+        bridge drop + definition-service run-cache clear + temp cleanup in
+        ``finally``). A narrower try wraps the pre-flight network step
+        (card-target verify): any ``AnkiMinerException`` it raises still
+        propagates raw (unchanged contract), but a genuinely unexpected exception
+        is converted to a structured ``ProcessingResult`` via
+        :meth:`_unexpected_exception_result` instead of escaping with no result
+        at all (Task 15 / SM7).
+
+        ``body`` receives ``temp_folder``, which creates this run's temp folder
+        on its first call and returns the same folder after that. A phase calls
+        it when it is about to write media, which is after the word review: a
+        folder made before parse would sit empty in the system temp dir through
+        a curator wait of any length, and a temp cleaner that removes it there
+        fails every cut of the run. An ``OSError`` from ``mkdtemp`` is caught by
+        the main try and still becomes a structured result. ``body`` returns
+        this run's ``ProcessingResult``; it may early-return at phase boundaries
+        and may raise (caught here). Everything path-specific — identity/ctx
+        construction, the video-only audio-stream-cache invalidation, the
+        occurrence counts the reading path hands phase 2's floor — lives in the
+        caller's ``body`` closure.
         """
         # Reset the run-scoped Anki accumulators FIRST — before the pre-flight
         # gates, which can raise SetupError straight out of this method. A
@@ -2903,7 +2912,6 @@ class EpisodeProcessor:
         try:
             self._preflight_card_target()
             self.check_offline_dictionary()
-            run_temp_folder = self._allocate_run_temp_folder()
         except AnkiMinerException:
             # SetupError (bad note type/field mapping, no offline dictionary) and
             # AnkiConnectionError (AnkiConnect unreachable) are the documented,
@@ -2913,13 +2921,20 @@ class EpisodeProcessor:
         except MemoryError:
             raise
         except Exception as e:
-            # _preflight_card_target reaches AnkiConnect and
-            # _allocate_run_temp_folder does mkdtemp — an OSError or other bug
-            # here used to escape as a raw exception with no ProcessingResult,
-            # bypassing MiningOutcome classification entirely (Task 15 / SM7).
-            # Reuse the same conversion the pipeline body's catch-all uses below.
+            # _preflight_card_target reaches AnkiConnect — an OSError or other
+            # bug here used to escape as a raw exception with no
+            # ProcessingResult, bypassing MiningOutcome classification entirely
+            # (Task 15 / SM7). Reuse the same conversion the pipeline body's
+            # catch-all uses below.
             return self._unexpected_exception_result(ctx, e)
         keep_temp = bool(os.environ.get("ANKI_MINER_KEEP_TEMP"))
+        # At most one folder; empty while the run has written no media.
+        allocated: list[Path] = []
+
+        def temp_folder() -> Path:
+            if not allocated:
+                allocated.append(self._allocate_run_temp_folder())
+            return allocated[0]
 
         # Bridge the caller's cancel_event into this run's cancellation
         # checkpoints for the duration of this call only: the phase checkpoints
@@ -2930,7 +2945,7 @@ class EpisodeProcessor:
         if cancel_event is not None:
             self._external_cancel = cancel_event.is_set
         try:
-            result = body(run_temp_folder)
+            result = body(temp_folder)
             if result.success:
                 self._record_difficulty(ctx)
             return self._stamp_not_mined(ctx, self._stamp_whitelist_coverage(ctx, self._stamp_write_provenance(result)))
@@ -2970,13 +2985,14 @@ class EpisodeProcessor:
             # without this the cache would grow across every item instead of
             # just the one that just finished.
             self.definition_service.clear_run_cache()
-            if keep_temp:
-                logger.info(
-                    "ANKI_MINER_KEEP_TEMP set; leaving run temp folder at %s",
-                    run_temp_folder,
-                )
-            else:
-                shutil.rmtree(run_temp_folder, ignore_errors=True)
+            for run_temp_folder in allocated:
+                if keep_temp:
+                    logger.info(
+                        "ANKI_MINER_KEEP_TEMP set; leaving run temp folder at %s",
+                        run_temp_folder,
+                    )
+                else:
+                    shutil.rmtree(run_temp_folder, ignore_errors=True)
 
     def _run_curation(
         self,
@@ -3012,16 +3028,25 @@ class EpisodeProcessor:
             # Attach alternative example sentences so the curator can offer a
             # per-word sentence picker (no-op for words on a single line). The
             # picker offers only lines phase 2 could have mined the word from:
-            # inside the length caps and, under i+1, i+1 lines. Whitelist
+            # inside the length caps and, under i+N, i+N lines. Whitelist
             # force-includes bypassed those filters, so they keep every line.
+
+            # The API only needs alternatives for possible matches. Keep
+            # all words in the i+N counts above and in the callback below.
+            needs_candidates = getattr(curation_callback, "needs_sentence_candidates", None)
+            candidate_words = (
+                [word for word in unknown_words if needs_candidates(word)]
+                if needs_candidates is not None
+                else unknown_words
+            )
             if self.config.bypass_optional_filters:
-                self.word_filter.attach_sentence_candidates(unknown_words, line_index)
+                self.word_filter.attach_sentence_candidates(candidate_words, line_index)
             else:
                 forced: list[TokenizedWord] = []
-                rest = unknown_words
+                rest = candidate_words
                 whitelist_service = self._active_whitelist()
                 if whitelist_service is not None:
-                    forced, rest = self.word_filter.partition_whitelisted(unknown_words, whitelist_service)
+                    forced, rest = self.word_filter.partition_whitelisted(candidate_words, whitelist_service)
                 self.word_filter.attach_sentence_candidates(forced, line_index)
                 self.word_filter.attach_sentence_candidates(
                     rest,
@@ -3030,7 +3055,7 @@ class EpisodeProcessor:
                     max_chars=self.config.max_sentence_chars,
                     unknown_lemmas=unknown_lemmas,
                     unknown_fronts=unknown_fronts,
-                    max_unknown=1 if self.config.use_i_plus_one_filter else 0,
+                    max_unknown=self.config.sentence_rule_max_unknown if self.config.use_i_plus_one_filter else 0,
                 )
             # Per-word i+1 signal for the curator's "Unknowns in line" column.
             # Runs after the candidates, which it stamps too.
@@ -3119,11 +3144,11 @@ class EpisodeProcessor:
         kept it would be worse than not merging at all — and under phase 2's
         own gates, so a run that skipped a filter there skips it here too.
 
-        Under i+1 a merge is refused, not filtered: a window whose cues carry
-        more than one unknown word (``line_index`` against phase 2's
-        ``unknown_lemmas``/``unknown_fronts`` snapshot) would hand an i+1 card
-        an i+2 sentence, so the word keeps its i+1 fragment (P5). Force-included
-        words bypass i+1 in phase 2 and merge freely here.
+        Under i+N a merge is refused, not filtered: a window whose cues carry
+        more than N unknown words (``line_index`` against phase 2's
+        ``unknown_lemmas``/``unknown_fronts`` snapshot) would hand an i+N card
+        a sentence over its limit, so the word keeps its i+N fragment (P5).
+        Force-included words bypass i+N in phase 2 and merge freely here.
         """
         if not self.config.merge_incomplete_cues:
             return words
@@ -3145,7 +3170,7 @@ class EpisodeProcessor:
         i1_fronts = (unknown_fronts or set()) | {w.mined_form for w in words}
 
         def window_unknowns(index: int, prev_count: int, next_count: int) -> int:
-            """Distinct unknown words across the cues a merge would join (i+1's own count)."""
+            """Distinct unknown words across the cues a merge would join (i+N's own count)."""
             found: set[str] = set()
             for _start, _end, text in entries[max(0, index - prev_count) : index + next_count + 1]:
                 line = lines_by_text.get(text)
@@ -3168,7 +3193,9 @@ class EpisodeProcessor:
                 continue
             expansion = auto_line_expansion(entries, index, rules, max_seconds=budget)
             if expansion == (0, 0) or (
-                keep_i_plus_one and id(word) not in forced_ids and window_unknowns(index, *expansion) > 1
+                keep_i_plus_one
+                and id(word) not in forced_ids
+                and window_unknowns(index, *expansion) > self.config.sentence_rule_max_unknown
             ):
                 stamped.append(word)
                 continue
@@ -3522,7 +3549,7 @@ class EpisodeProcessor:
             ),
         )
 
-        def _body(run_temp_folder: Path) -> ProcessingResult:
+        def _body(temp_folder: Callable[[], Path]) -> ProcessingResult:
             # Invalidate the per-file audio stream cache before extraction so that
             # cross-run file replacement (re-encode, swap, restore) cannot strand
             # the resolver on stale ffprobe output. Within this run the cache will
@@ -3563,7 +3590,15 @@ class EpisodeProcessor:
                 and not audio_only
                 and _outer_kind is None
             ):
-                secondary_entries = self._auto_secondary_entries(video_file, run_temp_folder)
+                # A scratch folder of its own, gone before the word review: the
+                # run's media folder is made only when phase 3 needs it (see
+                # _run_pipeline_body), and this one must not wait through the
+                # review either.
+                scratch = self._allocate_run_temp_folder()
+                try:
+                    secondary_entries = self._auto_secondary_entries(video_file, scratch)
+                finally:
+                    shutil.rmtree(scratch, ignore_errors=True)
                 translation_offset = 0.0
             # The --api callback (cli/api/lines.py WordSelection) can make a named
             # word from its named line, so an empty parse, phase 2 or merge stamp
@@ -3675,7 +3710,7 @@ class EpisodeProcessor:
                     video_file,
                     unknown_words,
                     progress_callback,
-                    run_temp_folder,
+                    temp_folder(),
                     audio_track_override,
                     audio_only=audio_only,
                 )
@@ -3796,7 +3831,7 @@ class EpisodeProcessor:
         """Convert a non-``AnkiMinerException`` failure into a structured ``ProcessingResult``.
 
         Shared by :meth:`_run_pipeline`'s own catch-all and its pre-flight wrapper
-        (``_preflight_card_target`` / ``_allocate_run_temp_folder``, Task 15 / SM7)
+        (``_preflight_card_target``, Task 15 / SM7)
         so both routes produce the identical failure shape instead of one of them
         letting the exception escape raw with no ``ProcessingResult`` at all.
         """
@@ -4170,7 +4205,7 @@ class EpisodeProcessor:
                 warnings=capped(document.warnings),
             )
 
-        def _body(run_temp_folder: Path) -> ProcessingResult:
+        def _body(temp_folder: Callable[[], Path]) -> ProcessingResult:
             # D4: fuse the triggers for building the line index. The episode
             # path splits this across caller (curation) and callee
             # (_wants_line_index); here we call parse_text_units directly, so a
@@ -4252,7 +4287,7 @@ class EpisodeProcessor:
 
             with timed_phase("reading-media", logger):
                 media_results = self._phase3_reading_media(
-                    ctx, document, unknown_words, progress_callback, run_temp_folder
+                    ctx, document, unknown_words, progress_callback, temp_folder()
                 )
             if self.cancelled:
                 return self._cancelled_result_from_ctx(ctx)

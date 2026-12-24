@@ -128,9 +128,11 @@ def default_media_workers() -> int:
 # Discrete whole-UI zoom presets (whole percents) offered in the Zoom dropdown
 # (gui/widgets/panels/ui_settings_panel.py) and used to snap a folded legacy
 # ui_font_scale value onto the nearest preset (GUIConfigManager._fold_removed_fields).
-# All values sit inside the [0.5, 2.0] ui_zoom clamp range. Qt-free so the config
-# manager can import it without pulling in a widget module.
-ZOOM_PRESETS: tuple[int, ...] = (75, 100, 125, 150, 175, 200)
+# All values sit inside the [1.0, 2.0] ui_zoom clamp range. Nothing below 100%:
+# a QT_SCALE_FACTOR under 1 is outside what Qt renders, and a user at 75% got
+# missing labels and fields and popups opening away from their controls.
+# Qt-free so the config manager can import it without pulling in a widget module.
+ZOOM_PRESETS: tuple[int, ...] = (100, 125, 150, 175, 200)
 
 
 @dataclass(frozen=True)
@@ -396,7 +398,7 @@ class AnkiMinerConfig:
     # way condenser_*/downloader_* are: the screen folds its edit into a fresh
     # config and emits run_options_changed, which MainWindow.update_config
     # saves. Global, not language-scoped: each is the same decision in ja/zh/ko.
-    review_words_before_mining: bool = False  # The word curator popup, all 7 mining screens
+    review_words_before_mining: bool = False  # The word curator popup, every mining screen
     youtube_align_captions: bool = False  # Align downloaded captions to the audio
     youtube_subtitle_source: str = "auto"  # "auto" | "transcribe" | "captions"
     deck_builder_mode: str = "all"  # DeckSelectionMode value: "all" | "top_n" | "coverage_pct"
@@ -720,6 +722,13 @@ class AnkiMinerConfig:
     # one example sentence containing exactly one unknown lemma.
     # Supersedes deduplicate_sentences when enabled.
     use_i_plus_one_filter: bool = False
+    # The N of the Sentence Rule's "up to i+N" (Issue #156): with
+    # use_i_plus_one_filter on, a word is mined only from a sentence holding at
+    # most this many unknown words, the word itself included. 1 is plain i+1,
+    # so a config saved before the field loads as it did. Read only while
+    # use_i_plus_one_filter is on; clamped to the combo's 1-3 in __post_init__.
+    # Portable, not language-scoped, like use_i_plus_one_filter.
+    sentence_rule_max_unknown: int = 1
 
     # Sentence length filter (Issue #33). Caps the example sentence by audio
     # duration and/or character count. Active whenever either cap is above 0
@@ -878,7 +887,7 @@ class AnkiMinerConfig:
     # Theme settings (UI state — persisted via gui_config.json).
     # `theme_favorites` is the curated list that drives the top-right combo;
     # the active `theme` does not need to be in favorites.
-    theme: str = "light"
+    theme: str = "dark"
     theme_favorites: tuple[str, ...] = ("light", "dark")
     themes_root: Path = field(default_factory=lambda: ANKI_MINER_HOME / "themes")
     # Whole-UI zoom factor — the only interface-size control (a removed
@@ -886,8 +895,8 @@ class AnkiMinerConfig:
     # saved value into this on load). Injected as QT_SCALE_FACTOR before
     # QApplication is constructed (gui/app.py), so it scales everything
     # uniformly — fonts, spacing, fixed-size widgets, pixmaps. Restart-to-apply
-    # (Qt reads QT_SCALE_FACTOR once at startup). Clamped to [0.5, 2.0] in
-    # __post_init__.
+    # (Qt reads QT_SCALE_FACTOR once at startup). Clamped to [1.0, 2.0] in
+    # __post_init__ (see ZOOM_PRESETS for the floor).
     ui_zoom: float = 1.0
     # UI language code (BCP-47-ish short code, e.g. "en", "fr", "ru"). "en" is
     # the source language: no translator is installed for it. Persisted via
@@ -988,8 +997,8 @@ class AnkiMinerConfig:
                 ),
             )
 
-        # Clamp ui_zoom to [0.5, 2.0]
-        object.__setattr__(self, "ui_zoom", max(0.5, min(2.0, float(self.ui_zoom))))
+        # Clamp ui_zoom to [1.0, 2.0]: a saved 75% opens at 100% (see ZOOM_PRESETS).
+        object.__setattr__(self, "ui_zoom", max(1.0, min(2.0, float(self.ui_zoom))))
         object.__setattr__(self, "video_ocr_region", _valid_region(self.video_ocr_region))
 
         # Clamp the Deck Builder run options to their spinbox ranges. A config
@@ -1000,6 +1009,9 @@ class AnkiMinerConfig:
         object.__setattr__(
             self, "deck_builder_coverage_pct", max(1.0, min(100.0, float(self.deck_builder_coverage_pct)))
         )
+        # The same for the Sentence Rule's i+N (Issue #156): the combo offers
+        # i+1 to i+3, and a 0 would make the filter drop every word.
+        object.__setattr__(self, "sentence_rule_max_unknown", max(1, min(3, int(self.sentence_rule_max_unknown))))
 
         # Two loops so the ui_language line keeps its place between the
         # run-option resets and the ASR resets (today's evaluation order).

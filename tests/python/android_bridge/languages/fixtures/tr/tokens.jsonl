@@ -1,4 +1,4 @@
-{"command": "python tests/python/android_bridge/languages/fixtures/export_desktop_tokens.py --code tr --package zeyrek --package nltk --package regex --output tests/python/android_bridge/languages/fixtures/tr/tokens.jsonl", "provenance": "desktop anki_miner 2a57ef4ae64a26cc3bd0ba32f96cf44022d88c00 (tools/engine-sync/engine.lock), desktop import path", "python": "3.12.13", "versions": {"nltk": "3.10.4", "regex": "2026.9.10", "zeyrek": "0.1.3"}}
+{"command": "python tests/python/android_bridge/languages/fixtures/export_desktop_tokens.py --code tr --package zeyrek --output tests/python/android_bridge/languages/fixtures/tr/tokens.jsonl", "provenance": "desktop anki_miner 4d4e0826e10d7c0ac328ae380cc06194069d9274 (tools/engine-sync/engine.lock), desktop import path", "python": "3.12.13", "versions": {"zeyrek": "1.1.0"}}
 {"text": "Öğrenci dün ilginç bir kitap okudu.", "tokens": [["Öğrenci", "NOUN", "", "öğrenci", ["NOUN"]], ["dün", "ADV", "", "dün", ["ADV", "NOUN"]], ["ilginç", "ADJ", "", "ilginç", ["ADJ"]], ["bir", "DET", "", "bir", ["DET", "ADJ", "NUM", "ADV"]], ["kitap", "NOUN", "", "kitap", ["NOUN"]], ["okudu", "VERB", "", "okumak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Öğrenci dün ilginç bir kitap okudu.", "tokens": [["Öğrenci", "NOUN", "", "öğrenci", ["NOUN"]], ["dün", "ADV", "", "dün", ["ADV", "NOUN"]], ["ilginç", "ADJ", "", "ilginç", ["ADJ"]], ["bir", "DET", "", "bir", ["DET", "ADJ", "NUM", "ADV"]], ["kitap", "NOUN", "", "kitap", ["NOUN"]], ["okudu", "VERB", "", "okumak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Annem her sabah bize kahvaltı hazırlıyor.", "tokens": [["Annem", "NOUN", "", "anne", ["NOUN"]], ["her", "DET", "", "her", ["DET", "ADJ"]], ["sabah", "ADV", "", "sabah", ["ADV", "NOUN"]], ["bize", "PRON", "Pers", "biz", ["PRON", "NOUN"]], ["kahvaltı", "NOUN", "", "kahvaltı", ["NOUN"]], ["hazırlıyor", "VERB", "", "hazırlamak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
@@ -10,7 +10,7 @@
 {"text": "Bu şehirde çok güzel evler var.", "tokens": [["Bu", "DET", "", "bu", ["DET", "PRON"]], ["şehirde", "NOUN", "", "şehir", ["NOUN"]], ["çok", "DET", "", "çok", ["DET", "ADP", "ADJ", "ADV"]], ["güzel", "ADJ", "", "güzel", ["ADJ", "ADV", "NOUN"]], ["evler", "NOUN", "", "ev", ["NOUN"]], ["var", "ADJ", "", "var", ["ADJ", "NOUN"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Sana söylediğim her şeyi unuttun mu.", "tokens": [["Sana", "PRON", "Pers", "sen", ["PRON"]], ["söylediğim", "VERB", "", "söylemek", ["VERB"]], ["her", "DET", "", "her", ["DET", "ADJ"]], ["şeyi", "NOUN", "", "şey", ["NOUN"]], ["unuttun", "VERB", "", "unutmak", ["VERB"]], ["mu", "PART", "", "mu", ["PART", "X"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Kardeşim bu yıl üniversiteden mezun oldu.", "tokens": [["Kardeşim", "NOUN", "", "kardeş", ["NOUN", "ADJ"]], ["bu", "DET", "", "bu", ["DET", "PRON"]], ["yıl", "NOUN", "Time", "yıl", ["NOUN"]], ["üniversiteden", "NOUN", "", "üniversite", ["NOUN"]], ["mezun", "ADJ", "", "mezun", ["ADJ"]], ["oldu", "VERB", "", "olmak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
-{"text": "Havalar soğuyunca dışarı çıkmıyoruz.", "tokens": [["Havalar", "NOUN", "", "hava", ["NOUN", "ADJ"]], ["soğuyunca", "VERB", "", "soğumak", ["VERB"]], ["dışarı", "ADP", "PCAbl", "dışarı", ["ADP", "ADV", "NOUN"]], ["çıkmıyoruz", "VERB", "", "çıkmak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
+{"text": "Havalar soğuyunca dışarı çıkmıyoruz.", "tokens": [["Havalar", "NOUN", "", "hava", ["NOUN", "ADJ"]], ["soğuyunca", "VERB", "", "soğumak", ["VERB"]], ["dışarı", "ADV", "", "dışarı", ["ADV", "NOUN", "ADP"]], ["çıkmıyoruz", "VERB", "", "çıkmak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Doktor hastaya ilacını vaktinde almasını söyledi.", "tokens": [["Doktor", "NOUN", "", "doktor", ["NOUN"]], ["hastaya", "ADJ", "", "hasta", ["ADJ"]], ["ilacını", "NOUN", "", "ilaç", ["NOUN"]], ["vaktinde", "ADV", "", "vaktinde", ["ADV"]], ["almasını", "VERB", "", "almak", ["VERB"]], ["söyledi", "VERB", "", "söylemek", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Telefonumu evde unutmuşum.", "tokens": [["Telefonumu", "NOUN", "", "telefon", ["NOUN"]], ["evde", "NOUN", "", "ev", ["NOUN"]], ["unutmuşum", "VERB", "", "unutmak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Gözlerin çok yorgun görünüyor.", "tokens": [["Gözlerin", "NOUN", "", "göz", ["NOUN"]], ["çok", "DET", "", "çok", ["DET", "ADP", "ADJ", "ADV"]], ["yorgun", "ADJ", "", "yorgun", ["ADJ"]], ["görünüyor", "VERB", "", "görünmek", ["VERB"]], [".", "PUNCT", "", ".", []]]}
@@ -46,14 +46,14 @@
 {"text": "Kitabın son sayfasını okuyamadım.", "tokens": [["Kitabın", "NOUN", "", "kitap", ["NOUN"]], ["son", "ADJ", "", "son", ["ADJ", "NUM", "NOUN"]], ["sayfasını", "NOUN", "", "sayfa", ["NOUN"]], ["okuyamadım", "VERB", "", "okumak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Seni çok özledim.", "tokens": [["Seni", "PRON", "Pers", "sen", ["PRON"]], ["çok", "DET", "", "çok", ["DET", "ADP", "ADJ", "ADV"]], ["özledim", "VERB", "", "özlemek", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Bunu bana neden daha önce söylemedin.", "tokens": [["Bunu", "PRON", "Demons", "bu", ["PRON"]], ["bana", "PRON", "Pers", "ben", ["PRON"]], ["neden", "ADV", "", "neden", ["ADV", "NOUN"]], ["daha", "ADV", "", "daha", ["ADV", "NOUN"]], ["önce", "ADP", "PCAbl", "önce", ["ADP", "ADV", "NOUN"]], ["söylemedin", "VERB", "", "söylemek", ["VERB"]], [".", "PUNCT", "", ".", []]]}
-{"text": "Onlar yarın sabah yola çıkacaklar.", "tokens": [["Onlar", "PRON", "Pers", "o", ["PRON", "ADJ"]], ["yarın", "ADV", "", "yarın", ["ADV", "NOUN"]], ["sabah", "ADV", "", "sabah", ["ADV", "NOUN"]], ["yola", "NOUN", "", "yol", ["NOUN"]], ["çıkacaklar", "NOUN", "", "çıkacak", ["NOUN"]], [".", "PUNCT", "", ".", []]]}
+{"text": "Onlar yarın sabah yola çıkacaklar.", "tokens": [["Onlar", "PRON", "Pers", "o", ["PRON"]], ["yarın", "ADV", "", "yarın", ["ADV", "NOUN"]], ["sabah", "ADV", "", "sabah", ["ADV", "NOUN"]], ["yola", "NOUN", "", "yol", ["NOUN"]], ["çıkacaklar", "NOUN", "", "çıkacak", ["NOUN"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Kapıda biri seni bekliyor.", "tokens": [["Kapıda", "NOUN", "", "kapı", ["NOUN"]], ["biri", "PRON", "Quant", "biri", ["PRON"]], ["seni", "PRON", "Pers", "sen", ["PRON"]], ["bekliyor", "VERB", "", "beklemek", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Bana biraz su verir misin.", "tokens": [["Bana", "PRON", "Pers", "ben", ["PRON"]], ["biraz", "ADJ", "", "biraz", ["ADJ", "ADV"]], ["su", "NOUN", "", "su", ["NOUN"]], ["verir", "VERB", "", "vermek", ["VERB"]], ["misin", "PART", "", "mi", ["PART", "NOUN", "X"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Sana bir sır vereceğim ama kimseye söyleme.", "tokens": [["Sana", "PRON", "Pers", "sen", ["PRON"]], ["bir", "DET", "", "bir", ["DET", "ADJ", "NUM", "ADV"]], ["sır", "NOUN", "", "sır", ["NOUN"]], ["vereceğim", "VERB", "", "vermek", ["VERB"]], ["ama", "CCONJ", "", "ama", ["CCONJ", "ADJ"]], ["kimseye", "PRON", "Quant", "kimse", ["PRON", "NOUN"]], ["söyleme", "NOUN", "", "söylem", ["NOUN"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Kardeşinin doğum günü için pasta aldık.", "tokens": [["Kardeşinin", "NOUN", "", "kardeş", ["NOUN", "ADJ"]], ["doğum", "NOUN", "", "doğum", ["NOUN"]], ["günü", "NOUN", "", "günü", ["NOUN"]], ["için", "ADP", "PCGen", "için", ["ADP"]], ["pasta", "NOUN", "", "pasta", ["NOUN"]], ["aldık", "VERB", "", "almak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Bu yolda araba kullanmak çok tehlikeli.", "tokens": [["Bu", "DET", "", "bu", ["DET", "PRON"]], ["yolda", "NOUN", "", "yol", ["NOUN"]], ["araba", "ADJ", "", "araba", ["ADJ", "NOUN"]], ["kullanmak", "VERB", "", "kullanmak", ["VERB"]], ["çok", "DET", "", "çok", ["DET", "ADP", "ADJ", "ADV"]], ["tehlikeli", "NOUN", "", "tehlike", ["NOUN"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Dün gece kötü bir rüya gördüm.", "tokens": [["Dün", "ADV", "", "dün", ["ADV", "NOUN"]], ["gece", "ADV", "", "gece", ["ADV", "NOUN"]], ["kötü", "ADJ", "", "kötü", ["ADJ", "ADV"]], ["bir", "DET", "", "bir", ["DET", "ADJ", "NUM", "ADV"]], ["rüya", "NOUN", "", "rüya", ["NOUN"]], ["gördüm", "VERB", "", "görmek", ["VERB"]], [".", "PUNCT", "", ".", []]]}
-{"text": "Onu tanıyor musun.", "tokens": [["Onu", "PRON", "Pers", "o", ["PRON", "ADJ"]], ["tanıyor", "VERB", "", "tanımak", ["VERB"]], ["musun", "PART", "", "mu", ["PART", "X"]], [".", "PUNCT", "", ".", []]]}
+{"text": "Onu tanıyor musun.", "tokens": [["Onu", "PRON", "Pers", "o", ["PRON"]], ["tanıyor", "VERB", "", "tanımak", ["VERB"]], ["musun", "PART", "", "mu", ["PART", "X"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Hava kararmadan eve varmalıyız.", "tokens": [["Hava", "ADJ", "", "hava", ["ADJ", "NOUN"]], ["kararmadan", "VERB", "", "kararmak", ["VERB"]], ["eve", "NOUN", "", "ev", ["NOUN"]], ["varmalıyız", "VERB", "", "varmak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Kahvemi şekersiz içerim.", "tokens": [["Kahvemi", "NOUN", "", "kahve", ["NOUN"]], ["şekersiz", "NOUN", "", "şeker", ["NOUN", "ADJ"]], ["içerim", "VERB", "", "içmek", ["VERB"]], [".", "PUNCT", "", ".", []]]}
 {"text": "Beni bu kadar kızdırma.", "tokens": [["Beni", "PRON", "Pers", "ben", ["PRON", "NOUN"]], ["bu", "DET", "", "bu", ["DET", "PRON"]], ["kadar", "ADP", "PCDat", "kadar", ["ADP", "NOUN"]], ["kızdırma", "VERB", "", "kızmak", ["VERB"]], [".", "PUNCT", "", ".", []]]}
@@ -72,7 +72,7 @@
 {"text": "için", "tokens": [["için", "ADP", "PCGen", "için", ["ADP"]]]}
 {"text": "mi", "tokens": [["mi", "PART", "", "mi", ["PART", "NOUN", "X"]]]}
 {"text": "de", "tokens": [["de", "CCONJ", "", "de", ["CCONJ", "NOUN"]]]}
-{"text": "o", "tokens": [["o", "DET", "", "o", ["DET", "ADJ", "PRON", "INTJ"]]]}
+{"text": "o", "tokens": [["o", "DET", "", "o", ["DET", "PRON", "INTJ"]]]}
 {"text": "ben", "tokens": [["ben", "PRON", "Pers", "ben", ["PRON", "NOUN"]]]}
 {"text": "çok", "tokens": [["çok", "DET", "", "çok", ["DET", "ADP", "ADJ", "ADV"]]]}
 {"text": "ama", "tokens": [["ama", "CCONJ", "", "ama", ["CCONJ", "ADJ"]]]}
@@ -90,7 +90,7 @@
 {"text": "gibi", "tokens": [["gibi", "ADP", "PCGen", "gibi", ["ADP"]]]}
 {"text": "yok", "tokens": [["yok", "CCONJ", "", "yok", ["CCONJ", "ADJ", "ADV", "NOUN"]]]}
 {"text": "bunu", "tokens": [["bunu", "PRON", "Demons", "bu", ["PRON"]]]}
-{"text": "onu", "tokens": [["onu", "PRON", "Pers", "o", ["PRON", "ADJ"]]]}
+{"text": "onu", "tokens": [["onu", "PRON", "Pers", "o", ["PRON"]]]}
 {"text": "iyi", "tokens": [["iyi", "ADJ", "", "iyi", ["ADJ", "ADV", "NOUN"]]]}
 {"text": "tamam", "tokens": [["tamam", "ADJ", "", "tamam", ["ADJ", "INTJ"]]]}
 {"text": "beni", "tokens": [["beni", "PRON", "Pers", "ben", ["PRON", "NOUN"]]]}
@@ -113,7 +113,7 @@
 {"text": "en", "tokens": [["en", "ADV", "", "en", ["ADV", "NOUN"]]]}
 {"text": "öyle", "tokens": [["öyle", "ADJ", "", "öyle", ["ADJ", "ADV", "INTJ"]]]}
 {"text": "mu", "tokens": [["mu", "PART", "", "mu", ["PART", "X"]]]}
-{"text": "şu", "tokens": [["şu", "DET", "", "şu", ["DET", "ADJ", "PRON"]]]}
+{"text": "şu", "tokens": [["şu", "DET", "", "şu", ["DET", "PRON"]]]}
 {"text": "misin", "tokens": [["misin", "PART", "", "mi", ["PART", "NOUN", "X"]]]}
 {"text": "önce", "tokens": [["önce", "ADP", "PCAbl", "önce", ["ADP", "ADV", "NOUN"]]]}
 {"text": "biraz", "tokens": [["biraz", "ADJ", "", "biraz", ["ADJ", "ADV"]]]}
@@ -123,10 +123,10 @@
 {"text": "oldu", "tokens": [["oldu", "VERB", "", "olmak", ["VERB"]]]}
 {"text": "yani", "tokens": [["yani", "CCONJ", "", "yani", ["CCONJ", "ADV"]]]}
 {"text": "böyle", "tokens": [["böyle", "ADJ", "", "böyle", ["ADJ", "ADV"]]]}
-{"text": "ona", "tokens": [["ona", "PRON", "Pers", "o", ["PRON", "ADJ"]]]}
+{"text": "ona", "tokens": [["ona", "PRON", "Pers", "o", ["PRON"]]]}
 {"text": "İyi", "tokens": [["İyi", "ADJ", "", "iyi", ["ADJ", "ADV", "NOUN"]]]}
 {"text": "lütfen", "tokens": [["lütfen", "ADV", "", "lütfen", ["ADV"]]]}
-{"text": "onun", "tokens": [["onun", "PRON", "Pers", "o", ["PRON", "ADJ"]]]}
+{"text": "onun", "tokens": [["onun", "PRON", "Pers", "o", ["PRON"]]]}
 {"text": "bile", "tokens": [["bile", "CCONJ", "", "bile", ["CCONJ", "ADV"]]]}
 {"text": "bak", "tokens": [["bak", "VERB", "", "bakmak", ["VERB"]]]}
 {"text": "çünkü", "tokens": [["çünkü", "CCONJ", "", "çünkü", ["CCONJ"]]]}
@@ -258,7 +258,7 @@
 {"text": "dostum", "tokens": [["dostum", "NOUN", "", "dost", ["NOUN", "ADJ"]]]}
 {"text": "al", "tokens": [["al", "ADJ", "", "al", ["ADJ", "NOUN"]]]}
 {"text": "bakalım", "tokens": [["bakalım", "VERB", "", "bakmak", ["VERB"]]]}
-{"text": "onlar", "tokens": [["onlar", "PRON", "Pers", "o", ["PRON", "ADJ"]]]}
+{"text": "onlar", "tokens": [["onlar", "PRON", "Pers", "o", ["PRON"]]]}
 {"text": "haydi", "tokens": [["haydi", "ADV", "", "haydi", ["ADV", "INTJ"]]]}
 {"text": "birkaç", "tokens": [["birkaç", "DET", "", "birkaç", ["DET", "ADJ"]]]}
 {"text": "emin", "tokens": [["emin", "ADJ", "", "emin", ["ADJ", "NOUN"]]]}

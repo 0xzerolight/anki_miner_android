@@ -659,6 +659,51 @@ def test_the_japanese_parser_mines_no_piece_of_a_name(monkeypatch: pytest.Monkey
     assert fronts == ["父", "雁", "会う"]
 
 
+def test_a_japanese_run_mines_yoriniyotte_as_one_word(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Desktop 1569ed92c: よりによって is on the kana word list, so the line does not card より and によって."""
+    _runtime_lane()
+    listed = {"によって", "よりによって"}
+    monkeypatch.setattr(_AttestedEverywhere, "offline_terms_exist", lambda _self, terms: listed & set(terms))
+
+    words, backend = _recorded_japanese_run(
+        monkeypatch, tmp_path, "episode.srt", _srt("よりによって雨の日に来るとは")
+    )
+
+    fronts = {word.mined_form for word in words}
+    assert backend.missing == []
+    assert "よりによって" in fronts
+    assert not {"より", "によって"} & fronts
+
+
+@pytest.mark.parametrize(
+    ("line", "misread", "mined"),
+    [
+        # Desktop f0ebb62da: UniDic reads the name ハク as the stem of the adjective ハクい.
+        ("ハク様は川の向こうにいる", "ハクい", "川"),
+        # Desktop caf1e8b8b: and あき as a form of the verb あく.
+        ("今日あきちゃんに会った", "あく", "会う"),
+    ],
+)
+def test_a_japanese_run_makes_no_card_of_a_name_before_a_name_suffix(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, line: str, misread: str, mined: str
+) -> None:
+    _runtime_lane()
+    # The misread word is in the dictionary, so only the name rule keeps it off a card.
+    monkeypatch.setattr(_AttestedEverywhere, "offline_terms_exist", lambda _self, terms: {misread} & set(terms))
+    monkeypatch.setattr(
+        _AttestedEverywhere,
+        "offline_term_readings",
+        lambda _self, terms: {term: [term] for term in terms if term == misread},
+    )
+
+    words, backend = _recorded_japanese_run(monkeypatch, tmp_path, "episode.srt", _srt(line))
+
+    fronts = {word.mined_form for word in words}
+    assert backend.missing == []
+    assert misread not in fronts
+    assert mined in fronts
+
+
 def test_a_line_expanded_sentence_keeps_the_parsers_corrected_furigana(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

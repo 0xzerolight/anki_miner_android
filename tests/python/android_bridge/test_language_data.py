@@ -202,6 +202,22 @@ def test_inventory_reports_only_complete_components(tmp_path: Path) -> None:
     assert entry.resource_id not in language_data.installed_language_data(tmp_path)
 
 
+def test_a_kiwi_model_of_an_older_pin_is_not_listed_as_installed(tmp_path: Path) -> None:
+    """Kiwi 0.26 refuses the 0.23 model, whose directory v2.3.0 extracted without a version marker."""
+    entry = next(entry for code, entry in _data_entries() if code == "ko")
+    pack = tmp_path / "language_packs" / "ko"
+    (pack / entry.import_name).mkdir(parents=True)
+    for name in entry.install.sentinels:
+        (pack / entry.import_name / name).write_bytes(b"0.23 model")
+
+    assert entry.resource_id not in language_data.installed_language_data(tmp_path)
+
+    marker = pack / "kiwipiepy_model-0.26.0" / "PKG-INFO"
+    marker.parent.mkdir()
+    marker.write_bytes(b"Version: 0.26.0\n")
+    assert entry.resource_id in language_data.installed_language_data(tmp_path)
+
+
 def test_the_local_inventory_carries_the_installed_language_data(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -223,14 +239,19 @@ def _dropped_code(entry: LanguageDataResource) -> list[str]:
     return [name for name in entry.install.exclude if language_data.is_code_member(name)]
 
 
+def _version_marker(entry: LanguageDataResource) -> tuple[str, ...]:
+    return language_data.version_marker(entry.archive.format, entry.install.member_prefix)
+
+
 def _fixture_sdist(path: Path, entry: LanguageDataResource, extra: dict[str, bytes]) -> Path:
     """A ``.tar.gz`` shaped like a model sdist: data and the package's own ``.py`` files under the prefix."""
 
     prefix = entry.install.member_prefix
     members = {prefix + name: f"fixture {name}".encode() for name in entry.install.sentinels}
     members.update({prefix + name: b"raise SystemExit\n" for name in _dropped_code(entry)})
-    members["model-1.0/PKG-INFO"] = b"Name: model\n"
-    members["model-1.0/setup.py"] = b"raise SystemExit\n"
+    (marker,) = _version_marker(entry)
+    members[marker] = b"Name: model\n"
+    members[marker.replace("PKG-INFO", "setup.py")] = b"raise SystemExit\n"
     members.update(extra)
     with tarfile.open(path, "w:gz") as bundle:
         for name, content in sorted(members.items()):
@@ -351,9 +372,10 @@ def test_every_data_component_installs_where_the_engine_looks_for_it(
     landed = sorted(
         item.relative_to(home).as_posix() for item in (home / "language_packs").rglob("*") if item.is_file()
     )
+    data = {*entry.install.sentinels, *(digest.path for digest in entry.install.inner_sha256)}
     assert landed == sorted(
-        f"language_packs/{code}/{entry.import_name}/{name}"
-        for name in {*entry.install.sentinels, *(digest.path for digest in entry.install.inner_sha256)}
+        f"language_packs/{code}/{name}"
+        for name in (*(f"{entry.import_name}/{name}" for name in data), *_version_marker(entry))
     )
     assert not any(language_data.is_code_member(name) for name in landed)
     # Kotlin downloaded the archive; the bridge reads it and leaves it for Kotlin to discard.

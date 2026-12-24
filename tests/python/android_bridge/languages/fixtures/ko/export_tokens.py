@@ -1,7 +1,7 @@
 """Write ``tokens.jsonl`` from desktop's own Korean tokenizer (the ko token-parity fixture).
 
-Run with the runtime host-test venv (CPython 3.12.13, kiwipiepy 0.23.2 and
-kiwipiepy-model 0.23.0 from ``requirements-runtime-host-test.lock``) against the
+Run with the runtime host-test venv (CPython 3.12.13, kiwipiepy 0.26.0 and
+kiwipiepy-model 0.26.0 from ``requirements-runtime-host-test.lock``) against the
 desktop checkout at the SHA in ``tools/engine-sync/engine.lock``::
 
     python export_tokens.py "$ANKI_MINER_DESKTOP_REPO" > tokens.jsonl

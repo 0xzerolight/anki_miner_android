@@ -1434,6 +1434,62 @@ def test_a_schema_one_sidecar_still_needs_the_frozen_catalog_identity(
     assert installed["publisherUpdate"] is False
 
 
+def test_a_dictionary_of_a_retired_catalog_pin_stays_usable(
+    tmp_path: Path,
+    initialized_bridge_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """KRDICT 1.0.0 installed by v2.3.0, whose catalog id the 2.0.0 pin replaced.
+
+    The slot is listed as an uncatalogued dictionary: Kotlin refuses an id its
+    frozen catalog lacks, and one refused entry fails the whole list at startup.
+    """
+    home = tmp_path / "retired-home"
+    monkeypatch.setattr(resources, "require_initialized", lambda: str(home))
+    current = next(item for item in load_resource_catalog("ko").resources if isinstance(item, YomitanResource))
+    assert (current.slot_id, current.resource_id) == ("krdict-en", "krdict-en-2.0.0")
+    slot = home / "dicts" / current.slot_id
+    slot.mkdir(parents=True)
+    credit = "by 국립국어원 is licensed under CC BY-SA 2.0 KR"
+    connection = sqlite3.connect(slot / "index.sqlite")
+    try:
+        connection.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        connection.executemany(
+            "INSERT INTO meta VALUES (?, ?)",
+            {
+                "source_name": "KRDICT EN",
+                "source_revision": "krdict_ko-en_0924",
+                "format": "yomitan",
+                "entry_count": "53480",
+                "schema_version": str(resources._DICTIONARY_SCHEMA_VERSION),
+                "language": "ko",
+                "attribution": credit,
+            }.items(),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    sidecar = {
+        "schemaVersion": 1,
+        "slotId": "krdict-en",
+        "archiveSha256": "c7aeb60823781388e68e941ece27694e09b868aa1832a980a116874d4dad07cf",
+        "archiveSizeBytes": 4475945,
+        "catalogResourceId": "krdict-en-1.0.0",
+        "sourceName": "KRDICT EN",
+        "sourceRevision": "krdict_ko-en_0924",
+        "attribution": [item.payload() for item in current.attribution],
+    }
+    (slot / "android-resource.json").write_bytes(resources._canonical_json_bytes(sidecar))
+
+    installed = _only_listed_dictionary()
+
+    assert (installed["valid"], installed["schemaOk"], installed["entryCount"]) == (True, True, 53480)
+    assert (installed["slotId"], installed["language"]) == ("krdict-en", "ko")
+    assert installed["catalogResourceId"] is None
+    assert installed["attribution"] == []
+    assert installed["embeddedAttribution"] == {"attribution": credit}
+
+
 @pytest.mark.parametrize(
     "case",
     ["attribution", "slot", "flag-false", "flag-missing", "schema-one-flag"],
