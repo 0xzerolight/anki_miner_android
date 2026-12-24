@@ -6,11 +6,50 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 
 ### Added
 
+- **The Sentence Rule goes up to i+2 and i+3 (Settings -> Sentences).** A word is mined only from a sentence with at most two, or three, unknown words, itself included, and each unknown word of such a sentence can get its own card. Whitelisted words are still mined, and i+1 works as before.
 - **`.lrc` lyrics files can be picked in the Video, Audio and Reading tabs.** Mine a song from its audio file and its lyrics.
 
 ### Changed
 
+- **The mining engine is updated to desktop Anki Miner 3.15.0 (desktop `4d4e0826e`).** The entries that follow are what it changes in mining and on the cards.
+- **Korean runs on Kiwi 0.26, and its language data has to be downloaded again (about 98 MB).** Until then Korean mining is refused with the download hint; the button is in Settings -> Language. More words come out whole: 좋아하다, 물어보다, 도와주다 and 알려지다 are one card each, 그랬어 mines 그러다, and 대박 is one word. 신나다, 잘생기다 and 오래되다 get one card where the dictionary lists the whole word, and words after a contraction such as 공짜야 are no longer lost.
+- **The Korean dictionary download is KRDICT 2.0.0.** Korean cards read both builds, so an installed 1.0.0 copy keeps working and is not downloaded again. 學校 is carded as 학교, 하다 opens on "do", and a variant spelling such as 케찹 shows the entry it stands for.
+- **Turkish runs on zeyrek 1.1.0.** It knows more words and reads more forms, so some card fronts change: `karşılaştık` mines `karşılaşmak` (was `karşı`), `deyince` mines `demek`, `omuza` mines `omuz`, and `dışarı` is mined. `olmadıklarını` mines `olmak`, not the adjective `olmadık`. Nothing has to be downloaded; the engine ships in the app, trimmed to the data morphology reads.
+- **New cards embed only the dictionary styling their definition uses, about 70% less.** A Jitendex definition field drops from about 18 KB to about 5 KB and looks the same. Cards made earlier keep their size.
 - **A new install opens on the Dark theme.** It used to follow the device's light or dark setting. An existing install keeps its look; Settings -> UI -> Theme mode changes it.
+- **Layout and readability pass over every screen,** from a review of 156 screenshots in both themes at three text sizes.
+  - Video, Audio and curation: Retry on the preview-failure panel is readable in the Light theme; the pinned curation header and the clip trim slider keep their width on narrow phones and at large text; the subtitle offset label is no longer cut; the timing overlay marks the selected line; source rows, candidate rows and the Choose and Replace buttons line up.
+  - Reading: a failed Undo shows its error above Mine instead of off screen; a search or filter with no match says so; the paste field clears with an X.
+  - Settings: the dictionary panel's Remove button, the "settings not saved" banner's Retry, checkbox labels, resource warnings and dropdown labels no longer get cut or overlap at large text; field labels no longer collide with the text above them; collapsible headers show an open/close mark; the Language page's download note lines up; the Diagnostics and UI pages use the same text styles as the rest.
+  - Setup and navigation: the readiness notice scrolls; the wizard says why a language download failed; the readiness screen's main action looks like one in the Light theme; the Running and Review badge no longer covers its tab icon; long app bar titles wrap; the wizard progress bar is visible in the Light theme; the notices page has one heading level per document.
+
+### Fixed
+
+- **Japanese: names are no longer carded as words.** A name the tagger reads as an adjective stem (ハク様, 広ちゃん, きよさん) no longer becomes a card for that adjective, a katakana name the file calls with さん or 様 stays out wherever it appears, and a kana name before a name suffix no longer gets a verb card.
+- **Japanese: よりによって is mined as one word,** not より + によって.
+- **A long word review no longer ends with no cards.** The run's temp folder was made before parsing and sat empty during Word Curation; a cleaner that removed it made every clip and picture fail. It is now made after the review.
+- **Two tags that come out as the same text no longer make a run create no cards.** The duplicate is dropped before the notes are sent, on both sides of the AnkiDroid seam.
+- **A note whose text AnkiDroid normalises on save no longer stops the run** with its card left in the wrong deck. The readback compares the text the way AnkiDroid stores it.
+- **Device speech keeps working through a long run.** Once a run's spoken clips passed 48 MiB, every later card was created without its audio.
+- **A device voice named with a three-letter language code is found.** It was reported as missing.
+- **Manga archives zipped by macOS Finder show their pages in Word Curation,** and a self-contained Mokuro archive with legacy-encoded file names can be mined.
+- **A reading file edited after it was picked can be mined again** without picking it a second time.
+- **Word Curation's line expansion previews the card that is mined.** The cue list ignored the run's opening and ending skip ranges.
+- **A WebVTT file that starts with a byte-order mark passes the timing check,** as it already passed the run.
+- **The preview's play button restarts playback after the end of the file.**
+- **Restoring a settings file keeps dictionaries, frequency lists and pitch sources switched on** when one was updated since the backup, or when two saved entries could claim the same slot.
+- **Loading a settings file re-checks its note type,** so mining is no longer stuck on "Choose note type" or shown a stale "verified".
+- **A v1.x settings file can no longer store an inverted frequency band,** after which every ranked word was dropped.
+- **An invalid subtitle replacement is refused even while the pattern field is empty.** It used to switch the built-in subtitle cleanup off in every run.
+- **A known-words database left mid-write by a killed process no longer blocks startup.** It is recovered when the app opens.
+- **Damaged pitch data can be replaced from the notice that asks for it.** The import was refused while startup was failed.
+- **One malformed publisher link no longer fails the whole dictionary update check.**
+- **A word list picked while another import is still starting is no longer dropped,** and Retry after a failed word-list removal removes the list of the language it was started in.
+- **Going over the 2000-card limit on an earlier curation page shows the limit,** not "Python did not accept the curation page response".
+- **With a sentence-first note type, one sentence over 4096 characters skips that card** instead of failing the whole batch.
+- **The audio-track picker and the missing-fields guidance name the mining language.** Both said "Japanese" in every language.
+- **Sharing a `.txt` file to Anki Miner opens it in Reading.** The app opened and did nothing.
+- **A retried Korean data download refreshes the Language page** when Korean is already the mining language.
 
 ## [2.3.0] - 2026-11-29
 
