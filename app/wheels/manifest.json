@@ -52,7 +52,7 @@
       "license": "BSD-3-Clause AND IJG AND Zlib",
       "package": "chaquopy-libjpeg",
       "path": "arm64-v8a/chaquopy_libjpeg-1.5.3-3-py3-none-android_26_arm64_v8a.whl",
-      "sha256": "d02c87c925590e18ead8431b86a0d556ef2594e59e083989eb3d5e078d12b788",
+      "sha256": "cb14f04c109b77cec5445434ca5fe6819e23b626fc587328cae8be5176605ff8",
       "source": {
         "filename": "libjpeg-turbo-1.5.3.tar.gz",
         "kind": "runtime-source",
@@ -153,18 +153,18 @@
     },
     {
       "abi": "arm64-v8a",
-      "filename": "kiwipiepy-0.23.2-0-cp312-cp312-android_26_arm64_v8a.whl",
-      "license": "LGPL-3.0-or-later AND BSD-2-Clause AND Apache-2.0 AND MIT AND MPL-2.0",
+      "filename": "kiwipiepy-0.26.0-0-cp312-cp312-android_26_arm64_v8a.whl",
+      "license": "Apache-2.0 AND BSD-2-Clause AND MIT AND MPL-2.0",
       "package": "kiwipiepy",
-      "path": "arm64-v8a/kiwipiepy-0.23.2-0-cp312-cp312-android_26_arm64_v8a.whl",
-      "sha256": "e70dc464849a1b1a8c76eb17b0b46c5580cbff13c165f3acb17b2cb14ce8bd96",
+      "path": "arm64-v8a/kiwipiepy-0.26.0-0-cp312-cp312-android_26_arm64_v8a.whl",
+      "sha256": "f532e34467e3bb4209f767d086fb39d9fae1e853b8fed2279de925f17ee67f8d",
       "source": {
-        "filename": "kiwipiepy-0.23.2.tar.gz",
+        "filename": "kiwipiepy-0.26.0.tar.gz",
         "kind": "runtime-source",
-        "sha256": "632d627531ceaf4b55bd5c01d50eebdae0253c79c2c8a3f682f2e68492f36198",
-        "url": "https://files.pythonhosted.org/packages/c6/3f/b317dfd0085341a8e2b24fa8eddd7e709b07a91e6bcf20b8d8952ca26a03/kiwipiepy-0.23.2.tar.gz"
+        "sha256": "aaf041ce151173b3414bc6669f0561a5e42006e3e07c2f4247049fe7bfc372dc",
+        "url": "https://files.pythonhosted.org/packages/4b/7a/5d4096dd5a9bb25a5e33a80828e5315331caab4024e39fe0409f75d50479/kiwipiepy-0.26.0.tar.gz"
       },
-      "version": "0.23.2"
+      "version": "0.26.0"
     },
     {
       "abi": "arm64-v8a",
@@ -300,21 +300,6 @@
         "url": "https://files.pythonhosted.org/packages/af/f9/8a06bea35ef8daf588f707784c973a7046e0034c8d8cfb08828eeffb8b75/pydantic_core-2.46.5.tar.gz"
       },
       "version": "2.46.5"
-    },
-    {
-      "abi": "arm64-v8a",
-      "filename": "regex-2026.9.10-0-cp312-cp312-android_26_arm64_v8a.whl",
-      "license": "Apache-2.0 AND CNRI-Python",
-      "package": "regex",
-      "path": "arm64-v8a/regex-2026.9.10-0-cp312-cp312-android_26_arm64_v8a.whl",
-      "sha256": "68c83b81afc25f0e21b18765a624a587dd58bd8efbe50648a94aa872b8638049",
-      "source": {
-        "filename": "regex-2026.9.10.tar.gz",
-        "kind": "runtime-source",
-        "sha256": "1e321e2c84f0e52c457f5ea5944f796d6e8e09cb99738ea98dcc1bfe402a128d",
-        "url": "https://files.pythonhosted.org/packages/b9/5c/f403115361de25809e8f785686ec7096e30fef73be9ae35aa51da4e80abb/regex-2026.9.10.tar.gz"
-      },
-      "version": "2026.9.10"
     },
     {
       "abi": "arm64-v8a",
@@ -528,21 +513,6 @@
     },
     {
       "abi": "common",
-      "filename": "colorama-0.4.6-py2.py3-none-any.whl",
-      "license": "BSD-3-Clause",
-      "package": "colorama",
-      "path": "common/colorama-0.4.6-py2.py3-none-any.whl",
-      "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
-      "source": {
-        "filename": "colorama-0.4.6-py2.py3-none-any.whl",
-        "kind": "prebuilt-wheel",
-        "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
-        "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl"
-      },
-      "version": "0.4.6"
-    },
-    {
-      "abi": "common",
       "filename": "confection-1.3.3-py3-none-any.whl",
       "license": "MIT",
       "package": "confection",
@@ -570,21 +540,6 @@
         "url": "https://files.pythonhosted.org/packages/84/3b/7fb4c1a8df59cb80f5f7ecb9646280e000f9ba2ccff8710205dc9aa4604f/dawg2_python-0.9.0-py3-none-any.whl"
       },
       "version": "0.9.0"
-    },
-    {
-      "abi": "common",
-      "filename": "defusedxml-0.7.1-py2.py3-none-any.whl",
-      "license": "PSF-2.0",
-      "package": "defusedxml",
-      "path": "common/defusedxml-0.7.1-py2.py3-none-any.whl",
-      "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
-      "source": {
-        "filename": "defusedxml-0.7.1-py2.py3-none-any.whl",
-        "kind": "prebuilt-wheel",
-        "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
-        "url": "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl"
-      },
-      "version": "0.7.1"
     },
     {
       "abi": "common",
@@ -720,21 +675,6 @@
         "url": "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl"
       },
       "version": "0.1.2"
-    },
-    {
-      "abi": "common",
-      "filename": "nltk-3.10.4-py3-none-any.whl",
-      "license": "Apache-2.0",
-      "package": "nltk",
-      "path": "common/nltk-3.10.4-py3-none-any.whl",
-      "sha256": "3c906c9ca19e2b4403f98cce3b1456e0439c89ed78e70bead6acb11252c01445",
-      "source": {
-        "filename": "nltk-3.10.4-py3-none-any.whl",
-        "kind": "repacked-wheel",
-        "sha256": "769ba5413f265b7d3e87cd163cc28efa01e29eeef8bb6080bc907949d9fcfb51",
-        "url": "https://files.pythonhosted.org/packages/a2/04/e7816813e409ca874ba2fcc35455db0e4130b79eb277e1f9edd270ca3c69/nltk-3.10.4-py3-none-any.whl"
-      },
-      "version": "3.10.4"
     },
     {
       "abi": "common",
@@ -1083,18 +1023,18 @@
     },
     {
       "abi": "common",
-      "filename": "zeyrek-0.1.3-py2.py3-none-any.whl",
-      "license": "MIT",
+      "filename": "zeyrek-1.1.0-py3-none-any.whl",
+      "license": "MIT AND Apache-2.0",
       "package": "zeyrek",
-      "path": "common/zeyrek-0.1.3-py2.py3-none-any.whl",
-      "sha256": "23649bb49322a52d1e94959029b047fa4037bc540762819feb1096aa976b25b5",
+      "path": "common/zeyrek-1.1.0-py3-none-any.whl",
+      "sha256": "b3a75ee9f66f8fba592e90330964a8d0d897dc641b839fc2f7a902ec18baae08",
       "source": {
-        "filename": "zeyrek-0.1.3-py2.py3-none-any.whl",
-        "kind": "prebuilt-wheel",
-        "sha256": "23649bb49322a52d1e94959029b047fa4037bc540762819feb1096aa976b25b5",
-        "url": "https://files.pythonhosted.org/packages/7f/5b/76970fab035d2e2649ba06af037c394b9690d0e07a8faf53817ccccb3951/zeyrek-0.1.3-py2.py3-none-any.whl"
+        "filename": "zeyrek-1.1.0-py3-none-any.whl",
+        "kind": "repacked-wheel",
+        "sha256": "ebd78a86102da0b71cf4ed0bb671ccda38099a251106151db09ae5790bb2cbfd",
+        "url": "https://files.pythonhosted.org/packages/54/ca/1d1d906d8846d2330bfb4933592f41de154fcc2a9ccea53016b95638c6f5/zeyrek-1.1.0-py3-none-any.whl"
       },
-      "version": "0.1.3"
+      "version": "1.1.0"
     },
     {
       "abi": "x86_64",
@@ -1147,7 +1087,7 @@
       "license": "BSD-3-Clause AND IJG AND Zlib",
       "package": "chaquopy-libjpeg",
       "path": "x86_64/chaquopy_libjpeg-1.5.3-3-py3-none-android_26_x86_64.whl",
-      "sha256": "fc790fafc4ce9e089de2ecfee948c0b3d810266a2a4db867274522d68e04396f",
+      "sha256": "d50c400a7933a5a51c3017b3a82b4814739093fb9909f615fed0f92f729a4753",
       "source": {
         "filename": "libjpeg-turbo-1.5.3.tar.gz",
         "kind": "runtime-source",
@@ -1248,18 +1188,18 @@
     },
     {
       "abi": "x86_64",
-      "filename": "kiwipiepy-0.23.2-0-cp312-cp312-android_26_x86_64.whl",
-      "license": "LGPL-3.0-or-later AND BSD-2-Clause AND Apache-2.0 AND MIT AND MPL-2.0",
+      "filename": "kiwipiepy-0.26.0-0-cp312-cp312-android_26_x86_64.whl",
+      "license": "Apache-2.0 AND BSD-2-Clause AND MIT AND MPL-2.0",
       "package": "kiwipiepy",
-      "path": "x86_64/kiwipiepy-0.23.2-0-cp312-cp312-android_26_x86_64.whl",
-      "sha256": "9f7463f719e4babc1fe7ef76b5e80b4ddcd5a9c4435c0c39b1db33702295e8ae",
+      "path": "x86_64/kiwipiepy-0.26.0-0-cp312-cp312-android_26_x86_64.whl",
+      "sha256": "947b427c713a44f1adf8fff34471da9dc16e97418df54dd2c7d6739114eeb3fc",
       "source": {
-        "filename": "kiwipiepy-0.23.2.tar.gz",
+        "filename": "kiwipiepy-0.26.0.tar.gz",
         "kind": "runtime-source",
-        "sha256": "632d627531ceaf4b55bd5c01d50eebdae0253c79c2c8a3f682f2e68492f36198",
-        "url": "https://files.pythonhosted.org/packages/c6/3f/b317dfd0085341a8e2b24fa8eddd7e709b07a91e6bcf20b8d8952ca26a03/kiwipiepy-0.23.2.tar.gz"
+        "sha256": "aaf041ce151173b3414bc6669f0561a5e42006e3e07c2f4247049fe7bfc372dc",
+        "url": "https://files.pythonhosted.org/packages/4b/7a/5d4096dd5a9bb25a5e33a80828e5315331caab4024e39fe0409f75d50479/kiwipiepy-0.26.0.tar.gz"
       },
-      "version": "0.23.2"
+      "version": "0.26.0"
     },
     {
       "abi": "x86_64",
@@ -1395,21 +1335,6 @@
         "url": "https://files.pythonhosted.org/packages/af/f9/8a06bea35ef8daf588f707784c973a7046e0034c8d8cfb08828eeffb8b75/pydantic_core-2.46.5.tar.gz"
       },
       "version": "2.46.5"
-    },
-    {
-      "abi": "x86_64",
-      "filename": "regex-2026.9.10-0-cp312-cp312-android_26_x86_64.whl",
-      "license": "Apache-2.0 AND CNRI-Python",
-      "package": "regex",
-      "path": "x86_64/regex-2026.9.10-0-cp312-cp312-android_26_x86_64.whl",
-      "sha256": "f2b6ee5a273e6c55761192544ff8e941062bb270ffe3b9e1e89690a9e07a4444",
-      "source": {
-        "filename": "regex-2026.9.10.tar.gz",
-        "kind": "runtime-source",
-        "sha256": "1e321e2c84f0e52c457f5ea5944f796d6e8e09cb99738ea98dcc1bfe402a128d",
-        "url": "https://files.pythonhosted.org/packages/b9/5c/f403115361de25809e8f785686ec7096e30fef73be9ae35aa51da4e80abb/regex-2026.9.10.tar.gz"
-      },
-      "version": "2026.9.10"
     },
     {
       "abi": "x86_64",
