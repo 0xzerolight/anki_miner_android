@@ -704,6 +704,25 @@ def test_a_japanese_run_makes_no_card_of_a_name_before_a_name_suffix(
     assert mined in fronts
 
 
+@pytest.mark.parametrize(("max_unknown", "mined"), [(1, set()), (2, {"表", "出る"}), (3, {"表", "出る"})])
+def test_a_line_with_two_unknown_words_cards_both_from_i_plus_two(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, max_unknown: int, mined: set[str]
+) -> None:
+    _runtime_lane()
+
+    words, backend = _recorded_japanese_run(
+        monkeypatch,
+        tmp_path,
+        "episode.srt",
+        _srt("表へ出ろ"),
+        use_i_plus_one_filter=True,
+        sentence_rule_max_unknown=max_unknown,
+    )
+
+    assert backend.missing == []
+    assert {word.mined_form for word in words} == mined
+
+
 def test_a_line_expanded_sentence_keeps_the_parsers_corrected_furigana(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

@@ -395,7 +395,9 @@ def test_wave_b_fields_are_exposed_and_the_exposed_set_is_pinned() -> None:
     # Plus three of desktop 3.14.0's Japanese Word Filters (_DESKTOP_3_14_FIELDS).
     assert set(_DESKTOP_3_14_FIELDS) <= exposed
     assert "mine_person_names" not in exposed
-    assert len(exposed) == 63
+    # Plus desktop 3.15.0's i+N of the sentence rule.
+    assert "sentence_rule_max_unknown" in exposed
+    assert len(exposed) == 64
     assert exposed <= {field.name for field in fields(AnkiMinerConfig)}
 
 
@@ -465,6 +467,20 @@ def test_desktop_3_14_fields_reach_the_engine_config(tmp_path: Path) -> None:
     mapped = map_config_settings({**_NOTE_TYPE, **_DESKTOP_3_14_FIELDS}, _paths(tmp_path))
 
     assert {name: getattr(mapped.engine_config, name) for name in _DESKTOP_3_14_FIELDS} == _DESKTOP_3_14_FIELDS
+
+
+@pytest.mark.parametrize("max_unknown", [1, 2, 3])
+def test_the_sentence_rules_unknown_word_limit_reaches_the_engine_config(tmp_path: Path, max_unknown: int) -> None:
+    mapped = map_config_settings({**_NOTE_TYPE, "sentence_rule_max_unknown": max_unknown}, _paths(tmp_path))
+
+    assert mapped.engine_config.sentence_rule_max_unknown == max_unknown
+
+
+@pytest.mark.parametrize("max_unknown", [0, 4, True, 1.5, "2"])
+def test_a_sentence_rule_limit_the_engine_would_clamp_is_rejected(tmp_path: Path, max_unknown: object) -> None:
+    with pytest.raises(BridgeProtocolError) as caught:
+        map_config_settings({**_NOTE_TYPE, "sentence_rule_max_unknown": max_unknown}, _paths(tmp_path))
+    assert caught.value.code == "invalid_config_field"
 
 
 def test_wave_b_fields_reach_the_engine_config(tmp_path: Path) -> None:
