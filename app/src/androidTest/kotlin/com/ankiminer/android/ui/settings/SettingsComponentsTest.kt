@@ -509,6 +509,29 @@ class SettingsComponentsTest {
         assertEquals(1, layouts.single().lineCount)
     }
 
+    /** Spanish for "Default card type", which wrapped and printed over the line above. */
+    @Test
+    fun dropdownLabelStaysOnOneLineAtDoubleFontScale() {
+        val label = "Tipo de tarjeta predeterminado"
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity, 2f)) {
+                AnkiMinerTheme {
+                    Box(Modifier.requiredWidth(320.dp)) {
+                        SettingsDropdown(
+                            label = label,
+                            options = listOf("" to "No asignado"),
+                            selected = "",
+                            onSelect = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        assertEquals(1, textLayout(label).lineCount)
+    }
+
     @Test
     fun aFloatingFieldLabelStaysBelowTheLineAboveIt() {
         composeRule.setContent {
