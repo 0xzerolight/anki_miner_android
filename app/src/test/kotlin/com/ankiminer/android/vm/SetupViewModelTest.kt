@@ -1932,8 +1932,8 @@ class SetupViewModelTest {
     @Test
     fun `a word list pick never displaces another import already queued for dispatch`() =
         runTest(mainDispatcherRule.dispatcher) {
-            // One pending slot: the pitch pick is confirmed work waiting on startup, and a
-            // word-list result is the only one that can arrive without its own picker gate.
+            // One pending slot: the pitch pick is confirmed work waiting on startup, and this
+            // word-list result arrives without a reservation of its own.
             val resources = FakeResourceManager()
             val model =
                 viewModel(
@@ -1977,7 +1977,7 @@ class SetupViewModelTest {
             advanceUntilIdle()
             assertEquals(emptyList<Pair<String, WordListKind>>(), resources.wordListImports)
 
-            // Both launchers stay live while a pick is queued, so the whitelist one can arrive here.
+            // A result without a reservation: the launch itself is refused while a pick is queued.
             model.importWordList("content://whitelist.txt", WordListKind.WHITELIST)
             resources.setStartupReadiness(ResourceStartupReadiness.READY)
             advanceUntilIdle()

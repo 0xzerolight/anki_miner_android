@@ -243,6 +243,50 @@ class SetupResourceImportTest {
             )
         }
 
+    @Test
+    fun `a word-list picker cannot open while an earlier pick is still being prepared`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val resources = ImportResources().apply { preflightGate = CompletableDeferred() }
+            val model = viewModel(resources)
+            advanceUntilIdle()
+            assertTrue(model.beginCustomDictionaryPicker())
+            model.onCustomDictionaryPicked("content://test/dictionary.zip")
+            advanceUntilIdle()
+
+            // No operation runs yet, so the button is still enabled.
+            assertFalse(model.uiState.value.busy)
+            assertFalse(model.beginWordListPicker(WordListKind.BLACKLIST))
+
+            requireNotNull(resources.preflightGate).complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf("content://test/dictionary.zip"), resources.customDictionaryImports)
+            assertTrue(model.beginWordListPicker(WordListKind.BLACKLIST))
+        }
+
+    @Test
+    fun `an open word-list picker holds the slot until its result`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val resources = ImportResources()
+            val model = viewModel(resources)
+            advanceUntilIdle()
+
+            assertTrue(model.beginWordListPicker(WordListKind.WHITELIST))
+            assertFalse(model.beginFrequencyPicker())
+            assertFalse(model.beginWordListPicker(WordListKind.BLACKLIST))
+
+            // Cancelled: nothing is imported and the slot is free again.
+            model.importWordList(null, WordListKind.WHITELIST)
+            advanceUntilIdle()
+            assertTrue(resources.wordListImports.isEmpty())
+
+            assertTrue(model.beginWordListPicker(WordListKind.WHITELIST))
+            model.importWordList("content://test/whitelist.txt", WordListKind.WHITELIST)
+            advanceUntilIdle()
+            assertEquals(listOf(WordListKind.WHITELIST), resources.wordListImports)
+            assertTrue(model.beginFrequencyPicker())
+        }
+
     /** What onSaveInstanceState captured, handed to the next process's ViewModel. */
     private fun SavedStateHandle.processDeathCopy(): SavedStateHandle =
         SavedStateHandle(keys().associateWith { get<Any?>(it) })
@@ -326,6 +370,7 @@ class SetupResourceImportTest {
         var retainFailure: Throwable? = null
         var preflightGate: CompletableDeferred<Unit>? = null
         val customDictionaryPreflights = mutableListOf<String>()
+        val customDictionaryImports = mutableListOf<String>()
         val frequencyImports = mutableListOf<Triple<String, String, Boolean>>()
         val pitchImports = mutableListOf<Triple<String, String, Boolean>>()
         val wordListRemovals = mutableListOf<WordListKind>()
@@ -347,6 +392,10 @@ class SetupResourceImportTest {
             customDictionaryPreflights += uri
             preflightGate?.await()
             return "custom-dictionary"
+        }
+
+        override suspend fun importCustomDictionary(uri: String, slotId: String, replace: Boolean) {
+            customDictionaryImports += uri
         }
 
         override suspend fun importFrequencySource(
