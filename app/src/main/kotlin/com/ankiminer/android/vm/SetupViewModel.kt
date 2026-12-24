@@ -1648,17 +1648,27 @@ internal class SetupViewModel(
         if (beginKnownWordsPicker()) onKnownWordsPicked(uri)
     }
 
+    fun beginWordListPicker(kind: WordListKind): Boolean {
+        return reservePendingPicker(
+            PendingResourcePicker(kind = ResourcePickerKind.WORD_LIST, wordListKind = kind),
+        )
+    }
+
     /**
      * The SAF result, not a picker launch: a recreated ViewModel is still recovering when it
      * arrives, so this holds the pick like every other import instead of dropping it on [busy].
+     * A null [uri] is a cancelled picker, which only frees the slot [beginWordListPicker] took.
      *
-     * Word lists are the only kind reaching the single pending slot without a `begin…Picker`
-     * gate, so this is also the only entry point that can meet a queued pick. That one is already
+     * A result whose reservation did not survive can meet a pick queued since. That one is already
      * confirmed work waiting on [resumePendingPicker]; it wins — including a queued pick for the
-     * other list, which the whitelist and blacklist launchers can otherwise displace. Only a
-     * repeat pick for the same list gets through, because that replaces its own slot.
+     * other list. Only a repeat pick for the same list gets through, because that replaces its own
+     * slot.
      */
-    fun importWordList(uri: String, kind: WordListKind) {
+    fun importWordList(uri: String?, kind: WordListKind) {
+        if (uri == null) {
+            discardPendingResourceImport(ResourcePickerKind.WORD_LIST)
+            return
+        }
         setWordListTarget(kind)
         val queued =
             pendingPicker?.takeIf {
@@ -1816,10 +1826,13 @@ internal class SetupViewModel(
                     -> searchKnownWords()
                 }
             // A failed removal records RETRY; a failed import records CHOOSE_ANOTHER, whose picker
-            // only the composable can open. The persisted target names the list.
+            // only the composable can open. The removal recorded its list and language; a pick or a
+            // switch since then must not redirect it to another list.
             ResourceFailureOrigin.WORD_LIST ->
                 if (failure.retry.action == ResourceFailureAction.RETRY) {
-                    viewModelScope.launch { resources.removeWordList(currentLocal().wordListTarget) }
+                    val kind = failure.retry.wordListKind ?: return
+                    val language = failure.retry.targetId ?: return
+                    viewModelScope.launch { resources.removeWordList(kind, language) }
                 }
             // Both offer a file picker instead, which only the composable can open.
             ResourceFailureOrigin.CUSTOM_DICTIONARY,

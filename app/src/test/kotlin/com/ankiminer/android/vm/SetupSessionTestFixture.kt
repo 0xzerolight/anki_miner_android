@@ -127,6 +127,8 @@ internal class SessionResourceManager(
 
     override suspend fun removeWordList(kind: WordListKind) = Unit
 
+    override suspend fun removeWordList(kind: WordListKind, language: String) = Unit
+
     override fun wordListPath(kind: WordListKind, language: String): String? = wordListPaths(kind, language)
 
     override suspend fun previewKnownWords(uri: String, fileKind: ResourceImportFileKind) = Unit

@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
             runtimeWorkState = app.runtimeWorkState,
             dictionaryUpdateActions = app.dictionaryUpdateCoordinator,
             mediaWorkersDefault = MediaWorkers.device(),
+            refreshExternalReadiness = app::refreshExternalReadiness,
         )
     }
     private val readingViewModelFactory by lazy {

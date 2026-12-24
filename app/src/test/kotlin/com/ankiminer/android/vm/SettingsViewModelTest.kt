@@ -2006,6 +2006,8 @@ class SettingsViewModelTest {
 
         override suspend fun removeWordList(kind: WordListKind) = Unit
 
+        override suspend fun removeWordList(kind: WordListKind, language: String) = Unit
+
         override fun wordListPath(kind: WordListKind, language: String): String? = null
 
         override suspend fun previewKnownWords(uri: String, fileKind: ResourceImportFileKind) = Unit

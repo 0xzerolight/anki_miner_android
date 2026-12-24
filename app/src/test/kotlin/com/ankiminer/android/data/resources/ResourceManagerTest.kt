@@ -2638,6 +2638,51 @@ class ResourceManagerTest {
         }
 
     @Test
+    fun retryingAFailedWordListRemovalAfterASwitchLeavesTheNewLanguagesListAlone() =
+        runTest {
+            var language = "he"
+            var failSync = false
+            val harness =
+                Harness(
+                    sourceLabel = "word-list file",
+                    activeLanguage = { language },
+                    resourceDirectorySync = { if (failSync) throw IOException("injected sync failure") },
+                )
+            harness.stager.sourceText = "שלום\n"
+            harness.manager.importWordList(INPUT_URI, WordListKind.WHITELIST)
+            language = JAPANESE
+            harness.manager.refreshLanguage()
+            harness.stager.sourceText = "食べる\n"
+            harness.manager.importWordList(INPUT_URI, WordListKind.WHITELIST)
+
+            failSync = true
+            harness.manager.removeWordList(WordListKind.WHITELIST)
+            failSync = false
+
+            val retry = requireNotNull(harness.manager.state.value.failure).retry
+            assertEquals(
+                ResourceFailureRetry(
+                    ResourceFailureAction.RETRY,
+                    targetId = JAPANESE,
+                    wordListKind = WordListKind.WHITELIST,
+                ),
+                retry,
+            )
+
+            language = "he"
+            harness.manager.refreshLanguage()
+            harness.manager.removeWordList(
+                requireNotNull(retry.wordListKind),
+                requireNotNull(retry.targetId),
+            )
+
+            assertNull(harness.manager.state.value.failure)
+            assertNull(harness.manager.wordListPath(WordListKind.WHITELIST, JAPANESE))
+            assertNotNull(harness.manager.wordListPath(WordListKind.WHITELIST, "he"))
+            assertEquals(1, harness.manager.state.value.wordList(WordListKind.WHITELIST)?.entryCount)
+        }
+
+    @Test
     fun aNonJapaneseWordListIsTranscodedThroughTheBridgeBeforeItIsCounted() =
         runTest {
             val harness = Harness(sourceLabel = "word-list file", activeLanguage = { "zh" })
