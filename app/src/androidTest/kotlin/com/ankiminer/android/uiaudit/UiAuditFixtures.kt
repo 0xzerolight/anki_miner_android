@@ -70,6 +70,7 @@ import com.ankiminer.android.ui.reading.ReadingDocumentSlotState
 import com.ankiminer.android.ui.reading.ReadingMiningCommandError
 import com.ankiminer.android.ui.reading.ReadingMiningUiState
 import com.ankiminer.android.ui.reading.ReadingSourceKindUi
+import com.ankiminer.android.ui.reading.ReadingSourceMode
 import com.ankiminer.android.ui.settings.AnkiTargetCard
 import com.ankiminer.android.ui.settings.BooleanSetting
 import com.ankiminer.android.ui.settings.DictionaryLookupCard
@@ -362,6 +363,12 @@ internal fun readingUndoFailedAuditState(): ReadingMiningUiState =
     readingAuditState(MiningAuditState.RESULTS).copy(
         undoAvailable = true,
         commandError = ReadingMiningCommandError.UNDO_WORDS,
+    )
+
+internal fun readingPastedTextAuditState(): ReadingMiningUiState =
+    ReadingMiningUiState(
+        sourceMode = ReadingSourceMode.PASTED_TEXT,
+        pastedText = "夜明け前の空は美しい。懐かしい景色を思い出す。",
     )
 
 internal fun setupAuditState(): SetupUiState {

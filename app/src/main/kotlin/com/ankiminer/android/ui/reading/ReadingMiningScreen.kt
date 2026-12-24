@@ -539,7 +539,7 @@ private fun LazyListScope.setupItems(
                                 modifier = Modifier.testTag(ReadingMiningTestTags.CLEAR_PASTED_TEXT),
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_remove),
+                                    painter = painterResource(R.drawable.ic_clear),
                                     contentDescription =
                                         stringResource(R.string.reading_paste_clear),
                                 )

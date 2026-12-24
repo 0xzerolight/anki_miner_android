@@ -147,6 +147,13 @@ class UiAuditScreenshotTest {
                 listOf(
                     CaptureTarget(
                         screen = "reading",
+                        state = "pasted-text",
+                        destination = AnkiMinerDestination.READING,
+                    ) {
+                        AuditReadingMiningScreen(readingPastedTextAuditState())
+                    },
+                    CaptureTarget(
+                        screen = "reading",
                         state = "undo-failed",
                         destination = AnkiMinerDestination.READING,
                     ) {
