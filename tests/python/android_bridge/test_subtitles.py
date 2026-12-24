@@ -36,6 +36,8 @@ def _install_subtitle_parser(
     except ModuleNotFoundError:
         pysubs2 = ModuleType("pysubs2")
         formats = ModuleType("pysubs2.formats")
+        exceptions = ModuleType("pysubs2.exceptions")
+        exceptions.__dict__["FormatAutodetectionError"] = type("FormatAutodetectionError", (Exception,), {})
 
         def autodetect_format(fragment: str) -> str:
             if "http://www.w3.org/ns/ttml" in fragment:
@@ -55,6 +57,7 @@ def _install_subtitle_parser(
         pysubs2.__dict__["formats"] = formats
         monkeypatch.setitem(sys.modules, "pysubs2", pysubs2)
         monkeypatch.setitem(sys.modules, "pysubs2.formats", formats)
+        monkeypatch.setitem(sys.modules, "pysubs2.exceptions", exceptions)
         # The real module subclasses pysubs2's FormatBase, which this lane lacks.
         lrc_format = ModuleType("anki_miner.services.lrc_format")
         lrc_format.__dict__["register_lrc_format"] = lambda: None
@@ -526,6 +529,33 @@ def test_cue_preflight_names_a_utf16_subtitle_through_the_engine_detector(
     encoding = subtitles._preflight_cue_budgets(sub)
 
     assert sub.read_bytes().decode(encoding).lstrip("\ufeff") == SRT
+
+
+def test_cues_of_a_bom_prefixed_webvtt_with_hourless_times(
+    tmp_path: Path,
+    initialized_bridge_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for module in ("pysubs2", "charset_normalizer", "requests"):
+        pytest.importorskip(module, reason="runtime dependency lane")
+    del initialized_bridge_home
+    from android_bridge import subtitles
+    from anki_miner.services.subtitle_parser import SubtitleParserService
+
+    # The real parser; raw cue parsing never uses the tagger.
+    monkeypatch.setattr(subtitles, "_build_parser", lambda config: SubtitleParserService(config, defer_tagger=True))
+    sub = tmp_path / "ep.vtt"
+    sub.write_text("WEBVTT\n\n00:01.000 --> 00:02.500\nこんにちは\n", encoding="utf-8-sig")
+
+    result = dispatch_json(
+        {
+            "type": "subtitle.cues",
+            "payload": {"runId": None, "subtitlePath": str(sub)},
+        }
+    )
+
+    assert result["type"] == "subtitle.cues.result", result
+    assert result["payload"]["cues"] == [{"start": 1.0, "end": 2.5, "text": "こんにちは"}]
 
 
 def test_cues_oversized_text_too_large(

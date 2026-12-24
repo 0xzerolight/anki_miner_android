@@ -57,12 +57,20 @@ def _detect_cue_format(path: Path, encoding: str) -> str:
     with path.open("r", encoding=encoding) as subtitle:
         fragment = subtitle.read(10_000)
     from anki_miner.services.lrc_format import register_lrc_format
+    from pysubs2.exceptions import FormatAutodetectionError
     from pysubs2.formats import autodetect_format
 
     # pysubs2 knows .lrc only once this runs, and the preflight can be the first
     # engine subtitle code a process runs.
     register_lrc_format()
-    cue_format = autodetect_format(fragment)
+    try:
+        cue_format = autodetect_format(fragment)
+    except FormatAutodetectionError:
+        # A UTF-8 BOM hides WEBVTT from the sniffer; the engine's _load_subs
+        # goes by the extension then, so the cue view does too.
+        if path.suffix.lower() != ".vtt":
+            raise
+        cue_format = "vtt"
     if cue_format not in {"ass", "lrc", "srt", "ssa", "vtt"}:
         raise ValueError(f"Unsupported subtitle content format: {cue_format}")
     return cue_format
