@@ -62,6 +62,7 @@ import com.ankiminer.android.data.settings.AppSettings
 import com.ankiminer.android.data.settings.CardType
 import com.ankiminer.android.data.settings.EngineDefaults
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
+import com.ankiminer.android.ui.theme.SupportingText
 import com.ankiminer.android.ui.theme.ThemePalettes
 import com.ankiminer.android.vm.PendingResourceDelete
 import com.ankiminer.android.vm.SettingsDraft
@@ -506,6 +507,25 @@ class SettingsComponentsTest {
             .action
             ?.invoke(layouts)
         assertEquals(1, layouts.single().lineCount)
+    }
+
+    @Test
+    fun aFloatingFieldLabelStaysBelowTheLineAboveIt() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity, 2f)) {
+                AnkiMinerTheme {
+                    Column(Modifier.requiredWidth(320.dp)) {
+                        SupportingText("96 kbps is plenty for speech.")
+                        SettingTextField(value = "0.3", onChange = {}, label = "Audio padding")
+                    }
+                }
+            }
+        }
+
+        fun boundsOf(text: String) =
+            composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(boundsOf("Audio padding").top >= boundsOf("96 kbps is plenty for speech.").bottom)
     }
 
     /** A validation error wraps to several lines; Retry keeps its own width and the error palette. */
