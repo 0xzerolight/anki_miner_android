@@ -747,7 +747,7 @@ private fun MiningResultSummary(
                         enabled = undo.enabled,
                         modifier = Modifier.testTag(undo.testTag),
                     ) {
-                        Text(stringResource(R.string.undo_mining_run, undo.noteCount))
+                        Text(pluralStringResource(R.plurals.undo_mining_run, undo.noteCount, undo.noteCount))
                     }
                 }
             } else {
@@ -777,7 +777,7 @@ private fun MiningResultSummary(
         }
         undo?.undoneNoteCount?.let { deleted ->
             Text(
-                text = stringResource(R.string.undo_done, deleted),
+                text = pluralStringResource(R.plurals.undo_done, deleted, deleted),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -825,7 +825,7 @@ internal fun MiningUndoConfirmationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.undo_confirm_title)) },
-        text = { Text(stringResource(R.string.undo_confirm_message, noteCount)) },
+        text = { Text(pluralStringResource(R.plurals.undo_confirm_message, noteCount, noteCount)) },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
