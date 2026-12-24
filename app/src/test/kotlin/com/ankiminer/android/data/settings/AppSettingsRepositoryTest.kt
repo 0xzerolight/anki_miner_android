@@ -589,7 +589,7 @@ class AppSettingsRepositoryTest {
                 DataStoreAppSettingsRepository.migratePreferences(preferencesOf()),
             )
 
-        assertEquals(AppSettings(), settings)
+        assertEquals(AppSettings(theme = ThemeMode.DARK), settings)
     }
 
     @Test
@@ -1309,18 +1309,22 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
-    fun `a fresh store follows the system theme and a stored choice survives`() {
-        assertEquals(
-            ThemeMode.SYSTEM,
-            DataStoreAppSettingsRepository.decodePreferences(preferencesOf()).theme,
-        )
-        // Existing users keep their look: every save writes theme_mode.
-        assertEquals(
-            ThemeMode.DARK,
-            DataStoreAppSettingsRepository.decodePreferences(
-                preferencesOf(stringPreferencesKey("theme_mode") to "dark"),
-            ).theme,
-        )
+    fun `a fresh store starts dark, an older store with no theme follows the device, a choice survives`() {
+        fun themeAfterMigration(store: Preferences): ThemeMode {
+            val migrated = DataStoreAppSettingsRepository.migratePreferences(store)
+            // A second launch must not turn an unset theme dark.
+            assertEquals(migrated.asMap(), DataStoreAppSettingsRepository.migratePreferences(migrated).asMap())
+            return DataStoreAppSettingsRepository.decodePreferences(migrated).theme
+        }
+        val schema = intPreferencesKey("settings_schema_version")
+        val theme = stringPreferencesKey("theme_mode")
+
+        assertEquals(ThemeMode.DARK, themeAfterMigration(preferencesOf()))
+        assertEquals(ThemeMode.SYSTEM, themeAfterMigration(preferencesOf(schema to 4)))
+        assertEquals(ThemeMode.SYSTEM, themeAfterMigration(preferencesOf(schema to 1)))
+        ThemeMode.entries.forEach { mode ->
+            assertEquals(mode, themeAfterMigration(preferencesOf(schema to 4, theme to mode.wireValue)))
+        }
     }
 
     private object SimulatedInterruption : RuntimeException()

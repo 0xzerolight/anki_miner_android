@@ -179,6 +179,9 @@ class DataStoreAppSettingsRepository internal constructor(
                         if (freshStore) FRESH_WORDSET_POLICY else PRESERVED_WORDSET_POLICY
                     candidate -= Keys.legacyExcludedWordsets
                 }
+                // A new install opens dark. An older store with no choice keeps following the device,
+                // which is how the decoder reads an absent key.
+                if (freshStore) candidate[Keys.themeMode] = ThemeMode.DARK.wireValue
                 if (foldSentenceLength) foldSentenceLengthToggle(preferences, candidate)
                 if (keepLegacyDefaults) keepLegacyEngineDefaults(decoded.settings, preferences, candidate)
                 if (decoded.schemaVersion == null || decoded.schemaVersion < CURRENT_SCHEMA_VERSION) {

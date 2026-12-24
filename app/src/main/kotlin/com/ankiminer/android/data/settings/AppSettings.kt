@@ -79,6 +79,7 @@ data class ResourceChainSelection(
 data class AppSettings(
     /** The onboarding wizard was offered once and completed or skipped. */
     val setupWizardSeen: Boolean = false,
+    /** An absent key follows the device; a fresh store gets [ThemeMode.DARK] written at migration. */
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** Palette keys from the generated theme table; see `ui/theme/ThemePalette.kt`. */
     val lightThemeKey: String = "light",
