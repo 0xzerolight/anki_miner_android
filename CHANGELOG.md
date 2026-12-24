@@ -19,7 +19,8 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 - **A new install opens on the Dark theme.** It used to follow the device's light or dark setting. An existing install keeps its look; Settings -> UI -> Theme mode changes it.
 - **Layout and readability pass over every screen,** from a review of 156 screenshots in both themes at three text sizes.
   - Video, Audio and curation: Retry on the preview-failure panel is readable in the Light theme; the pinned curation header and the clip trim slider keep their width on narrow phones and at large text; the subtitle offset label is no longer cut; the timing overlay marks the selected line; source rows, candidate rows and the Choose and Replace buttons line up.
-  - Reading: a failed Undo shows its error above Mine instead of off screen; a search or filter with no match says so; the paste field clears with an X.
+  - All three mining tabs: a failed Undo shows its error above Mine instead of off screen; a curation search or filter with no match says so.
+  - Reading: the paste field clears with an X.
   - Settings: the dictionary panel's Remove button, the "settings not saved" banner's Retry, checkbox labels, resource warnings and dropdown labels no longer get cut or overlap at large text; field labels no longer collide with the text above them; collapsible headers show an open/close mark; the Language page's download note lines up; the Diagnostics and UI pages use the same text styles as the rest.
   - Setup and navigation: the readiness notice scrolls; the wizard says why a language download failed; the readiness screen's main action looks like one in the Light theme; the Running and Review badge no longer covers its tab icon; long app bar titles wrap; the wizard progress bar is visible in the Light theme; the notices page has one heading level per document.
 
