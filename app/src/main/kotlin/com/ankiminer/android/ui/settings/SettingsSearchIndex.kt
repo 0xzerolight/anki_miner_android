@@ -490,7 +490,7 @@ internal val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> =
             SettingsCategory.SENTENCES,
             "sentence-options",
             R.string.settings_sentence_rule,
-            keywords = listOf("dedup", "deduplicate", "i+1", "one card per sentence"),
+            keywords = listOf("dedup", "deduplicate", "i+1", "i+2", "i+3", "one card per sentence"),
         ),
         entry(
             "sentences.pick_best_sentence",

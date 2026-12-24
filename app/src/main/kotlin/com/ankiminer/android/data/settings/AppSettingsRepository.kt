@@ -325,6 +325,7 @@ class DataStoreAppSettingsRepository internal constructor(
                 candidate.setOrRemove(Keys.boldTarget, value.boldTargetInSentence)
                 candidate.setOrRemove(Keys.deduplicateSentences, value.deduplicateSentences)
                 candidate.setOrRemove(Keys.useIPlusOne, value.useIPlusOneFilter)
+                candidate.setOrRemove(Keys.sentenceRuleMaxUnknown, value.sentenceRuleMaxUnknown)
                 candidate.setOrRemove(Keys.maxSentenceDuration, value.maxSentenceDurationSeconds)
                 candidate.setOrRemove(Keys.maxSentenceCharacters, value.maxSentenceCharacters)
                 candidate.setOrRemove(Keys.readingMinimumOccurrence, value.readingMinimumOccurrence)
@@ -563,6 +564,10 @@ class DataStoreAppSettingsRepository internal constructor(
                     // default is never consulted on this path.
                     deduplicateSentences = decoder.read(Keys.deduplicateSentences, false, { it }),
                     useIPlusOneFilter = decoder.read(Keys.useIPlusOne, null, { it }),
+                    sentenceRuleMaxUnknown =
+                        decoder.validated(Keys.sentenceRuleMaxUnknown) {
+                            AppSettings(sentenceRuleMaxUnknown = it)
+                        },
                     maxSentenceDurationSeconds =
                         decoder.validated(Keys.maxSentenceDuration) {
                             AppSettings(maxSentenceDurationSeconds = it)
@@ -801,6 +806,7 @@ class DataStoreAppSettingsRepository internal constructor(
             val boldTarget = register(booleanPreferencesKey("bold_target"))
             val deduplicateSentences = register(booleanPreferencesKey("deduplicate_sentences"))
             val useIPlusOne = register(booleanPreferencesKey("use_i_plus_one"))
+            val sentenceRuleMaxUnknown = register(intPreferencesKey("sentence_rule_max_unknown"))
             // Folded into the two caps by the schema 3 migration; never written again.
             val legacyUseSentenceLength = booleanPreferencesKey("use_sentence_length")
             val maxSentenceDuration = register(doublePreferencesKey("max_sentence_duration_seconds"))

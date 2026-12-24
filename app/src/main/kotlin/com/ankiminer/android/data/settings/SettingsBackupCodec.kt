@@ -94,6 +94,10 @@ internal object SettingsBackupCodec {
     /** The retired toggle older formats carry; see [foldSentenceLengthToggle]. */
     private const val LEGACY_SENTENCE_LENGTH_KEY = "use_sentence_length"
 
+    /** The sentence rule's i+N switch and its N; see the fold in [applyTo]. */
+    private const val USE_I_PLUS_ONE_KEY = "use_i_plus_one"
+    private const val SENTENCE_RULE_MAX_UNKNOWN_KEY = "sentence_rule_max_unknown"
+
     /**
      * Keys an older app wrote whose setting no longer exists, skipped without an ignored-keys
      * notice: the user can do nothing about them. Desktop v3.8.0 removed the Jisho fallback.
@@ -131,7 +135,7 @@ internal object SettingsBackupCodec {
             "exclude_katakana_only",
             "bold_target",
             "deduplicate_sentences",
-            "use_i_plus_one",
+            USE_I_PLUS_ONE_KEY,
             "reading_tts_enabled",
             "auto_update_dictionaries",
             "frequency_keep_unranked",
@@ -161,6 +165,7 @@ internal object SettingsBackupCodec {
             "screenshot_animated_fps",
             "screenshot_animated_height",
             "audio_bitrate_kbps",
+            SENTENCE_RULE_MAX_UNKNOWN_KEY,
             "max_sentence_characters",
             "reading_minimum_occurrence",
             "max_frequency_rank",
@@ -384,6 +389,13 @@ internal object SettingsBackupCodec {
             } else {
                 emptySet()
             }
+        // A file that sets the i+N switch without its N was written when i+1 was the only one, so
+        // it restores as i+1 and never takes this device's N.
+        val iPlusOne = effectiveValues[USE_I_PLUS_ONE_KEY]
+        val maxUnknownAdded =
+            iPlusOne != null &&
+                iPlusOne !== RejectedValue &&
+                effectiveValues.putIfAbsent(SENTENCE_RULE_MAX_UNKNOWN_KEY, ClearedValue) == null
         val rejectedNames =
             effectiveValues.keys
                 .filterTo(linkedSetOf()) { name -> effectiveValues.getValue(name) === RejectedValue }
@@ -409,7 +421,8 @@ internal object SettingsBackupCodec {
                     // The keys the file predates were set for it, not loaded from it.
                     appliedCount =
                         effectiveValues.size - rejectedKeys.size - legacyAdded.count { it !in rejectedNames } -
-                            (if (languageAdded && MINING_LANGUAGE_KEY !in rejectedNames) 1 else 0),
+                            (if (languageAdded && MINING_LANGUAGE_KEY !in rejectedNames) 1 else 0) -
+                            (if (maxUnknownAdded && SENTENCE_RULE_MAX_UNKNOWN_KEY !in rejectedNames) 1 else 0),
                     ignoredKeys = ignoredKeys,
                     rejectedKeys = rejectedKeys,
                     unknownLanguage = requestedLanguage?.takeIf { it != settings.language },

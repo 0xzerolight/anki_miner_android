@@ -460,6 +460,8 @@ class AppSettingsTest {
             EngineSettingsSnapshotMapper.map(
                 rawSettings =
                     AppSettings(
+                        useIPlusOneFilter = true,
+                        sentenceRuleMaxUnknown = 3,
                         readingMinimumOccurrence = 2,
                         maxFrequencyRank = 15_000,
                         pitchCategoryFormat = PitchCategoryFormat.ROMAJI,
@@ -491,6 +493,8 @@ class AppSettingsTest {
                 availableWordsetIds = listOf("given-names", "place-names"),
             )
 
+        assertEquals(BridgeJsonValue.Bool(true), snapshot.settings["use_i_plus_one_filter"])
+        assertEquals(BridgeJsonValue.Integer(3), snapshot.settings["sentence_rule_max_unknown"])
         assertEquals(BridgeJsonValue.Integer(2), snapshot.settings["reading_min_occurrence"])
         assertEquals(BridgeJsonValue.Integer(15_000), snapshot.settings["max_frequency_rank"])
         assertEquals(BridgeJsonValue.Text("romaji"), snapshot.settings["pitch_category_format"])

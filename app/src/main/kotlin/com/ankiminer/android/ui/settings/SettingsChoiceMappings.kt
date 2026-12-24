@@ -72,22 +72,30 @@ internal enum class HangulFilter(
 }
 
 /**
- * Desktop's Sentence Rule combo (`_SENTENCE_RULE_VALUES`). i+1 already overrides dedup in the
- * engine, so a stored pair with both on shows i+1 and mines exactly as i+1 alone.
+ * Desktop's Sentence Rule combo (`_SENTENCE_RULE_VALUES`). i+N already overrides dedup in the
+ * engine, so a stored pair with both on shows its i+N and mines exactly as i+N alone.
  */
-internal enum class SentenceRule(val deduplicate: Boolean, val iPlusOne: Boolean) {
-    ALL(false, false),
-    ONE_PER_SENTENCE(true, false),
-    I_PLUS_ONE(false, true),
+internal enum class SentenceRule(val deduplicate: Boolean, val iPlusOne: Boolean, val maxUnknown: Int) {
+    ALL(false, false, 1),
+    ONE_PER_SENTENCE(true, false, 1),
+    I_PLUS_ONE(false, true, 1),
+    I_PLUS_TWO(false, true, 2),
+    I_PLUS_THREE(false, true, 3),
     ;
 
     companion object {
         fun of(
             deduplicate: Boolean,
             iPlusOne: Boolean,
+            maxUnknown: Int,
         ): SentenceRule =
             when {
-                iPlusOne -> I_PLUS_ONE
+                iPlusOne ->
+                    when (maxUnknown) {
+                        2 -> I_PLUS_TWO
+                        3 -> I_PLUS_THREE
+                        else -> I_PLUS_ONE
+                    }
                 deduplicate -> ONE_PER_SENTENCE
                 else -> ALL
             }
@@ -99,11 +107,20 @@ internal val SettingsDraft.sentenceRule: SentenceRule
         SentenceRule.of(
             deduplicate ?: EngineDefaults.DEDUPLICATE_SENTENCES,
             iPlusOne ?: EngineDefaults.USE_I_PLUS_ONE_FILTER,
+            sentenceRuleMaxUnknown ?: EngineDefaults.SENTENCE_RULE_MAX_UNKNOWN,
         )
 
-/** Picking the rule already shown is no edit, so a stored (dedup, i+1) pair is never migrated. */
+/** Picking the rule already shown is no edit, so a stored (dedup, i+N) pair is never migrated. */
 internal fun SettingsDraft.withSentenceRule(rule: SentenceRule): SettingsDraft =
-    if (rule == sentenceRule) this else copy(deduplicate = rule.deduplicate, iPlusOne = rule.iPlusOne)
+    if (rule == sentenceRule) {
+        this
+    } else {
+        copy(
+            deduplicate = rule.deduplicate,
+            iPlusOne = rule.iPlusOne,
+            sentenceRuleMaxUnknown = rule.maxUnknown.takeUnless { it == EngineDefaults.SENTENCE_RULE_MAX_UNKNOWN },
+        )
+    }
 
 /** Desktop's `ANIMATED_SIZE_PRESETS`: frame rate, height in pixels and quality (0–100). */
 internal enum class AnimatedSizePreset(val fps: Int, val height: Int, val quality: Int) {

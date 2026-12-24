@@ -247,6 +247,7 @@ internal data class SettingsDraft(
     val boldTarget: Boolean?,
     val deduplicate: Boolean?,
     val iPlusOne: Boolean?,
+    val sentenceRuleMaxUnknown: Int?,
     val frequencyKeepUnranked: Boolean?,
     val knownWordsMatchKanaVariants: Boolean?,
     val strictCardOrder: Boolean?,
@@ -444,6 +445,7 @@ internal data class SettingsDraft(
             boldTargetInSentence = boldTarget,
             deduplicateSentences = deduplicate,
             useIPlusOneFilter = iPlusOne,
+            sentenceRuleMaxUnknown = sentenceRuleMaxUnknown,
             frequencyKeepUnranked = frequencyKeepUnranked,
             knownWordsMatchKanaVariants = knownWordsMatchKanaVariants,
             strictCardOrder = strictCardOrder,
@@ -701,6 +703,7 @@ internal data class SettingsDraft(
                 boldTarget = settings.boldTargetInSentence,
                 deduplicate = settings.deduplicateSentences,
                 iPlusOne = settings.useIPlusOneFilter,
+                sentenceRuleMaxUnknown = settings.sentenceRuleMaxUnknown,
                 frequencyKeepUnranked = settings.frequencyKeepUnranked,
                 knownWordsMatchKanaVariants = settings.knownWordsMatchKanaVariants,
                 strictCardOrder = settings.strictCardOrder,
@@ -818,6 +821,12 @@ private fun SettingsDraft.rebaseChangesSince(
         boldTarget = changedValue(baseline.boldTarget, boldTarget, persisted.boldTarget),
         deduplicate = changedValue(baseline.deduplicate, deduplicate, persisted.deduplicate),
         iPlusOne = changedValue(baseline.iPlusOne, iPlusOne, persisted.iPlusOne),
+        sentenceRuleMaxUnknown =
+            changedValue(
+                baseline.sentenceRuleMaxUnknown,
+                sentenceRuleMaxUnknown,
+                persisted.sentenceRuleMaxUnknown,
+            ),
         frequencyKeepUnranked =
             changedValue(
                 baseline.frequencyKeepUnranked,

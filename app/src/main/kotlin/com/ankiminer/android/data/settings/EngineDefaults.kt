@@ -85,6 +85,9 @@ internal object EngineDefaults {
     const val DEDUPLICATE_SENTENCES: Boolean = false
     const val USE_I_PLUS_ONE_FILTER: Boolean = false
 
+    /** The N of i+N: one unknown word, i.e. plain i+1. */
+    const val SENTENCE_RULE_MAX_UNKNOWN: Int = 1
+
     /** Both caps use zero for "no limit"; either one above zero turns the filter on. */
     const val MAX_SENTENCE_DURATION_SECONDS: Double = 0.0
     const val MAX_SENTENCE_CHARACTERS: Int = 0

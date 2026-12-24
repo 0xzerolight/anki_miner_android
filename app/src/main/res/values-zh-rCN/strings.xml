@@ -213,7 +213,7 @@
     <string name="result_not_mined_reason_name_list">在名称列表中——设置 → 单词过滤</string>
     <string name="result_not_mined_reason_occurrence">出现次数少于你设定的最小值——设置 → 单词过滤</string>
     <string name="result_not_mined_reason_one_per_sentence">同句中已为另一个单词创建卡片——设置 → 句子</string>
-    <string name="result_not_mined_reason_i_plus_one">没有以它为唯一生词的句子——设置 → 句子</string>
+    <string name="result_not_mined_reason_i_plus_one">没有生词足够少的句子——设置 → 句子</string>
     <string name="result_not_mined_reason_sentence_length">句子过长——设置 → 句子</string>
     <string name="result_not_mined_reason_same_card">与本次运行中的另一种拼写合为同一张卡片</string>
     <string name="result_not_mined_reason_media_failed">无法提取媒体</string>
@@ -738,8 +738,12 @@
     <string name="settings_sentence_rule_all">挖取每个生词</string>
     <string name="settings_sentence_rule_dedup">每句一张卡片</string>
     <string name="settings_sentence_rule_i_plus_one">仅 i+1 句子（恰好一个生词）</string>
+    <string name="settings_sentence_rule_i_plus_two">最多 i+2 句子（至多两个生词）</string>
+    <string name="settings_sentence_rule_i_plus_three">最多 i+3 句子（至多三个生词）</string>
     <string name="settings_sentence_rule_dedup_help">每个例句最多挖取一个单词。如果某个单词的例句已被占用，它会改用它出现的另一行；只有当它出现的所有行都已被占用时才会被跳过。已加入白名单的单词仍会被挖取。</string>
     <string name="settings_sentence_rule_i_plus_one_help">仅挖取恰好含有一个生词的句子中的单词（i+1）。已加入白名单的单词仍会被挖取。</string>
+    <string name="settings_sentence_rule_i_plus_two_help">仅挖取至多含有两个生词的句子中的单词（i+1 或 i+2）。此类句子中的每个生词都可以有自己的卡片。已加入白名单的单词仍会被挖取。</string>
+    <string name="settings_sentence_rule_i_plus_three_help">仅挖取至多含有三个生词的句子中的单词（i+1 至 i+3）。此类句子中的每个生词都可以有自己的卡片。已加入白名单的单词仍会被挖取。</string>
     <string name="settings_pick_best_sentence">为每个单词挑选最清晰的例句</string>
     <string name="settings_pick_best_sentence_help">当一个单词出现在多行中时，卡片会使用生词最少、长度适中的那一行，而不是第一行。单词整理仍会列出所有行，卡片顺序也不会改变。</string>
     <string name="settings_pitch_format_help">罗马字匹配 Yomitan/Lapis CSS；日语用于旧版笔记。</string>
