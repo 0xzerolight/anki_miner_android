@@ -111,9 +111,8 @@ class SetupResourceImportTest {
     fun `retrying a failed word-list removal removes that list again`() =
         runTest(mainDispatcherRule.dispatcher) {
             val resources = ImportResources()
-            val model = viewModel(resources)
-            advanceUntilIdle()
-            model.removeWordList(WordListKind.WHITELIST)
+            // The mining language was switched to Korean after the Japanese removal failed.
+            val model = viewModel(resources, AppSettings(language = "ko"))
             advanceUntilIdle()
             resources.update {
                 it.copy(
@@ -123,17 +122,25 @@ class SetupResourceImportTest {
                             message = "remove failed",
                             retryable = true,
                             origin = ResourceFailureOrigin.WORD_LIST,
-                            retry = ResourceFailureRetry(ResourceFailureAction.RETRY),
+                            retry =
+                                ResourceFailureRetry(
+                                    ResourceFailureAction.RETRY,
+                                    targetId = "ja",
+                                    wordListKind = WordListKind.WHITELIST,
+                                ),
                         ),
                 )
             }
             advanceUntilIdle()
+            // The last word-list operation is no longer the failed removal.
+            model.importWordList("content://test/blacklist.txt", WordListKind.BLACKLIST)
+            advanceUntilIdle()
+            assertEquals(WordListKind.BLACKLIST, model.uiState.value.wordListTarget)
 
             model.retryResourceFailure()
             advanceUntilIdle()
 
-            assertEquals(listOf(WordListKind.WHITELIST, WordListKind.WHITELIST), resources.wordListRemovals)
-            assertTrue(resources.wordListImports.isEmpty())
+            assertEquals(listOf(WordListKind.WHITELIST to "ja"), resources.wordListRemovals)
         }
 
     @Test
@@ -373,7 +380,9 @@ class SetupResourceImportTest {
         val customDictionaryImports = mutableListOf<String>()
         val frequencyImports = mutableListOf<Triple<String, String, Boolean>>()
         val pitchImports = mutableListOf<Triple<String, String, Boolean>>()
-        val wordListRemovals = mutableListOf<WordListKind>()
+
+        /** Each removal's list and language; null is the active one. */
+        val wordListRemovals = mutableListOf<Pair<WordListKind, String?>>()
         val wordListImports = mutableListOf<WordListKind>()
 
         fun update(transform: (ResourceManagerState) -> ResourceManagerState) = mutableState.update(transform)
@@ -419,7 +428,11 @@ class SetupResourceImportTest {
         }
 
         override suspend fun removeWordList(kind: WordListKind) {
-            wordListRemovals += kind
+            wordListRemovals += kind to null
+        }
+
+        override suspend fun removeWordList(kind: WordListKind, language: String) {
+            wordListRemovals += kind to language
         }
 
         override suspend fun importWordList(uri: String, kind: WordListKind) {

@@ -1813,10 +1813,13 @@ internal class SetupViewModel(
                     -> searchKnownWords()
                 }
             // A failed removal records RETRY; a failed import records CHOOSE_ANOTHER, whose picker
-            // only the composable can open. The persisted target names the list.
+            // only the composable can open. The removal recorded its list and language; a pick or a
+            // switch since then must not redirect it to another list.
             ResourceFailureOrigin.WORD_LIST ->
                 if (failure.retry.action == ResourceFailureAction.RETRY) {
-                    viewModelScope.launch { resources.removeWordList(currentLocal().wordListTarget) }
+                    val kind = failure.retry.wordListKind ?: return
+                    val language = failure.retry.targetId ?: return
+                    viewModelScope.launch { resources.removeWordList(kind, language) }
                 }
             // Both offer a file picker instead, which only the composable can open.
             ResourceFailureOrigin.CUSTOM_DICTIONARY,

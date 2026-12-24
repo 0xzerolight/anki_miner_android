@@ -669,6 +669,8 @@ data class ResourceFailureRetry(
     val action: ResourceFailureAction,
     val targetId: String? = null,
     val replace: Boolean = false,
+    /** The list a failed removal was removing; [targetId] then names its mining language. */
+    val wordListKind: WordListKind? = null,
 )
 
 data class ResourceFailure(

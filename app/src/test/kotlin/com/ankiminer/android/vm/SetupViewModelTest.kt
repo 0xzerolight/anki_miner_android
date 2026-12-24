@@ -2514,6 +2514,10 @@ class SetupViewModelTest {
             wordListRemovals += kind
         }
 
+        override suspend fun removeWordList(kind: WordListKind, language: String) {
+            wordListRemovals += kind
+        }
+
         override fun wordListPath(kind: WordListKind, language: String): String? = null
 
         override suspend fun confirmKnownWordsImport() {
