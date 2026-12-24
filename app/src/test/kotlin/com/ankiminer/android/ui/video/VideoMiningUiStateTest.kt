@@ -3,7 +3,9 @@ package com.ankiminer.android.ui.video
 import com.ankiminer.android.media.SafDocument
 import com.ankiminer.android.mining.MiningProgress
 import com.ankiminer.android.mining.MiningRunState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -146,4 +148,15 @@ class VideoMiningUiStateTest {
         uri: String,
         displayName: String,
     ) = SafDocument(uri, displayName, mimeType = null, sizeBytes = null)
+
+    @Test
+    fun aFailedUndoShowsItsErrorAboveMine() {
+        assertEquals(
+            listOf(MiningCommandError.START, MiningCommandError.UNDO, MiningCommandError.UNDO_WORDS),
+            MiningCommandError.entries.mapNotNull { error ->
+                VideoMiningUiState(commandError = error).mineBarError
+            },
+        )
+        assertNull(VideoMiningUiState().mineBarError)
+    }
 }

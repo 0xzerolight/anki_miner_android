@@ -444,7 +444,6 @@ fun VideoMiningScreen(
                     onClearVideo = onClearVideo,
                     onClearSubtitle = onClearSubtitle,
                     onDismissDocumentError = onDismissDocumentError,
-                    onDismissCommandError = onDismissCommandError,
                     onDismissTimingPreviewError = onDismissTimingPreviewError,
                     onSubtitleOffsetDraftChange = onSubtitleOffsetDraftChange,
                     onPickSecondarySubtitle = onPickSecondarySubtitle,
@@ -488,7 +487,6 @@ private fun LazyListScope.setupItems(
     onClearVideo: () -> Unit,
     onClearSubtitle: () -> Unit,
     onDismissDocumentError: (DocumentSelectionError) -> Unit,
-    onDismissCommandError: () -> Unit,
     onDismissTimingPreviewError: () -> Unit,
     onSubtitleOffsetDraftChange: (String) -> Unit,
     onPickSecondarySubtitle: () -> Unit,
@@ -734,20 +732,6 @@ private fun LazyListScope.setupItems(
                 },
         )
     }
-    state.commandError
-        ?.takeIf { it == MiningCommandError.UNDO || it == MiningCommandError.UNDO_WORDS }
-        ?.let { error ->
-            item(key = "undo_error", contentType = "error") {
-                MiningFailureCard(
-                    message = error.message(),
-                    primaryAction =
-                        MiningFailureAction(
-                            label = stringResource(R.string.dismiss_error),
-                            onClick = onDismissCommandError,
-                        ),
-                )
-            }
-        }
     state.timingPreviewError?.let { error ->
         item(key = "timing_preview_error", contentType = "error") {
             MiningFailureCard(
@@ -1132,7 +1116,7 @@ private fun VideoMiningBottomBar(
                         testTag = VideoMiningTestTags.START,
                         onMine = onStart,
                     ),
-                commandErrorMessage = state.commandError?.takeIf { it == MiningCommandError.START }?.message(),
+                commandErrorMessage = state.mineBarError?.message(),
                 onDismissCommandError = onDismissCommandError,
             )
     }
