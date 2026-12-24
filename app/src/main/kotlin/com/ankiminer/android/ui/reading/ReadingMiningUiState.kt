@@ -118,6 +118,15 @@ data class ReadingMiningUiState(
             return readingArchiveMatches(sourceName, archiveName)
         }
 
+    /** The error shown above Mine. A failed Undo is one: in the list, open details push it off screen. */
+    val mineBarError: ReadingMiningCommandError?
+        get() =
+            commandError?.takeIf {
+                it == ReadingMiningCommandError.START ||
+                    it == ReadingMiningCommandError.UNDO ||
+                    it == ReadingMiningCommandError.UNDO_WORDS
+            }
+
     val canStart: Boolean
         get() {
             if (

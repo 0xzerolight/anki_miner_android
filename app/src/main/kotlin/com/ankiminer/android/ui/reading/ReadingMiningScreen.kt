@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -356,7 +357,6 @@ fun ReadingMiningScreen(
                     onClearPastedText = onClearPastedText,
                     onSeriesNameChanged = onSeriesNameChanged,
                     onDismissDocumentError = onDismissDocumentError,
-                    onDismissCommandError = onDismissCommandError,
                     onMapFields = onMapFields,
                     onRequestUndo = onRequestUndo,
                     onReturnToActiveRun = onReturnToActiveRun,
@@ -381,7 +381,6 @@ private fun LazyListScope.setupItems(
     onClearPastedText: () -> Unit,
     onSeriesNameChanged: (String) -> Unit,
     onDismissDocumentError: (ReadingDocumentSelectionError) -> Unit,
-    onDismissCommandError: () -> Unit,
     onMapFields: () -> Unit,
     onRequestUndo: () -> Unit,
     onReturnToActiveRun: (() -> Unit)?,
@@ -540,7 +539,7 @@ private fun LazyListScope.setupItems(
                                 modifier = Modifier.testTag(ReadingMiningTestTags.CLEAR_PASTED_TEXT),
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_remove),
+                                    painter = painterResource(R.drawable.ic_clear),
                                     contentDescription =
                                         stringResource(R.string.reading_paste_clear),
                                 )
@@ -610,20 +609,6 @@ private fun LazyListScope.setupItems(
                 },
         )
     }
-    state.commandError
-        ?.takeIf { it == ReadingMiningCommandError.UNDO || it == ReadingMiningCommandError.UNDO_WORDS }
-        ?.let { error ->
-            item(key = "reading_undo_error", contentType = "error") {
-                MiningFailureCard(
-                    message = error.message(),
-                    primaryAction =
-                        MiningFailureAction(
-                            label = stringResource(R.string.dismiss_error),
-                            onClick = onDismissCommandError,
-                        ),
-                )
-            }
-        }
 }
 
 private fun LazyListScope.curationItems(
@@ -653,6 +638,16 @@ private fun LazyListScope.curationItems(
 ) {
     val curation = state.curation ?: return
     val enabled = !state.curationPending && !state.cancelPending
+    if (visibleCandidates.isEmpty()) {
+        item(key = "reading_curation_no_match", contentType = "hint") {
+            Text(
+                text = stringResource(R.string.result_not_mined_no_match),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        return
+    }
     visibleCandidates.forEachIndexed { index, candidate ->
         val position = rowPositions[index]
         val selected = candidate.candidateId in curation.selectedCandidateIds
@@ -920,8 +915,7 @@ private fun ReadingMiningBottomBar(
                         testTag = ReadingMiningTestTags.START,
                         onMine = onStart,
                     ),
-                commandErrorMessage =
-                    state.commandError?.takeIf { it == ReadingMiningCommandError.START }?.message(),
+                commandErrorMessage = state.mineBarError?.message(),
                 onDismissCommandError = onDismissCommandError,
             )
     }

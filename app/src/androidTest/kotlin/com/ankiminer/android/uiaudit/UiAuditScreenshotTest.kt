@@ -17,15 +17,20 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
@@ -35,11 +40,14 @@ import com.ankiminer.android.player.FakeCurationPreviewPlayer
 import com.ankiminer.android.player.PreviewFailure
 import com.ankiminer.android.ui.attribution.AttributionScreen
 import com.ankiminer.android.ui.attribution.NoticesScreen
+import com.ankiminer.android.ui.mining.CURATION_SEARCH_TEST_TAG
+import com.ankiminer.android.ui.mining.CURATION_TOOLS_TOGGLE_TEST_TAG
 import com.ankiminer.android.ui.navigation.AnkiMinerAppShell
 import com.ankiminer.android.ui.navigation.AnkiMinerDestination
 import com.ankiminer.android.ui.navigation.MiningReadinessNotice
 import com.ankiminer.android.ui.reading.ReadingMiningScreen
 import com.ankiminer.android.ui.reading.ReadingMiningTestTags
+import com.ankiminer.android.ui.reading.ReadingMiningUiState
 import com.ankiminer.android.ui.settings.MessageSnackbarEffect
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import com.ankiminer.android.ui.theme.ThemePalette
@@ -184,31 +192,60 @@ class UiAuditScreenshotTest {
                     state = state.fileName,
                     destination = AnkiMinerDestination.READING,
                 ) {
-                    ReadingMiningScreen(
-                        state = readingAuditState(state),
-                        onPickSource = {},
-                        onPickArchive = {},
-                        onClearSource = {},
-                        onClearArchive = {},
-                        onSeriesNameChanged = {},
-                        onDismissDocumentError = {},
-                        onDismissCommandError = {},
-                        onStart = {},
-                        onFocusCandidate = {},
-                        onSetCandidateSelected = { _, _ -> },
-                        onMarkCandidateKnown = { _, _ -> },
-                        onSetSelectionForVisible = { _, _ -> },
-                            onReconcileFocus = { _, _ -> },
-                        onSelectSentence = { _, _ -> },
-                        onConfirmCuration = {},
-                        onCancel = {},
-                        onSourceModeChanged = {},
-                        onPastedTextChanged = {},
-                        onClearPastedText = {},
-                        modifier = Modifier.testTag(ReadingMiningTestTags.SCREEN),
-                    )
+                    AuditReadingMiningScreen(readingAuditState(state))
                 }
-            },
+            } +
+                listOf(
+                    CaptureTarget(
+                        screen = "reading",
+                        state = "pasted-text",
+                        destination = AnkiMinerDestination.READING,
+                    ) {
+                        AuditReadingMiningScreen(readingPastedTextAuditState())
+                    },
+                    CaptureTarget(
+                        screen = "reading",
+                        state = "undo-failed",
+                        destination = AnkiMinerDestination.READING,
+                    ) {
+                        AuditReadingMiningScreen(readingUndoFailedAuditState())
+                    },
+                    CaptureTarget(
+                        screen = "reading",
+                        state = READING_NO_MATCH_STATE,
+                        destination = AnkiMinerDestination.READING,
+                        curationQuery = "absent",
+                    ) {
+                        AuditReadingMiningScreen(readingAuditState(MiningAuditState.CURATION))
+                    },
+                ),
+        )
+    }
+
+    @Composable
+    private fun AuditReadingMiningScreen(state: ReadingMiningUiState) {
+        ReadingMiningScreen(
+            state = state,
+            onPickSource = {},
+            onPickArchive = {},
+            onClearSource = {},
+            onClearArchive = {},
+            onSeriesNameChanged = {},
+            onDismissDocumentError = {},
+            onDismissCommandError = {},
+            onStart = {},
+            onFocusCandidate = {},
+            onSetCandidateSelected = { _, _ -> },
+            onMarkCandidateKnown = { _, _ -> },
+            onSetSelectionForVisible = { _, _ -> },
+            onReconcileFocus = { _, _ -> },
+            onSelectSentence = { _, _ -> },
+            onConfirmCuration = {},
+            onCancel = {},
+            onSourceModeChanged = {},
+            onPastedTextChanged = {},
+            onClearPastedText = {},
+            modifier = Modifier.testTag(ReadingMiningTestTags.SCREEN),
         )
     }
 
@@ -385,6 +422,7 @@ class UiAuditScreenshotTest {
                             )
                     }
                     composeRule.waitForIdle()
+                    target.curationQuery?.let(::searchCuration)
                     target.waitForText?.let { expected ->
                         composeRule.waitUntil(timeoutMillis = 10_000) {
                             composeRule
@@ -427,6 +465,17 @@ class UiAuditScreenshotTest {
                 }
             }
         }
+    }
+
+    /** Sets the text without focusing the field, so no keyboard or cursor enters the capture. */
+    private fun searchCuration(query: String) {
+        if (composeRule.onAllNodesWithTag(CURATION_SEARCH_TEST_TAG).fetchSemanticsNodes().isEmpty()) {
+            composeRule.onNodeWithTag(CURATION_TOOLS_TOGGLE_TEST_TAG).performClick()
+        }
+        composeRule
+            .onNodeWithTag(CURATION_SEARCH_TEST_TAG)
+            .performSemanticsAction(SemanticsActions.SetText) { setText -> setText(AnnotatedString(query)) }
+        composeRule.waitForIdle()
     }
 
     private fun writeCapture(request: CaptureRequest) {
@@ -515,6 +564,7 @@ class UiAuditScreenshotTest {
         val waitForLazyListKey: String? = null,
         val scrollToNodeTag: String? = null,
         val lazyListTag: String? = null,
+        val curationQuery: String? = null,
         val content: @Composable () -> Unit,
     ) {
         val videoWorkflow: NavigationWorkflowState
@@ -533,7 +583,9 @@ class UiAuditScreenshotTest {
             get() =
                 if (screen == "reading") {
                     when (state) {
-                        MiningAuditState.CURATION.fileName -> NavigationWorkflowState.REVIEW
+                        MiningAuditState.CURATION.fileName,
+                        READING_NO_MATCH_STATE,
+                        -> NavigationWorkflowState.REVIEW
                         MiningAuditState.RUNNING.fileName -> NavigationWorkflowState.RUNNING
                         else -> NavigationWorkflowState.IDLE
                     }
@@ -544,6 +596,7 @@ class UiAuditScreenshotTest {
 
     private companion object {
         const val UI_AUDIT_ARGUMENT = "uiAudit"
+        const val READING_NO_MATCH_STATE = "curation-no-match"
         const val NOTICES_LIST_TAG = "ui_audit_notices_list"
         // The capture matrix stays at two palettes on purpose. Adding all 29 would multiply every
         // screen-and-state capture by 29 for no extra layout coverage, since a palette changes colour
