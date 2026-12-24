@@ -12,17 +12,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
@@ -37,6 +40,7 @@ import com.ankiminer.android.ui.navigation.MiningReadinessNotice
 import com.ankiminer.android.ui.reading.ReadingMiningScreen
 import com.ankiminer.android.ui.reading.ReadingMiningTestTags
 import com.ankiminer.android.ui.settings.MessageSnackbarEffect
+import com.ankiminer.android.ui.settings.ResourcePanelTestTags
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import com.ankiminer.android.ui.theme.ThemePalette
 import com.ankiminer.android.ui.theme.ThemePalettes
@@ -169,11 +173,14 @@ class UiAuditScreenshotTest {
                 .getInstrumentation()
                 .targetContext
                 .getString(R.string.b3_view)
+        val selectedDictionaryRow =
+            ResourcePanelTestTags.row(setupAuditState().dictionaries.first().slotId)
         captureMatrix(
             listOf(
                 SettingsAuditState.TOP,
                 SettingsAuditState.ANKI,
                 SettingsAuditState.RESOURCES,
+                SettingsAuditState.RESOURCE_SELECTED,
                 SettingsAuditState.ERROR_SNACKBAR,
                 SettingsAuditState.MEDIA,
             ).map { state ->
@@ -185,6 +192,8 @@ class UiAuditScreenshotTest {
                         snackbarMessage.takeIf { state == SettingsAuditState.ERROR_SNACKBAR },
                     waitForText =
                         snackbarAction.takeIf { state == SettingsAuditState.ERROR_SNACKBAR },
+                    selectRowTag =
+                        selectedDictionaryRow.takeIf { state == SettingsAuditState.RESOURCE_SELECTED },
                 ) {
                     UiAuditSettingsFixture(focus = state)
                 }
@@ -340,6 +349,13 @@ class UiAuditScreenshotTest {
                         composeRule.onNodeWithTag(listTag).performScrollToIndex(0)
                         composeRule.waitForIdle()
                     }
+                    target.selectRowTag?.let { rowTag ->
+                        // The left edge: the row's centre lands on its enable checkbox.
+                        composeRule.onNodeWithTag(rowTag).performTouchInput {
+                            click(Offset(width * 0.1f, height / 2f))
+                        }
+                        composeRule.waitForIdle()
+                    }
                     writeCapture(request)
                 }
             }
@@ -431,6 +447,7 @@ class UiAuditScreenshotTest {
         val waitForText: String? = null,
         val waitForLazyListKey: String? = null,
         val lazyListTag: String? = null,
+        val selectRowTag: String? = null,
         val content: @Composable () -> Unit,
     ) {
         val videoWorkflow: NavigationWorkflowState

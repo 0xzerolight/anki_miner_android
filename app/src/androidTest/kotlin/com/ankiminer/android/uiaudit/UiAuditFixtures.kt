@@ -120,6 +120,7 @@ internal enum class SettingsAuditState(val fileName: String) {
     TOP("top"),
     ANKI("anki"),
     RESOURCES("dictionaries-resources"),
+    RESOURCE_SELECTED("dictionary-selected"),
     ERROR_SNACKBAR("error-snackbar"),
     MEDIA("media"),
 }
@@ -555,6 +556,7 @@ internal fun UiAuditSettingsFixture(
             SettingsAuditState.TOP -> SettingsCategory.DIAGNOSTICS
             SettingsAuditState.ANKI -> SettingsCategory.ANKI
             SettingsAuditState.RESOURCES,
+            SettingsAuditState.RESOURCE_SELECTED,
             SettingsAuditState.ERROR_SNACKBAR,
             -> SettingsCategory.RESOURCES
             SettingsAuditState.MEDIA -> SettingsCategory.MEDIA

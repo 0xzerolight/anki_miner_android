@@ -264,6 +264,27 @@ class ResourceChainPanelTest {
             .assertWidthIsAtLeast(100.dp)
     }
 
+    /** Remove is the only way to delete a source, so the labels beside it wrap instead of taking its slot. */
+    @Test
+    fun removeKeepsItsSizeBesideLongToolbarLabelsOnANarrowScreen() {
+        setPanel(
+            listOf(
+                resourceRow(
+                    id = "alpha",
+                    title = "Alpha dictionary",
+                    quietAction = ResourcePanelAction("Replace\u2026") {},
+                ),
+            ),
+            addMenu = listOf(ResourcePanelAction("Import Yomitan ZIP\u2026") {}),
+            width = 320.dp,
+        )
+
+        selectRow("alpha")
+
+        composeRule.onNodeWithTag(ResourcePanelTestTags.QUIET_ACTION).assertIsDisplayed()
+        composeRule.onNodeWithTag(ResourcePanelTestTags.REMOVE).assertWidthIsAtLeast(40.dp)
+    }
+
     /**
      * Clicks the row's own selectable area. The node centre falls on the enable checkbox, which is
      * a separate target, so selection is driven from the title column instead.

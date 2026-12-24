@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -330,8 +331,11 @@ private fun ResourcePanelRow(
  *
  * The quiet action lives here rather than on the row because the row has exactly one flexible
  * child - the name - and a button beside it left three characters of a dictionary title on a
- * 360dp screen. Absent rather than disabled when the selection offers none: it sits left of the
- * spacer, so neither Add nor remove moves when it appears.
+ * 360dp screen. Absent rather than disabled when the selection offers none: it follows Add, so
+ * neither Add nor remove moves when it appears.
+ *
+ * The labelled buttons wrap onto further lines among themselves; remove sits outside that flow, so
+ * its slot is reserved before they are measured.
  */
 @Composable
 private fun ResourcePanelToolbar(
@@ -348,53 +352,58 @@ private fun ResourcePanelToolbar(
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        // A menu with one entry is just that entry: run it, under its own label.
-        val direct = addMenu.singleOrNull()
-        Box {
-            // Filled rather than the wrapper taxonomy's tonal "utility" import button: desktop D41
-            // gives each panel exactly one filled accent, and Add is it.
-            PrimaryActionButton(
-                onClick = {
-                    when {
-                        direct != null -> direct.onClick()
-                        addMenu.isEmpty() -> addPrimary.onClick()
-                        else -> menuOpen = true
-                    }
-                },
-                modifier = Modifier.testTag(ResourcePanelTestTags.ADD),
-                enabled = (direct?.enabled ?: addPrimary.enabled) && !busy,
-            ) { Text(direct?.label ?: addPrimary.label, maxLines = 1) }
-            if (addMenu.size >= 2) {
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    addMenu.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.label) },
-                            onClick = {
-                                menuOpen = false
-                                option.onClick()
-                            },
-                            enabled = option.enabled && !busy,
-                        )
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
+            verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
+        ) {
+            // A menu with one entry is just that entry: run it, under its own label.
+            val direct = addMenu.singleOrNull()
+            Box {
+                // Filled rather than the wrapper taxonomy's tonal "utility" import button: desktop D41
+                // gives each panel exactly one filled accent, and Add is it.
+                PrimaryActionButton(
+                    onClick = {
+                        when {
+                            direct != null -> direct.onClick()
+                            addMenu.isEmpty() -> addPrimary.onClick()
+                            else -> menuOpen = true
+                        }
+                    },
+                    modifier = Modifier.testTag(ResourcePanelTestTags.ADD),
+                    enabled = (direct?.enabled ?: addPrimary.enabled) && !busy,
+                ) { Text(direct?.label ?: addPrimary.label) }
+                if (addMenu.size >= 2) {
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        addMenu.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    menuOpen = false
+                                    option.onClick()
+                                },
+                                enabled = option.enabled && !busy,
+                            )
+                        }
                     }
                 }
             }
+            extras.forEach { action ->
+                SecondaryActionButton(
+                    onClick = action.onClick,
+                    enabled = action.enabled && !busy,
+                ) { Text(action.label) }
+            }
+            quietAction?.let { action ->
+                SecondaryActionButton(
+                    onClick = action.onClick,
+                    modifier = Modifier.testTag(ResourcePanelTestTags.QUIET_ACTION),
+                    enabled = action.enabled && !busy,
+                ) { Text(action.label) }
+            }
         }
-        extras.forEach { action ->
-            SecondaryActionButton(
-                onClick = action.onClick,
-                enabled = action.enabled && !busy,
-            ) { Text(action.label, maxLines = 1) }
-        }
-        quietAction?.let { action ->
-            SecondaryActionButton(
-                onClick = action.onClick,
-                modifier = Modifier.testTag(ResourcePanelTestTags.QUIET_ACTION),
-                enabled = action.enabled && !busy,
-            ) { Text(action.label, maxLines = 1) }
-        }
-        Spacer(Modifier.weight(1f))
         if (removeVisible) {
             SquareSlot {
                 OutlinedIconButton(
