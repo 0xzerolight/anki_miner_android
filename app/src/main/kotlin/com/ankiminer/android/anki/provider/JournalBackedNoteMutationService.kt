@@ -1,5 +1,6 @@
 package com.ankiminer.android.anki.provider
 
+import com.ankiminer.android.anki.generated.UnicodeContractV151
 import com.ankiminer.android.anki.journal.ActiveNoteMaterialization
 import com.ankiminer.android.anki.journal.ActiveNoteTermination
 import com.ankiminer.android.anki.journal.AlignedResult
@@ -857,7 +858,7 @@ internal class JournalBackedNoteMutationService(
         if (note.fields.values.any { FIELD_SEPARATOR in it }) {
             throw noteMutationConflict("A note field contains the provider field separator")
         }
-        val ordered = target.model.fieldNames.map { name -> OrderedNoteField(name, note.fields[name].orEmpty()) }
+        val ordered = target.model.fieldNames.map { name -> OrderedNoteField(name, storedFieldText(note.fields[name].orEmpty())) }
         val normalizedTags = normalizeTags(note.tags)
         val providerTags = normalizedTags.joinToString(" ")
         val bindings =
@@ -1025,6 +1026,15 @@ private fun NoteSnapshot.matches(
         this.modelId == modelId &&
         joinedFields == materialization.joinedFields &&
         AnkiNameCollation.sameTagSet(validateTagsFromProvider(providerTagsWire), materialization.normalizedTags)
+
+/**
+ * The text Anki itself saves for a field: ASCII controls other than newline and tab dropped, then
+ * NFC. Sending that form keeps the journal, the insert and the exact readback on one string.
+ */
+private fun storedFieldText(value: String): String {
+    val stripped = value.filterNot { (it < ' ' && it != '\n' && it != '\t') || it == '\u007f' }
+    return checkNotNull(UnicodeContractV151.normalizeNfc(stripped)) { "A note field is not valid Unicode" }
+}
 
 private fun CardIdentity.toObservation() = RoutingCardObservation(id, noteId, ordinal, deckId)
 
