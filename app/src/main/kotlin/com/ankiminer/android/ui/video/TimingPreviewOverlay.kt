@@ -20,9 +20,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -51,10 +55,14 @@ import com.ankiminer.android.ui.mining.CurationVideoPreview
 import com.ankiminer.android.ui.mining.LocalMiningContentStyle
 import com.ankiminer.android.ui.mining.TimingPreviewState
 import com.ankiminer.android.ui.mining.curationMediaMaxHeight
+import com.ankiminer.android.ui.mining.minedText
 import com.ankiminer.android.ui.settings.NumericField
 import com.ankiminer.android.ui.theme.AnkiMinerTokens
 import com.ankiminer.android.ui.theme.PrimaryActionButton
 import com.ankiminer.android.ui.theme.SecondaryActionButton
+import com.ankiminer.android.ui.theme.actionBorder
+import com.ankiminer.android.ui.theme.outlinedActionButtonColors
+import com.ankiminer.android.ui.theme.selectedRowContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -161,7 +169,6 @@ internal fun TimingPreviewOverlay(
                             NudgeButton(
                                 label = stringResource(R.string.timing_preview_nudge_earlier),
                                 testTag = VideoMiningTestTags.TIMING_PREVIEW_NUDGE_EARLIER,
-                                modifier = Modifier.padding(top = AnkiMinerTokens.Space.related),
                             ) {
                                 val updated = state.nudge(-TimingPreviewState.NUDGE_SECONDS)
                                 offsetDraft = editableOffset(updated.workingOffset)
@@ -187,7 +194,6 @@ internal fun TimingPreviewOverlay(
                             NudgeButton(
                                 label = stringResource(R.string.timing_preview_nudge_later),
                                 testTag = VideoMiningTestTags.TIMING_PREVIEW_NUDGE_LATER,
-                                modifier = Modifier.padding(top = AnkiMinerTokens.Space.related),
                             ) {
                                 val updated = state.nudge(TimingPreviewState.NUDGE_SECONDS)
                                 offsetDraft = editableOffset(updated.workingOffset)
@@ -215,7 +221,9 @@ internal fun TimingPreviewOverlay(
                         items = state.cues,
                         key = { index, _ -> index },
                     ) { index, cue ->
-                        SecondaryActionButton(
+                        val cueSelected = index == state.selectedCueIndex
+                        // Nudge and the A/B chip replay the selected line, so it has to show.
+                        OutlinedButton(
                             onClick = {
                                 onSelectCue(index)
                                 if (seekable == true) {
@@ -225,9 +233,22 @@ internal fun TimingPreviewOverlay(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .testTag(VideoMiningTestTags.timingPreviewCue(index)),
+                                    .testTag(VideoMiningTestTags.timingPreviewCue(index))
+                                    .semantics { selected = cueSelected },
+                            shape = MaterialTheme.shapes.small,
+                            colors =
+                                if (cueSelected) {
+                                    ButtonDefaults.outlinedButtonColors(
+                                        containerColor =
+                                            MaterialTheme.colorScheme.selectedRowContainer(),
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                } else {
+                                    outlinedActionButtonColors()
+                                },
+                            border = actionBorder(enabled = true),
                         ) {
-                            Text(cue.text)
+                            Text(cue.text, style = LocalTextStyle.current.minedText())
                         }
                     }
                 }
@@ -318,12 +339,11 @@ private fun TimingPreviewVideo(
 private fun NudgeButton(
     label: String,
     testTag: String,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     SecondaryActionButton(
         onClick = onClick,
-        modifier = modifier.testTag(testTag),
+        modifier = Modifier.testTag(testTag),
     ) {
         Text(label)
     }

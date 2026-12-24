@@ -61,8 +61,13 @@ class ButtonWrapperUsageTest {
         /** A call, never an import line or `OutlinedIconButton`/`outlinedButtonColors`. */
         val RAW_OUTLINED_BUTTON = Regex("""(?<![\w.])OutlinedButton\(""")
 
-        /** The wrapper itself, and the two mining buttons that need colours the wrappers lack. */
-        val RAW_OUTLINED_BUTTON_OWNERS = setOf("theme/DesignSystem.kt", "mining/SharedMiningComponents.kt")
+        /** The wrapper itself, and the mining and timing buttons that need colours the wrappers lack. */
+        val RAW_OUTLINED_BUTTON_OWNERS =
+            setOf(
+                "theme/DesignSystem.kt",
+                "mining/SharedMiningComponents.kt",
+                "video/TimingPreviewOverlay.kt",
+            )
 
         /** The stock TextButton paints `primary`, which is below 4.5:1 as text on several palettes. */
         val RAW_TEXT_BUTTON = Regex("""(?<![\w.])TextButton\(""")

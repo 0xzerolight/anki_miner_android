@@ -57,6 +57,7 @@ import com.ankiminer.android.media.SafDocument
 import com.ankiminer.android.mining.AnkiWriteState
 import com.ankiminer.android.mining.CurationBlockBox
 import com.ankiminer.android.mining.CurationCandidate
+import com.ankiminer.android.mining.CurationPage
 import com.ankiminer.android.mining.CurationPageContext
 import com.ankiminer.android.mining.CurationRequest
 import com.ankiminer.android.mining.CurationSentence
@@ -65,6 +66,9 @@ import com.ankiminer.android.mining.MiningProgress
 import com.ankiminer.android.mining.MiningRunState
 import com.ankiminer.android.mining.NotificationPermissionReadiness
 import com.ankiminer.android.mining.ProcessingResult
+import com.ankiminer.android.ui.mining.ClipWindowSeconds
+import com.ankiminer.android.ui.mining.ClipWindowUiState
+import com.ankiminer.android.ui.mining.TimingPreviewState
 import com.ankiminer.android.ui.reading.ReadingCurationUiState
 import com.ankiminer.android.ui.reading.ReadingDocumentSlotState
 import com.ankiminer.android.ui.reading.ReadingMiningCommandError
@@ -246,6 +250,60 @@ internal fun videoAuditState(
             )
     }
 }
+
+/** A middle page of a paged run: the header carries the run total and Finish. */
+internal fun videoPagedCurationAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    val request = (state.runState as MiningRunState.Curating).request
+    val page =
+        CurationPage(pageIndex = 1, pageCount = 3, candidateStart = 100, totalCandidates = 250)
+    return state.copy(
+        runState = MiningRunState.Curating(request.copy(page = page)),
+        curation = state.curation?.copy(page = page, previousPageSelectedCount = 92),
+    )
+}
+
+/** Curation whose preview could not read the subtitles: the notice sits under the frame. */
+internal fun videoCuesUnavailableAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    val curation = state.curation
+    return state.copy(
+        curation = curation?.copy(player = curation.player?.copy(cuesUnavailable = true)),
+    )
+}
+
+/** The focused word with one clip edge moved, so the trim controls also show Reset. */
+internal fun videoTrimmedClipAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    return state.copy(
+        curation =
+            state.curation?.copy(
+                clipWindow =
+                    ClipWindowUiState(
+                        window = ClipWindowSeconds(startSeconds = 3.5, endSeconds = 6.2),
+                        travelStartSeconds = 0.5,
+                        travelEndSeconds = 9.5,
+                        overridden = true,
+                        defaultWindow = ClipWindowSeconds(startSeconds = 3.5, endSeconds = 6.5),
+                    ),
+            ),
+    )
+}
+
+/** The candidate whose detail [videoTrimmedClipAuditState] has open. */
+internal fun videoTrimmedClipCandidateId(): String =
+    requireNotNull(videoTrimmedClipAuditState().curation?.focusedCandidateId)
+
+/** Test timing with one line selected and the offset nudged. */
+internal fun timingPreviewAuditState(): TimingPreviewState =
+    TimingPreviewState(
+        initialOffset = 0.0,
+        workingOffset = 0.3,
+        previewingUnshifted = false,
+        cues =
+            requireNotNull(videoAuditState(MiningAuditState.CURATION).curation?.player).cues,
+        selectedCueIndex = 1,
+    )
 
 internal fun readingAuditState(
     auditState: MiningAuditState,
