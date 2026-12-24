@@ -3,6 +3,7 @@ package com.ankiminer.android.reading
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
@@ -36,6 +37,26 @@ class CurationPageImageDecoderTest {
         val archive = buildZip("page1.png" to byteArrayOf(1, 2, 3))
 
         assertNull(readBoundedZipEntry(archive, "page2.png", byteCap = 1024))
+    }
+
+    @Test
+    fun `an unflagged member name is found under the name Python decoded`() {
+        val content = byteArrayOf(1, 2, 3)
+        // Finder stores the UTF-8 bytes without the flag; Japanese Windows stores cp932.
+        listOf(Charsets.UTF_8, Charset.forName("windows-31j")).forEach { stored ->
+            val pythonName = String("第1巻/001.jpg".toByteArray(stored), UNFLAGGED_ZIP_NAME_CHARSET)
+            val archive = buildZip(pythonName to content, nameCharset = UNFLAGGED_ZIP_NAME_CHARSET)
+
+            assertArrayEquals(content, readBoundedZipEntry(archive, pythonName, byteCap = 1024))
+        }
+    }
+
+    @Test
+    fun `a flagged UTF-8 member name is found as written`() {
+        val content = byteArrayOf(1, 2, 3)
+        val archive = buildZip("第1巻/001.jpg" to content)
+
+        assertArrayEquals(content, readBoundedZipEntry(archive, "第1巻/001.jpg", byteCap = 1024))
     }
 
     @Test
@@ -102,9 +123,12 @@ class CurationPageImageDecoderTest {
         assertNull(result)
     }
 
-    private fun buildZip(vararg members: Pair<String, ByteArray>): File {
+    private fun buildZip(
+        vararg members: Pair<String, ByteArray>,
+        nameCharset: Charset = Charsets.UTF_8,
+    ): File {
         val file = temporary.newFile("archive-${System.nanoTime()}.zip")
-        ZipOutputStream(file.outputStream()).use { zip ->
+        ZipOutputStream(file.outputStream(), nameCharset).use { zip ->
             members.forEach { (name, content) ->
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(content)
