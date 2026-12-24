@@ -184,6 +184,7 @@ class UiAuditScreenshotTest {
                 SettingsAuditState.ERROR_SNACKBAR,
                 SettingsAuditState.SAVE_FAILED,
                 SettingsAuditState.MEDIA,
+                SettingsAuditState.MEDIA_ANIMATION_OFF,
                 SettingsAuditState.WORD_FILTERS,
                 SettingsAuditState.LANGUAGE,
             ).map { state ->

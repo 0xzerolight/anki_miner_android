@@ -651,6 +651,13 @@ internal fun <T> NullableChoice(
             text = label,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = if (overridden) FontWeight.Medium else null,
+            // Same disabled treatment as BooleanSetting's label.
+            color =
+                if (enabled) {
+                    Color.Unspecified
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+                },
         )
         AdaptiveChoiceSelector(
             values = values,

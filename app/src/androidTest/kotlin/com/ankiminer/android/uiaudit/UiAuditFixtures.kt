@@ -132,9 +132,13 @@ internal enum class SettingsAuditState(val fileName: String) {
     ERROR_SNACKBAR("error-snackbar"),
     SAVE_FAILED("save-failed"),
     MEDIA("media"),
+    MEDIA_ANIMATION_OFF("media-animation-off"),
     WORD_FILTERS("word-filters"),
     LANGUAGE("language"),
 }
+
+/** The Media tab's Screenshot card: after the header, the tab strip and the sentence-audio card. */
+private const val MEDIA_SCREENSHOT_ITEM = 3
 
 internal object UiAuditTags {
     const val SETTINGS_SCROLL = "ui_audit_settings_scroll"
@@ -539,7 +543,10 @@ internal fun setupAuditState(): SetupUiState {
 internal fun UiAuditSettingsFixture(
     focus: SettingsAuditState,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState =
+        rememberLazyListState(
+            if (focus == SettingsAuditState.MEDIA_ANIMATION_OFF) MEDIA_SCREENSHOT_ITEM else 0,
+        ),
 ) {
     val baseSetup = setupAuditState()
     val setup =
@@ -580,7 +587,9 @@ internal fun UiAuditSettingsFixture(
             SettingsAuditState.RESOURCE_SELECTED,
             SettingsAuditState.ERROR_SNACKBAR,
             -> SettingsCategory.RESOURCES
-            SettingsAuditState.MEDIA -> SettingsCategory.MEDIA
+            SettingsAuditState.MEDIA,
+            SettingsAuditState.MEDIA_ANIMATION_OFF,
+            -> SettingsCategory.MEDIA
             SettingsAuditState.WORD_FILTERS -> SettingsCategory.WORD_FILTERS
             SettingsAuditState.LANGUAGE -> SettingsCategory.LANGUAGE
         }
@@ -641,12 +650,13 @@ internal fun UiAuditSettingsFixture(
             }
             // The real media group, not a hand-built stand-in: the animated-screenshot controls
             // carry long supporting text, which is exactly what the 200% font-scale captures are
-            // for. Rendered with the feature on so the tuning fields appear enabled.
+            // for. Rendered with the feature on so the tuning fields appear enabled, and once with
+            // it off for their disabled look.
             SettingsCategory.MEDIA ->
                 mediaSettings(
                     SettingsDraft.from(
                         AppSettings(
-                            animatedScreenshotsEnabled = true,
+                            animatedScreenshotsEnabled = focus != SettingsAuditState.MEDIA_ANIMATION_OFF,
                             animatedScreenshotDurationSeconds = 2.0,
                             animatedScreenshotQuality = 30,
                         ),

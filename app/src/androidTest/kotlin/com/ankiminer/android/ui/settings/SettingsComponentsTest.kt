@@ -533,6 +533,27 @@ class SettingsComponentsTest {
     }
 
     @Test
+    fun aDisabledChoiceGreysItsLabel() {
+        var disabledLabel = Color.Unspecified
+        composeRule.setContent {
+            AnkiMinerTheme {
+                disabledLabel = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+                NullableChoice(
+                    label = "Animated format",
+                    value = null,
+                    engineDefault = OPTIONS.first(),
+                    values = OPTIONS,
+                    optionLabel = { it },
+                    onChange = {},
+                    enabled = false,
+                )
+            }
+        }
+
+        assertEquals(disabledLabel, textLayout("Animated format").layoutInput.style.color)
+    }
+
+    @Test
     fun aFloatingFieldLabelStaysBelowTheLineAboveIt() {
         composeRule.setContent {
             val baseDensity = LocalDensity.current.density
