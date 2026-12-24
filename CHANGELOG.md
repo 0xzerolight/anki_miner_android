@@ -47,8 +47,8 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 - **A word list picked while another import is still starting is no longer dropped,** and Retry after a failed word-list removal removes the list of the language it was started in.
 - **Going over the 2000-card limit on an earlier curation page shows the limit,** not "Python did not accept the curation page response".
 - **With a sentence-first note type, one sentence over 4096 characters skips that card** instead of failing the whole batch.
-- **The audio-track picker and the missing-fields guidance name the mining language.** Both said "Japanese" in every language.
-- **Sharing a `.txt` file to Anki Miner opens it in Reading.** The app opened and did nothing.
+- **The audio-track picker no longer says "no Japanese track" in every mining language,** and the missing-fields guidance says to remap the fields instead of importing a Japanese note type.
+- **Sharing a `.txt` file to Anki Miner says to choose the file in Reading.** The app opened and did nothing.
 - **A retried Korean data download refreshes the Language page** when Korean is already the mining language.
 
 ## [2.3.0] - 2026-11-29
