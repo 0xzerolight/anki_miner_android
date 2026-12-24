@@ -26,6 +26,7 @@ import com.ankiminer.android.mining.VideoMiningInput
 import com.ankiminer.android.mining.asMiningTaskExecutor
 import com.ankiminer.android.mining.isTerminal
 import com.ankiminer.android.reading.BridgeReadingMiningRepository
+import com.ankiminer.android.reading.OpenedReadingSource
 import com.ankiminer.android.reading.ReadingMiningInput
 import com.ankiminer.android.reading.ReadingSourceInputOpener
 import com.ankiminer.android.reading.ReadingSourceSelection
@@ -228,8 +229,11 @@ class RunIdCorrelationTest {
                 ReadingSourceStager(
                     stagingRoot = readingSourceStagingRoot(temporary.newFolder()),
                     inputOpener =
-                        ReadingSourceInputOpener { _, _ ->
-                            ByteArrayInputStream("novel".toByteArray())
+                        ReadingSourceInputOpener { document, _ ->
+                            OpenedReadingSource(
+                                ByteArrayInputStream("novel".toByteArray()),
+                                sizeBytes = document.sizeBytes,
+                            )
                         },
                     limits =
                         ReadingSourceStageLimits(

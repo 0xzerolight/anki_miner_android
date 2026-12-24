@@ -2111,7 +2111,10 @@ class BridgeReadingMiningRepositoryTest {
                 ReadingSourceInputOpener { document, _ ->
                     openCount.incrementAndGet()
                     foregroundStartsAtOpen?.set(foregroundStarts?.get() ?: -1)
-                    ByteArrayInputStream(requireNotNull(inputBytes[document.uri]))
+                    OpenedReadingSource(
+                        ByteArrayInputStream(requireNotNull(inputBytes[document.uri])),
+                        sizeBytes = document.sizeBytes,
+                    )
                 },
             limits =
                 ReadingSourceStageLimits(

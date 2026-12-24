@@ -5,12 +5,14 @@ import com.ankiminer.android.diagnostics.log.LogComponent
 import com.ankiminer.android.media.BoundedFileCopier
 import com.ankiminer.android.media.BoundedFileCopyPolicy
 import com.ankiminer.android.media.BoundedFileCopyProgress
+import com.ankiminer.android.media.CancellableProviderIo
 import com.ankiminer.android.media.FileCopyCancellation
 import com.ankiminer.android.media.FileCopyCancelledException
 import com.ankiminer.android.media.FileCopyLimitExceededException
 import com.ankiminer.android.media.FileCopyProgressListener
 import com.ankiminer.android.media.FileCopyStorageException
 import com.ankiminer.android.media.ProviderIoCancellation
+import com.ankiminer.android.media.ProviderIoCancelledException
 import com.ankiminer.android.media.SafDocument
 import java.io.ByteArrayInputStream
 import java.io.Closeable
@@ -165,12 +167,20 @@ internal data class ReadingSourceStageLimits(
     }
 }
 
+/** One opened source with the size it has now, or null when its provider cannot say. */
+internal class OpenedReadingSource(
+    val stream: InputStream,
+    val sizeBytes: Long?,
+) : Closeable {
+    override fun close() = stream.close()
+}
+
 internal fun interface ReadingSourceInputOpener {
     @Throws(IOException::class)
     fun open(
         document: SafDocument,
         cancellation: ProviderIoCancellation,
-    ): InputStream
+    ): OpenedReadingSource
 }
 
 internal fun interface ReadingSourceStageNonceSource {
@@ -232,9 +242,11 @@ internal class StagedReadingSource internal constructor(
  * Materializes one reading selection into a private, collision-resistant, flat job directory.
  *
  * Every byte copy is delegated to [BoundedFileCopier], including streaming limits, storage reserve
- * checks, cancellation checkpoints, exact known-size verification, and destination fsync. A
- * failed pair is removed as one unit. The returned owner must stay open through the Python call.
- * Opening and copying block, so callers must run [stage] on a worker dispatcher.
+ * checks, cancellation checkpoints, exact verification against the size of the opened source, and
+ * destination fsync. A document's size from pick time is only a storage hint, because the file may
+ * have been edited since. A failed pair is removed as one unit. The returned owner must stay open
+ * through the Python call. Opening and copying block, so callers must run [stage] on a worker
+ * dispatcher.
  */
 internal class ReadingSourceStager(
     val stagingRoot: File,
@@ -252,7 +264,7 @@ internal class ReadingSourceStager(
         checkCancellation(cancellation)
         val plan = buildPlan(selection)
         validatePlanNames(plan)
-        preflightKnownSizes(plan)
+        preflightInlineSizes(plan)
         checkCancellation(cancellation)
 
         ensureRoot()
@@ -285,22 +297,24 @@ internal class ReadingSourceStager(
                     )
                 val copied =
                     try {
-                        fileCopier.copy(
-                            openSource = {
-                                when (val source = entry.source) {
-                                    is StageSource.Saf -> inputOpener.open(source.document, cancellation)
-                                    is StageSource.Inline -> ByteArrayInputStream(source.bytes)
-                                }
-                            },
-                            destination = destination,
-                            knownSizeBytes = entry.source.knownSizeBytes,
-                            policy = policy,
-                            cancellation = cancellation,
-                            progressListener =
-                                FileCopyProgressListener { progress ->
-                                    progressListener.onProgress(progress.forRole(entry.role))
-                                },
-                        )
+                        CancellableProviderIo.useResource(
+                            cancellation,
+                            open = { openSource(entry.source, cancellation) },
+                        ) { opened ->
+                            fileCopier.copy(
+                                openSource = { opened.stream },
+                                destination = destination,
+                                knownSizeBytes = opened.sizeBytes,
+                                policy = policy,
+                                cancellation = cancellation,
+                                progressListener =
+                                    FileCopyProgressListener { progress ->
+                                        progressListener.onProgress(progress.forRole(entry.role))
+                                    },
+                            )
+                        }
+                    } catch (failure: ProviderIoCancelledException) {
+                        throw FileCopyCancelledException(failure)
                     } catch (failure: FileCopyLimitExceededException) {
                         if (effectiveMaxBytes == remaining && remaining < roleMaxBytes) {
                             throw ReadingSourceTotalLimitExceededException(
@@ -375,6 +389,16 @@ internal class ReadingSourceStager(
         }
     }
 
+    private fun openSource(
+        source: StageSource,
+        cancellation: ProviderIoCancellation,
+    ): OpenedReadingSource =
+        when (source) {
+            is StageSource.Saf -> inputOpener.open(source.document, cancellation)
+            is StageSource.Inline ->
+                OpenedReadingSource(ByteArrayInputStream(source.bytes), source.bytes.size.toLong())
+        }
+
     private fun extractEmbeddedSidecar(
         archive: File,
         destination: File,
@@ -385,7 +409,9 @@ internal class ReadingSourceStager(
         preflightArchiveDirectory(archive, cancellation)
         val zip =
             try {
-                ZipFile(archive)
+                // Unflagged names may be in any legacy code page; read as UTF-8 they fail to decode
+                // and the whole archive becomes unreadable. Flagged names stay UTF-8 either way.
+                ZipFile(archive, UNFLAGGED_ZIP_NAME_CHARSET)
             } catch (failure: IOException) {
                 throw embeddedSidecarUnreadable(failure)
             } catch (failure: RuntimeException) {
@@ -532,16 +558,14 @@ internal class ReadingSourceStager(
         checkCancellation(cancellation)
     }
 
-    private fun preflightKnownSizes(plan: StagePlan) {
-        var knownTotal = 0L
+    private fun preflightInlineSizes(plan: StagePlan) {
         plan.entries.forEach { entry ->
-            val known = entry.source.knownSizeBytes ?: return@forEach
-            if (known == 0L) throw EmptyReadingSourceException(entry.role)
+            val size = (entry.source as? StageSource.Inline)?.bytes?.size?.toLong() ?: return@forEach
+            if (size == 0L) throw EmptyReadingSourceException(entry.role)
             val roleMax = limits.maxBytes(entry.role)
-            if (known > roleMax) throw FileCopyLimitExceededException(roleMax, known)
-            knownTotal = checkedAdd(knownTotal, known)
-            if (knownTotal > limits.jobMaxBytes) {
-                throw ReadingSourceTotalLimitExceededException(limits.jobMaxBytes, knownTotal)
+            if (size > roleMax) throw FileCopyLimitExceededException(roleMax, size)
+            if (size > limits.jobMaxBytes) {
+                throw ReadingSourceTotalLimitExceededException(limits.jobMaxBytes, size)
             }
         }
     }
@@ -569,11 +593,11 @@ internal class ReadingSourceStager(
         stageDirectory: File,
         plan: StagePlan,
     ) {
-        val knownBytes =
+        val hintedBytes =
             plan.entries.fold(0L) { total, entry ->
-                checkedAdd(total, entry.source.knownSizeBytes ?: 0L)
+                checkedAdd(total, entry.source.sizeHintBytes ?: 0L)
             }
-        val required = checkedAdd(knownBytes, limits.freeSpaceReserveBytes)
+        val required = checkedAdd(hintedBytes, limits.freeSpaceReserveBytes)
         val available = availableBytes(stageDirectory).coerceAtLeast(0L)
         if (available < required) throw FileCopyStorageException(required, available)
     }
@@ -763,19 +787,20 @@ internal class ReadingSourceStager(
     )
 
     private sealed interface StageSource {
-        val knownSizeBytes: Long?
+        /** Sizes the storage preflight only; the copy is held to the size of the opened source. */
+        val sizeHintBytes: Long?
 
         data class Saf(
             val document: SafDocument,
         ) : StageSource {
-            override val knownSizeBytes: Long?
+            override val sizeHintBytes: Long?
                 get() = document.sizeBytes
         }
 
         class Inline(
             val bytes: ByteArray,
         ) : StageSource {
-            override val knownSizeBytes: Long
+            override val sizeHintBytes: Long
                 get() = bytes.size.toLong()
         }
     }

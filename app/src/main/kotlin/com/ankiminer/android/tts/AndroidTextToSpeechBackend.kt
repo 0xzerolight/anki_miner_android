@@ -32,12 +32,43 @@ internal data class OfflineVoiceCandidate(
  * request are only compared after both are folded to the current code.
  */
 internal fun ttsLanguage(tag: String): String =
-    when (val language = Locale.forLanguageTag(tag).language.lowercase(Locale.ROOT)) {
+    currentLanguageCode(Locale.forLanguageTag(tag).language.lowercase(Locale.ROOT))
+
+private fun currentLanguageCode(language: String): String =
+    when (language) {
         "iw" -> "he"
         "in" -> "id"
         "ji" -> "yi"
         else -> language
     }
+
+private val TWO_LETTER_LANGUAGES: Map<String, String> by lazy {
+    Locale.getISOLanguages()
+        .filter { it.length == 2 }
+        .associateBy { Locale.forLanguageTag(it).isO3Language }
+}
+
+private val TWO_LETTER_REGIONS: Map<String, String> by lazy {
+    Locale.getISOCountries().associateBy { Locale.forLanguageTag("und-$it").isO3Country }
+}
+
+/**
+ * The BCP-47 tag of a voice's locale, with three-letter codes folded to their two-letter forms.
+ *
+ * Some engines (Samsung's among them) build voice locales from ISO 639-2 and ISO 3166 alpha-3 codes,
+ * as in `Locale("jpn", "JPN", "f00")`. [Locale.toLanguageTag] keeps that language, which no request
+ * uses, and drops that region, so both are folded while the locale still holds them. A language with
+ * no two-letter code (`yue`, `fil`) keeps its own.
+ */
+internal fun voiceLanguageTag(locale: Locale): String {
+    val language = TWO_LETTER_LANGUAGES[locale.language]
+    val region = TWO_LETTER_REGIONS[locale.country]
+    if (language == null && region == null) return locale.toLanguageTag()
+    val folded = language?.let(::currentLanguageCode) ?: locale.language
+    // An unknown three-letter region would parse back as an extended language, so it is dropped.
+    val country = region ?: locale.country.takeUnless { it.length == 3 && it.all(Char::isLetter) }
+    return if (country.isNullOrEmpty()) folded else "$folded-$country"
+}
 
 /** The regional voice preferred for a language when several are installed. */
 private val PREFERRED_VOICE_TAGS = mapOf("ja" to "ja-JP")
@@ -76,7 +107,7 @@ internal fun selectOfflineVoice(
 internal fun Voice.offlineVoiceCandidate(): OfflineVoiceCandidate =
     OfflineVoiceCandidate(
         id = name,
-        languageTag = locale.toLanguageTag(),
+        languageTag = voiceLanguageTag(locale),
         quality = quality,
         latency = latency,
         networkRequired = isNetworkConnectionRequired,
