@@ -4121,7 +4121,7 @@ def test_duplicate_candidate_key_size_is_bounded_before_callback(
     with pytest.raises(BridgeProtocolError) as exc_info:
         _adapter(_config(initialized_bridge_home), kotlin).create_cards_batch([_card(oversized)])
 
-    assert exc_info.value.code == "invalid_note"
+    assert exc_info.value.code == "note_too_large"
     assert not kotlin.requests_for("ankiScanFirstFields")
     assert not kotlin.requests_for("ankiCreateNotes")
 
@@ -7407,6 +7407,18 @@ def test_two_words_from_one_line_both_get_cards_when_the_sentence_comes_first(
     assert [note["fields"]["Expression"] for note in request["notes"]] == ["猫", "犬"]
     # The wire candidate stays the first field Kotlin keys its baseline on.
     assert [note["duplicateCandidate"]["firstField"] for note in request["notes"]] == ["猫と犬だ", "猫と犬だ"]
+
+
+def test_a_sentence_over_the_first_field_limit_costs_only_its_own_card(initialized_bridge_home: Path) -> None:
+    kotlin = FakeKotlinAnki()
+    adapter = _sentence_first_adapter(initialized_bridge_home, kotlin)
+    kotlin.known_notes = []
+
+    created = adapter.create_cards_batch([_line_card("猫", "猫だ"), _line_card("犬", "犬" * 4097)])
+
+    assert len(created) == 1
+    assert adapter.last_created_mined_forms == ["猫"]
+    assert adapter.last_not_created == {"犬": "refused"}
 
 
 @pytest.mark.parametrize(

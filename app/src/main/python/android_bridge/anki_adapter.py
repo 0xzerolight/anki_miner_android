@@ -3182,16 +3182,19 @@ class AndroidAnkiAdapter:
         from anki_miner.services.anki_note_builder import _strip_for_dedup
 
         key = _strip_for_dedup(first_field)
-        if (
-            not key
-            or len(key) > _MAX_DUPLICATE_KEY_CHARS
-            or len(first_field) > _MAX_DUPLICATE_FIRST_FIELD_CHARS
-            or first_field_bytes > _MAX_RAW_FIRST_FIELD_UTF8_BYTES
-        ):
+        if not key:
             _protocol_error(
                 "invalid_note",
                 "The verified Anki first field has an invalid duplicate identity",
             )
+        # A size limit, not an invalid note: a sentence-first note type can carry
+        # a paragraph here, and that must cost only its own card (AU-028).
+        if (
+            len(key) > _MAX_DUPLICATE_KEY_CHARS
+            or len(first_field) > _MAX_DUPLICATE_FIRST_FIELD_CHARS
+            or first_field_bytes > _MAX_RAW_FIRST_FIELD_UTF8_BYTES
+        ):
+            _protocol_error("note_too_large", "The verified Anki first field is too large")
         return key, first_field
 
     def _prepare_note(
