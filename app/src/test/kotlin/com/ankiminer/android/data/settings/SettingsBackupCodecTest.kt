@@ -826,6 +826,42 @@ class SettingsBackupCodecTest {
         )
     }
 
+    @Test
+    fun `a slot hint never takes the slot a later entry matches by content`() {
+        // Equal titles share a derived slot id, so the only one installed here took the base slot.
+        val sourceInventory =
+            ResourceManagerState(
+                dictionaries =
+                    listOf(
+                        dictionary("dictionary", "Shared title", entries = 10),
+                        dictionary("dictionary-2", "Shared title", entries = 20),
+                    ),
+            )
+        val restoredInventory =
+            ResourceManagerState(
+                dictionaries = listOf(dictionary("dictionary", "Shared title", entries = 20)),
+            )
+        val source =
+            AppSettings(
+                dictionarySources =
+                    listOf(
+                        ResourceChainSelection("dictionary", enabled = true),
+                        ResourceChainSelection("dictionary-2", enabled = true),
+                    ),
+            )
+
+        val applied =
+            with(SettingsBackupCodec) {
+                parse(encode(source, "2.3.0", sourceInventory))
+                    .applyTo(AppSettings(), restoredInventory)
+            }.settings
+
+        assertEquals(
+            listOf(ResourceChainSelection("dictionary", enabled = true)),
+            applied.dictionarySources,
+        )
+    }
+
     private fun dictionary(
         id: String,
         title: String,
