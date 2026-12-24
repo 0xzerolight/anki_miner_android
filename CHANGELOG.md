@@ -15,7 +15,7 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 - **Korean runs on Kiwi 0.26, and its language data has to be downloaded again (about 98 MB).** Until then Korean mining is refused with the download hint; the button is in Settings -> Language. More words come out whole: 좋아하다, 물어보다, 도와주다 and 알려지다 are one card each, 그랬어 mines 그러다, and 대박 is one word. 신나다, 잘생기다 and 오래되다 get one card where the dictionary lists the whole word, and words after a contraction such as 공짜야 are no longer lost.
 - **The Korean dictionary download is KRDICT 2.0.0.** Korean cards read both builds, so an installed 1.0.0 copy keeps working and is not downloaded again. 學校 is carded as 학교, 하다 opens on "do", and a variant spelling such as 케찹 shows the entry it stands for.
 - **Turkish runs on zeyrek 1.1.0.** It knows more words and reads more forms, so some card fronts change: `karşılaştık` mines `karşılaşmak` (was `karşı`), `deyince` mines `demek`, `omuza` mines `omuz`, and `dışarı` is mined. `olmadıklarını` mines `olmak`, not the adjective `olmadık`. Nothing has to be downloaded; the engine ships in the app, trimmed to the data morphology reads.
-- **New cards embed only the dictionary styling their definition uses, about 70% less.** A Jitendex definition field drops from about 18 KB to about 5 KB and looks the same. Cards made earlier keep their size.
+- **New cards embed only the dictionary styling their definition uses.** A Jitendex definition field drops from about 18 KB to between 6 and 11 KB and looks the same. Cards made earlier keep their size.
 - **A new install opens on the Dark theme.** It used to follow the device's light or dark setting. An existing install keeps its look; Settings -> UI -> Theme mode changes it.
 - **Layout and readability pass over every screen,** from a review of 156 screenshots in both themes at three text sizes.
   - Video, Audio and curation: Retry on the preview-failure panel is readable in the Light theme; the pinned curation header and the clip trim slider keep their width on narrow phones and at large text; the subtitle offset label is no longer cut; the timing overlay marks the selected line; source rows, candidate rows and the Choose and Replace buttons line up.
@@ -51,6 +51,7 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 - **The audio-track picker no longer says "no Japanese track" in every mining language,** and the missing-fields guidance says to remap the fields instead of importing a Japanese note type.
 - **Sharing a `.txt` file to Anki Miner says to choose the file in Reading.** The app opened and did nothing.
 - **A retried Korean data download refreshes the Language page** when Korean is already the mining language.
+- **A run that made one card reads "Undo (1 note)",** not "1 notes". The confirmation and the "Undone" line follow the count too, in every interface language with a singular.
 
 ## [2.3.0] - 2026-11-29
 
