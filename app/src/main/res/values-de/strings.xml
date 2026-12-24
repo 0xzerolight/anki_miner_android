@@ -218,7 +218,7 @@
     <string name="result_not_mined_reason_name_list">Auf einer Namensliste — Einstellungen → Wortfilter</string>
     <string name="result_not_mined_reason_occurrence">Kommt seltener vor als Ihr Minimum — Einstellungen → Wortfilter</string>
     <string name="result_not_mined_reason_one_per_sentence">Ein anderes Wort aus demselben Satz hat die Karte erhalten — Einstellungen → Sätze</string>
-    <string name="result_not_mined_reason_i_plus_one">Kein Satz, in dem es das einzige unbekannte Wort ist — Einstellungen → Sätze</string>
+    <string name="result_not_mined_reason_i_plus_one">Kein Satz mit ausreichend wenigen unbekannten Wörtern — Einstellungen → Sätze</string>
     <string name="result_not_mined_reason_sentence_length">Satz zu lang — Einstellungen → Sätze</string>
     <string name="result_not_mined_reason_same_card">Dieselbe Karte wie eine andere Schreibweise in diesem Lauf</string>
     <string name="result_not_mined_reason_media_failed">Medien konnten nicht extrahiert werden</string>
@@ -744,8 +744,12 @@
     <string name="settings_sentence_rule_all">Jedes unbekannte Wort sammeln</string>
     <string name="settings_sentence_rule_dedup">Eine Karte pro Satz</string>
     <string name="settings_sentence_rule_i_plus_one">Nur i+1-Sätze (genau ein unbekanntes Wort)</string>
+    <string name="settings_sentence_rule_i_plus_two">Sätze bis i+2 (höchstens zwei unbekannte Wörter)</string>
+    <string name="settings_sentence_rule_i_plus_three">Sätze bis i+3 (höchstens drei unbekannte Wörter)</string>
     <string name="settings_sentence_rule_dedup_help">Sammelt höchstens ein Wort pro Beispielsatz. Ein Wort, dessen Satz bereits vergeben ist, weicht auf eine andere Zeile aus, in der es vorkommt, und wird nur übersprungen, wenn alle seine Zeilen vergeben sind. Wörter auf der Whitelist werden weiterhin gesammelt.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Sammelt nur Wörter in Sätzen mit genau einem unbekannten Wort (i+1). Wörter auf der Whitelist werden weiterhin gesammelt.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Sammelt nur Wörter in Sätzen mit höchstens zwei unbekannten Wörtern (i+1 oder i+2). Jedes unbekannte Wort eines solchen Satzes kann eine eigene Karte erhalten. Wörter auf der Whitelist werden weiterhin gesammelt.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Sammelt nur Wörter in Sätzen mit höchstens drei unbekannten Wörtern (i+1 bis i+3). Jedes unbekannte Wort eines solchen Satzes kann eine eigene Karte erhalten. Wörter auf der Whitelist werden weiterhin gesammelt.</string>
     <string name="settings_pick_best_sentence">Für jedes Wort den klarsten Satz wählen</string>
     <string name="settings_pick_best_sentence_help">Kommt ein Wort in mehreren Zeilen vor, verwendet seine Karte statt der ersten die Zeile mit den wenigsten unbekannten Wörtern und einer angenehmen Länge. Die Wortkuratierung listet weiterhin jede Zeile auf, und die Kartenreihenfolge ändert sich nicht.</string>
     <string name="settings_pitch_format_help">Romaji passt zu Yomitan/Lapis-CSS; Japanisch für ältere Notizen.</string>

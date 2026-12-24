@@ -213,7 +213,7 @@
     <string name="result_not_mined_reason_name_list">Nằm trong tập từ tên riêng — Cài đặt → Bộ lọc từ</string>
     <string name="result_not_mined_reason_occurrence">Xuất hiện ít hơn số lần tối thiểu — Cài đặt → Bộ lọc từ</string>
     <string name="result_not_mined_reason_one_per_sentence">Một từ khác trong cùng câu đã được tạo thẻ — Cài đặt → Câu</string>
-    <string name="result_not_mined_reason_i_plus_one">Không có câu nào mà từ này là từ chưa biết duy nhất — Cài đặt → Câu</string>
+    <string name="result_not_mined_reason_i_plus_one">Không có câu nào có đủ ít từ chưa biết — Cài đặt → Câu</string>
     <string name="result_not_mined_reason_sentence_length">Câu quá dài — Cài đặt → Câu</string>
     <string name="result_not_mined_reason_same_card">Chung thẻ với một cách viết khác trong lần chạy này</string>
     <string name="result_not_mined_reason_media_failed">Không thể trích xuất phương tiện</string>
@@ -738,8 +738,12 @@
     <string name="settings_sentence_rule_all">Khai thác mọi từ chưa biết</string>
     <string name="settings_sentence_rule_dedup">Mỗi câu một thẻ</string>
     <string name="settings_sentence_rule_i_plus_one">Chỉ câu i+1 (đúng một từ chưa biết)</string>
+    <string name="settings_sentence_rule_i_plus_two">Câu tối đa i+2 (nhiều nhất hai từ chưa biết)</string>
+    <string name="settings_sentence_rule_i_plus_three">Câu tối đa i+3 (nhiều nhất ba từ chưa biết)</string>
     <string name="settings_sentence_rule_dedup_help">Khai thác nhiều nhất một từ cho mỗi câu ví dụ. Từ có câu đã bị dùng sẽ chuyển sang một dòng khác có từ đó, và chỉ bị bỏ qua khi mọi dòng của nó đều đã bị dùng. Từ trong danh sách trắng vẫn được khai thác.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Chỉ khai thác các từ trong câu có đúng một từ chưa biết (i+1). Từ trong danh sách trắng vẫn được khai thác.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Chỉ khai thác các từ trong câu có tối đa hai từ chưa biết (i+1 hoặc i+2). Mỗi từ chưa biết trong câu như vậy có thể có thẻ riêng. Từ trong danh sách trắng vẫn được khai thác.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Chỉ khai thác các từ trong câu có tối đa ba từ chưa biết (i+1 đến i+3). Mỗi từ chưa biết trong câu như vậy có thể có thẻ riêng. Từ trong danh sách trắng vẫn được khai thác.</string>
     <string name="settings_pick_best_sentence">Chọn câu rõ ràng nhất cho mỗi từ</string>
     <string name="settings_pick_best_sentence_help">Khi một từ xuất hiện trên nhiều dòng, thẻ của nó dùng dòng có ít từ chưa biết nhất và độ dài vừa phải thay vì dòng đầu tiên. Bước chọn lọc từ vẫn liệt kê mọi dòng, và thứ tự thẻ không thay đổi.</string>
     <string name="settings_pitch_format_help">Romaji khớp với CSS của Yomitan/Lapis; tiếng Nhật dành cho các ghi chú cũ.</string>

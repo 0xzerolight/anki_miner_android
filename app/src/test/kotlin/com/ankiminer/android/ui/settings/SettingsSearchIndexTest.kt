@@ -290,7 +290,7 @@ class SettingsSearchIndexTest {
         val byId = SETTINGS_SEARCH_INDEX.associateBy { it.id }
 
         assertTrue(byId.getValue("word_filters.script_type").keywords.containsAll(listOf("hiragana", "katakana")))
-        assertTrue(byId.getValue("sentences.sentence_rule").keywords.containsAll(listOf("dedup", "deduplicate")))
+        assertTrue(byId.getValue("sentences.sentence_rule").keywords.containsAll(listOf("dedup", "deduplicate", "i+2", "i+3")))
         assertTrue("fps" in byId.getValue("media.animated_size").keywords)
         assertTrue("Match audio duration" in byId.getValue("media.animated_clip_duration").keywords)
     }

@@ -42,6 +42,7 @@ class SettingsBackupCodecTest {
             boldTargetInSentence = true,
             deduplicateSentences = true,
             useIPlusOneFilter = true,
+            sentenceRuleMaxUnknown = 3,
             maxSentenceDurationSeconds = 12.0,
             maxSentenceCharacters = 80,
             readingMinimumOccurrence = 2,
@@ -637,6 +638,43 @@ class SettingsBackupCodecTest {
         assertEquals(null, cleared.settings.mineGrammarPoints)
         assertEquals(null, cleared.settings.mineInterjections)
         assertEquals(null, cleared.settings.mineTeAuxiliaries)
+    }
+
+    @Test
+    fun `a backup from before i+2 and i+3 restores its sentence rule as i+1`() {
+        val json =
+            formatFiveBackup(
+                schemaVersion = 4,
+                settings = """"mining_language":"ja","deduplicate_sentences":false,"use_i_plus_one":true,""",
+            )
+
+        val applied = with(SettingsBackupCodec) { parse(json).applyTo(populated, ResourceManagerState()) }
+
+        assertEquals(true, applied.settings.useIPlusOneFilter)
+        assertEquals(null, applied.settings.sentenceRuleMaxUnknown)
+        assertEquals(emptyList<String>(), applied.rejectedKeys)
+        // The language, the two rule switches and the four chains; the N was set for the file.
+        assertEquals(7, applied.appliedCount)
+        // A file that says nothing about the rule leaves this device's whole rule alone.
+        val silent = formatFiveBackup(schemaVersion = 4, settings = """"mining_language":"ja",""")
+        val kept = with(SettingsBackupCodec) { parse(silent).applyTo(populated, ResourceManagerState()) }
+        assertEquals(true, kept.settings.useIPlusOneFilter)
+        assertEquals(3, kept.settings.sentenceRuleMaxUnknown)
+    }
+
+    @Test
+    fun `a sentence rule outside i+1 to i+3 is rejected, not applied`() {
+        listOf(0, 4).forEach { outside ->
+            val json =
+                """{"ankiMinerAndroidSettings":2,"appVersion":"9.9.9","schemaVersion":4,""" +
+                    """"settings":{"use_i_plus_one":true,"sentence_rule_max_unknown":$outside}}"""
+
+            val applied = with(SettingsBackupCodec) { parse(json).applyTo(AppSettings()) }
+
+            assertEquals(listOf("sentence_rule_max_unknown"), applied.rejectedKeys)
+            assertEquals(true, applied.settings.useIPlusOneFilter)
+            assertEquals(null, applied.settings.sentenceRuleMaxUnknown)
+        }
     }
 
     @Test

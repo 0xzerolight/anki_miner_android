@@ -1370,7 +1370,7 @@ object BridgeJsonCodec {
                 "exclude_katakana_only_words", "blacklist_path", "whitelist_path", "use_blacklist", "use_whitelist",
                 "subtitle_regex_filter", "subtitle_regex_replacement", "use_subtitle_regex_filter",
                 "bold_target_in_sentence", "strict_card_order", "merge_incomplete_cues",
-                "deduplicate_sentences", "use_i_plus_one_filter",
+                "deduplicate_sentences", "use_i_plus_one_filter", "sentence_rule_max_unknown",
                 "max_sentence_duration_seconds", "max_sentence_chars", "reading_min_occurrence", "max_parallel_workers",
                 "language", "script_variant", "reading_tone_color",
                 "pick_best_sentence", "skip_opening_ending", "normalize_audio_loudness", "crop_manga_to_text",
@@ -1410,6 +1410,8 @@ object BridgeJsonCodec {
             "audio_bitrate", "reading_min_occurrence", "screenshot_animated_fps", "screenshot_animated_height" ->
                 if (integral(value, key) < 1) fail(BridgeProtocolCategory.INVALID_VALUE, "$key must be positive")
             "max_frequency_rank", "min_frequency_rank", "max_sentence_chars" -> nonNegative(value, key)
+            "sentence_rule_max_unknown" ->
+                if (integral(value, key) !in 1L..3L) fail(BridgeProtocolCategory.INVALID_VALUE, "$key is outside 1 through 3")
             "max_parallel_workers" -> if (integral(value, key) !in 1L..20L) fail(BridgeProtocolCategory.INVALID_VALUE, "$key is outside 1 through 20")
             "screenshot_animated", "screenshot_animated_match_audio" -> bool(value, key)
             "screenshot_animated_format" -> requireOneOf(text(value, key), setOf("avif", "webp"), key)

@@ -460,6 +460,7 @@ class LanguageScopeTest {
                 "boldTargetInSentence" to BOOLEANS,
                 "deduplicateSentences" to BOOLEANS,
                 "useIPlusOneFilter" to BOOLEANS,
+                "sentenceRuleMaxUnknown" to listOf(null, 2),
                 "maxSentenceDurationSeconds" to listOf(null, 9.0),
                 "maxSentenceCharacters" to listOf(null, 40),
                 "readingMinimumOccurrence" to listOf(null, 3),

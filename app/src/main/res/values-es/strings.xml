@@ -223,7 +223,7 @@
     <string name="result_not_mined_reason_name_list">En una lista de nombres — Ajustes → Filtros de palabras</string>
     <string name="result_not_mined_reason_occurrence">Aparece menos veces que su mínimo — Ajustes → Filtros de palabras</string>
     <string name="result_not_mined_reason_one_per_sentence">Otra palabra de la misma oración obtuvo la tarjeta — Ajustes → Oraciones</string>
-    <string name="result_not_mined_reason_i_plus_one">Ninguna oración en la que sea la única palabra desconocida — Ajustes → Oraciones</string>
+    <string name="result_not_mined_reason_i_plus_one">Ninguna oración con suficientemente pocas palabras desconocidas — Ajustes → Oraciones</string>
     <string name="result_not_mined_reason_sentence_length">Oración demasiado larga — Ajustes → Oraciones</string>
     <string name="result_not_mined_reason_same_card">Misma tarjeta que otra grafía en esta ejecución</string>
     <string name="result_not_mined_reason_media_failed">No se pudieron extraer los medios</string>
@@ -750,8 +750,12 @@
     <string name="settings_sentence_rule_all">Minar todas las palabras desconocidas</string>
     <string name="settings_sentence_rule_dedup">Una tarjeta por oración</string>
     <string name="settings_sentence_rule_i_plus_one">Solo oraciones i+1 (exactamente una palabra desconocida)</string>
+    <string name="settings_sentence_rule_i_plus_two">Oraciones hasta i+2 (como máximo dos palabras desconocidas)</string>
+    <string name="settings_sentence_rule_i_plus_three">Oraciones hasta i+3 (como máximo tres palabras desconocidas)</string>
     <string name="settings_sentence_rule_dedup_help">Mina como máximo una palabra por oración de ejemplo. Una palabra cuya oración ya está ocupada pasa a otra línea en la que aparece, y solo se omite cuando todas sus líneas están ocupadas. Las palabras en la lista blanca se siguen minando.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Solo mina las palabras de una oración con exactamente una palabra desconocida (i+1). Las palabras en la lista blanca se siguen minando.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Solo mina las palabras de una oración que tenga como máximo dos palabras desconocidas (i+1 o i+2). Cada palabra desconocida de esa oración puede obtener su propia tarjeta. Las palabras en la lista blanca se siguen minando.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Solo mina las palabras de una oración que tenga como máximo tres palabras desconocidas (de i+1 a i+3). Cada palabra desconocida de esa oración puede obtener su propia tarjeta. Las palabras en la lista blanca se siguen minando.</string>
     <string name="settings_pick_best_sentence">Elegir la oración más clara para cada palabra</string>
     <string name="settings_pick_best_sentence_help">Cuando una palabra aparece en varias líneas, su tarjeta usa la línea con menos palabras desconocidas y una longitud cómoda en lugar de la primera. La curación de palabras sigue mostrando todas las líneas y el orden de las tarjetas no cambia.</string>
     <string name="settings_pitch_format_help">Romaji coincide con el CSS de Yomitan/Lapis; japonés para notas antiguas.</string>

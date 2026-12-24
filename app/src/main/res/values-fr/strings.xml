@@ -223,7 +223,7 @@
     <string name="result_not_mined_reason_name_list">Dans une liste de noms — Paramètres → Filtres de mots</string>
     <string name="result_not_mined_reason_occurrence">Apparaît moins souvent que votre minimum — Paramètres → Filtres de mots</string>
     <string name="result_not_mined_reason_one_per_sentence">Un autre mot de sa phrase a reçu la carte — Paramètres → Phrases</string>
-    <string name="result_not_mined_reason_i_plus_one">Aucune phrase où il est le seul mot inconnu — Paramètres → Phrases</string>
+    <string name="result_not_mined_reason_i_plus_one">Aucune phrase avec assez peu de mots inconnus — Paramètres → Phrases</string>
     <string name="result_not_mined_reason_sentence_length">Phrase trop longue — Paramètres → Phrases</string>
     <string name="result_not_mined_reason_same_card">Même carte qu\'une autre orthographe lors de cette exécution</string>
     <string name="result_not_mined_reason_media_failed">Impossible d\'extraire les médias</string>
@@ -750,8 +750,12 @@
     <string name="settings_sentence_rule_all">Extraire chaque mot inconnu</string>
     <string name="settings_sentence_rule_dedup">Une carte par phrase</string>
     <string name="settings_sentence_rule_i_plus_one">Phrases i+1 uniquement (exactement un mot inconnu)</string>
+    <string name="settings_sentence_rule_i_plus_two">Phrases jusqu\'à i+2 (au plus deux mots inconnus)</string>
+    <string name="settings_sentence_rule_i_plus_three">Phrases jusqu\'à i+3 (au plus trois mots inconnus)</string>
     <string name="settings_sentence_rule_dedup_help">N\'extrait au maximum qu\'un mot par phrase d\'exemple. Un mot dont la phrase est déjà prise passe à une autre ligne où il apparaît, et n\'est ignoré que si toutes ses lignes sont prises. Les mots figurant dans la liste blanche sont tout de même extraits.</string>
     <string name="settings_sentence_rule_i_plus_one_help">N\'extrait que les mots d\'une phrase ne comportant qu\'un seul mot inconnu (i+1). Les mots figurant dans la liste blanche sont tout de même extraits.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">N\'extrait que les mots d\'une phrase comportant au plus deux mots inconnus (i+1 ou i+2). Chaque mot inconnu d\'une telle phrase peut recevoir sa propre carte. Les mots figurant dans la liste blanche sont tout de même extraits.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">N\'extrait que les mots d\'une phrase comportant au plus trois mots inconnus (de i+1 à i+3). Chaque mot inconnu d\'une telle phrase peut recevoir sa propre carte. Les mots figurant dans la liste blanche sont tout de même extraits.</string>
     <string name="settings_pick_best_sentence">Choisir la phrase la plus claire pour chaque mot</string>
     <string name="settings_pick_best_sentence_help">Quand un mot apparaît sur plusieurs lignes, sa carte utilise la ligne qui a le moins de mots inconnus et une longueur confortable plutôt que la première. La curation des mots liste toujours toutes les lignes, et l\'ordre des cartes ne change pas.</string>
     <string name="settings_pitch_format_help">Le romaji correspond au CSS Yomitan/Lapis ; le japonais convient aux anciennes notes.</string>

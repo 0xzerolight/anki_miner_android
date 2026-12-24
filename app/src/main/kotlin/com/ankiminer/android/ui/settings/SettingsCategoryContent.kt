@@ -866,7 +866,7 @@ private fun SubtitlePatternFields(
 }
 
 /**
- * Desktop's Sentence Rule combo over the dedup and i+1 booleans. The help line under it is the
+ * Desktop's Sentence Rule combo over the dedup and i+N fields. The help line under it is the
  * picked rule's own tooltip on desktop.
  */
 @Composable
@@ -887,6 +887,8 @@ private fun SentenceRuleChoice(
         SentenceRule.ALL -> Unit
         SentenceRule.ONE_PER_SENTENCE -> SupportingText(stringResource(R.string.settings_sentence_rule_dedup_help))
         SentenceRule.I_PLUS_ONE -> SupportingText(stringResource(R.string.settings_sentence_rule_i_plus_one_help))
+        SentenceRule.I_PLUS_TWO -> SupportingText(stringResource(R.string.settings_sentence_rule_i_plus_two_help))
+        SentenceRule.I_PLUS_THREE -> SupportingText(stringResource(R.string.settings_sentence_rule_i_plus_three_help))
     }
 }
 
@@ -896,6 +898,8 @@ private fun sentenceRuleLabel(rule: SentenceRule): Int =
         SentenceRule.ALL -> R.string.settings_sentence_rule_all
         SentenceRule.ONE_PER_SENTENCE -> R.string.settings_sentence_rule_dedup
         SentenceRule.I_PLUS_ONE -> R.string.settings_sentence_rule_i_plus_one
+        SentenceRule.I_PLUS_TWO -> R.string.settings_sentence_rule_i_plus_two
+        SentenceRule.I_PLUS_THREE -> R.string.settings_sentence_rule_i_plus_three
     }
 
 /**
