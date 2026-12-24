@@ -4,6 +4,9 @@ Two callers, one op:
 - During curation: ``runId`` names the parked run; its registered config parses
   the run's own subtitle copy, so cue times land on the same (offset-shifted)
   timeline as the ``CurationSentence`` payload. No offset math in Kotlin.
+  The run's opening/ending chapters are left out as well: Kotlin previews
+  line expansion on this list and sends back counts, which the run applies to
+  its own filtered cues.
 - Pre-run workbench: ``runId`` is null; a default config with the offset forced
   to 0.0 yields unshifted times and Kotlin applies the candidate offset itself.
   The optional ``language`` (absent = ja) picks that config's mining language:
@@ -296,6 +299,8 @@ def get_cues(payload: Mapping[str, object]) -> str:
         raise _fail("subtitle_cues_parse_failed", "The subtitle file could not be read") from error
 
     try:
+        if run_id is not None:
+            _skip_op_ed_chapters(parser, config, run_id, path)
         entries = parser.parse_raw_entries(path)
     except BridgeProtocolError:
         raise
@@ -326,6 +331,20 @@ def _resolve_config(run_id: str | None, language: str = JAPANESE) -> object:
     if config is None:
         raise _fail("subtitle_cues_run_unknown", "No active run owns this subtitle")
     return config
+
+
+def _skip_op_ed_chapters(parser: object, config: object, run_id: str, path: Path) -> None:
+    """Give *parser* the ranges the run's own parser got (``_register_op_ed_chapters``)."""
+    from .definitions import get_run_video_path
+
+    video_path = get_run_video_path(run_id)
+    if video_path is None or config.skip_opening_ending is not True:
+        return
+    from anki_miner.services.subtitle_cleaner import op_ed_skip_ranges
+    from anki_miner.utils.ffmpeg_resolver import resolve_ffprobe
+
+    ranges = op_ed_skip_ranges(video_path, resolve_ffprobe(config))
+    parser.set_skip_ranges(path, ranges, offset=config.subtitle_offset)
 
 
 def _build_parser(config: object):

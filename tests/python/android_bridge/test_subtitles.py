@@ -158,6 +158,63 @@ def test_cues_with_registered_run_uses_run_offset(
         definitions.clear_run_dictionaries(run_id)
 
 
+@pytest.mark.parametrize(
+    ("skip_opening_ending", "texts"),
+    [(True, ["猫が好き", "犬もいる"]), (False, ["猫が好き", "歌の歌詞", "犬もいる"])],
+)
+def test_cues_with_registered_run_leave_out_its_opening_chapter(
+    tmp_path: Path,
+    initialized_bridge_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    skip_opening_ending: bool,
+    texts: list[str],
+) -> None:
+    for module in ("pysubs2", "charset_normalizer", "requests"):
+        pytest.importorskip(module, reason="runtime dependency lane")
+    del initialized_bridge_home
+    from dataclasses import replace
+
+    import anki_miner.services.subtitle_cleaner as cleaner
+    from android_bridge import definitions, subtitles
+    from anki_miner.config.config import AnkiMinerConfig
+    from anki_miner.services.subtitle_parser import SubtitleParserService
+    from anki_miner.utils.audio_track_detector import Chapter
+
+    video = tmp_path / "ep.mkv"
+    video.write_bytes(b"")
+    sub = tmp_path / "ep.srt"
+    sub.write_text(
+        "1\n00:00:01,000 --> 00:00:02,000\n猫が好き\n\n"
+        "2\n00:00:04,000 --> 00:00:05,000\n歌の歌詞\n\n"
+        "3\n00:00:08,000 --> 00:00:09,000\n犬もいる\n",
+        encoding="utf-8",
+    )
+    # Media time: only the lyric is inside once the run's 2 s offset is applied;
+    # read as file time the chapter would hold the last line instead.
+    monkeypatch.setattr(cleaner, "list_chapters", lambda *_args, **_kwargs: [Chapter(5.5, 9.0, "Opening")])
+    # The real parser; raw cue parsing never uses the tagger.
+    monkeypatch.setattr(subtitles, "_build_parser", lambda config: SubtitleParserService(config, defer_tagger=True))
+    run_id = "run_" + "b" * 32
+    definitions.register_run_dictionaries(
+        run_id,
+        replace(AnkiMinerConfig(), subtitle_offset=2.0, skip_opening_ending=skip_opening_ending),
+        video_path=video,
+    )
+    try:
+        result = dispatch_json(
+            {
+                "type": "subtitle.cues",
+                "payload": {"runId": run_id, "subtitlePath": str(sub)},
+            }
+        )
+    finally:
+        definitions.clear_run_dictionaries(run_id)
+
+    assert result["type"] == "subtitle.cues.result", result
+    assert [cue["text"] for cue in result["payload"]["cues"]] == texts
+    assert definitions.get_run_video_path(run_id) is None
+
+
 def test_cues_unknown_run_rejected(
     tmp_path: Path,
     configured_tokenizer_bridge: Path,
