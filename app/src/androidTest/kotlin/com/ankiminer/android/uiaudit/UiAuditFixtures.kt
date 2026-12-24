@@ -85,6 +85,8 @@ import com.ankiminer.android.ui.settings.BooleanSetting
 import com.ankiminer.android.ui.settings.DictionaryLookupCard
 import com.ankiminer.android.ui.settings.InlineFailureContainer
 import com.ankiminer.android.ui.settings.KnownWordsImportCard
+import com.ankiminer.android.ui.settings.LanguageSettingsActions
+import com.ankiminer.android.ui.settings.LanguageSettingsState
 import com.ankiminer.android.ui.settings.NullableToggle
 import com.ankiminer.android.ui.settings.NumericField
 import com.ankiminer.android.ui.settings.ResourceCard
@@ -95,11 +97,13 @@ import com.ankiminer.android.ui.settings.SettingsCardIndexRecorder
 import com.ankiminer.android.ui.settings.SettingsCategory
 import com.ankiminer.android.ui.settings.SettingsCategoryLayout
 import com.ankiminer.android.ui.settings.SettingsPanelExpansion
+import com.ankiminer.android.ui.settings.SettingsSaveStatus
 import com.ankiminer.android.ui.settings.SettingsScreenCallbacks
 import com.ankiminer.android.ui.settings.SettingsDropdown
 import com.ankiminer.android.ui.settings.SettingsSection
 import com.ankiminer.android.ui.settings.dictionaryPanelRows
 import com.ankiminer.android.ui.settings.dictionaryRowStrings
+import com.ankiminer.android.ui.settings.languageSettings
 import com.ankiminer.android.ui.settings.mediaSettings
 import com.ankiminer.android.ui.settings.pitchPanelRows
 import com.ankiminer.android.ui.settings.resourceRowStrings
@@ -118,6 +122,7 @@ import com.ankiminer.android.ui.wizard.WizardLanguageState
 import com.ankiminer.android.vm.DiagnosticsExportState
 import com.ankiminer.android.vm.SettingsBackupState
 import com.ankiminer.android.vm.SettingsDraft
+import com.ankiminer.android.vm.SettingsSaveState
 import com.ankiminer.android.vm.SetupUiState
 import com.ankiminer.android.vm.SetupViewModel
 
@@ -134,9 +139,17 @@ internal enum class SettingsAuditState(val fileName: String) {
     TOP("top"),
     ANKI("anki"),
     RESOURCES("dictionaries-resources"),
+    RESOURCE_SELECTED("dictionary-selected"),
     ERROR_SNACKBAR("error-snackbar"),
+    SAVE_FAILED("save-failed"),
     MEDIA("media"),
+    MEDIA_ANIMATION_OFF("media-animation-off"),
+    WORD_FILTERS("word-filters"),
+    LANGUAGE("language"),
 }
+
+/** The Media tab's Screenshot card: after the header, the tab strip and the sentence-audio card. */
+private const val MEDIA_SCREENSHOT_ITEM = 3
 
 internal object UiAuditTags {
     const val SETTINGS_SCROLL = "ui_audit_settings_scroll"
@@ -668,7 +681,10 @@ internal fun setupAuditState(): SetupUiState {
 internal fun UiAuditSettingsFixture(
     focus: SettingsAuditState,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState =
+        rememberLazyListState(
+            if (focus == SettingsAuditState.MEDIA_ANIMATION_OFF) MEDIA_SCREENSHOT_ITEM else 0,
+        ),
 ) {
     val baseSetup = setupAuditState()
     val setup =
@@ -688,24 +704,52 @@ internal fun UiAuditSettingsFixture(
                             ),
                     ),
             )
+        } else if (focus == SettingsAuditState.RESOURCE_SELECTED) {
+            // The row under the selected one is broken, for its repair warning.
+            baseSetup.copy(
+                dictionaries =
+                    baseSetup.dictionaries.mapIndexed { index, dictionary ->
+                        if (index == 1) dictionary.copy(schemaOk = false) else dictionary
+                    },
+            )
         } else {
             baseSetup
         }
     val category =
         when (focus) {
             SettingsAuditState.TOP -> SettingsCategory.DIAGNOSTICS
-            SettingsAuditState.ANKI -> SettingsCategory.ANKI
+            SettingsAuditState.ANKI,
+            SettingsAuditState.SAVE_FAILED,
+            -> SettingsCategory.ANKI
             SettingsAuditState.RESOURCES,
+            SettingsAuditState.RESOURCE_SELECTED,
             SettingsAuditState.ERROR_SNACKBAR,
             -> SettingsCategory.RESOURCES
-            SettingsAuditState.MEDIA -> SettingsCategory.MEDIA
+            SettingsAuditState.MEDIA,
+            SettingsAuditState.MEDIA_ANIMATION_OFF,
+            -> SettingsCategory.MEDIA
+            SettingsAuditState.WORD_FILTERS -> SettingsCategory.WORD_FILTERS
+            SettingsAuditState.LANGUAGE -> SettingsCategory.LANGUAGE
         }
     val recorder = remember { SettingsCardIndexRecorder() }
     SettingsCategoryLayout(
         selectedCategory = category,
         onSelectedCategory = {},
         recorder = recorder,
-        header = {},
+        header = {
+            if (focus == SettingsAuditState.SAVE_FAILED) {
+                // The longest autosave failure: a validation message, not the short "Save failed".
+                SettingsSaveStatus(
+                    state = SettingsSaveState.Failed(1L),
+                    error =
+                        stringResource(
+                            R.string.settings_validation_canonical_name,
+                            stringResource(R.string.settings_deck_name),
+                        ),
+                    onRetry = {},
+                )
+            }
+        },
         modifier = modifier.testTag(UiAuditTags.SETTINGS_SCROLL),
         listStates = mapOf(category to listState),
     ) { selected ->
@@ -744,12 +788,13 @@ internal fun UiAuditSettingsFixture(
             }
             // The real media group, not a hand-built stand-in: the animated-screenshot controls
             // carry long supporting text, which is exactly what the 200% font-scale captures are
-            // for. Rendered with the feature on so the tuning fields appear enabled.
+            // for. Rendered with the feature on so the tuning fields appear enabled, and once with
+            // it off for their disabled look.
             SettingsCategory.MEDIA ->
                 mediaSettings(
                     SettingsDraft.from(
                         AppSettings(
-                            animatedScreenshotsEnabled = true,
+                            animatedScreenshotsEnabled = focus != SettingsAuditState.MEDIA_ANIMATION_OFF,
                             animatedScreenshotDurationSeconds = 2.0,
                             animatedScreenshotQuality = 30,
                         ),
@@ -757,6 +802,14 @@ internal fun UiAuditSettingsFixture(
                     ),
                     recorder,
                 ) {}
+            SettingsCategory.LANGUAGE ->
+                languageSettings(
+                    language = languageAuditState(),
+                    draft = SettingsDraft.from(AppSettings(), ResourceManagerState()),
+                    recorder = recorder,
+                    onDraftChange = {},
+                    actions = LanguageSettingsActions(),
+                )
             else ->
                 settingsCard(selected, recorder, "audit-placeholder") {
                     Text(stringResource(selected.label))
@@ -1022,6 +1075,41 @@ private fun SettingsResourcesFixture(setup: SetupUiState) {
     }
 }
 
+/** One language of each kind: active, installed, needing its data, and not minable here. */
+private fun languageAuditState(): LanguageSettingsState =
+    LanguageSettingsState(
+        profiles =
+            listOf(
+                languageAuditProfile("ja", "日本語", "Japanese"),
+                languageAuditProfile("es", "Español", "Spanish"),
+                languageAuditProfile("ko", "한국어", "Korean", LanguageUnavailableReason.DATA_REQUIRED),
+                languageAuditProfile("ru", "Русский", "Russian", LanguageUnavailableReason.DATA_REQUIRED),
+                languageAuditProfile("th", "ไทย", "Thai", LanguageUnavailableReason.UNSUPPORTED),
+            ),
+    )
+
+private fun languageAuditProfile(
+    code: String,
+    displayName: String,
+    englishName: String,
+    reason: LanguageUnavailableReason? = null,
+): LanguageProfileInfo =
+    LanguageProfileInfo(
+        code = code,
+        displayName = displayName,
+        englishName = englishName,
+        unavailableReason = reason,
+        scriptVariants = emptyList(),
+        contentDirection = ContentDirection.LTR,
+        contentLanguage = code,
+        speechLanguage = code,
+        audioTrackCodes = listOf(code),
+        capabilities = emptySet(),
+        requiresUnidic = code == "ja",
+        scopedDefaults = emptyMap(),
+        extraCardFields = emptyList(),
+    )
+
 @Composable
 private fun SettingsFilteringFixture() {
     SettingsSection(stringResource(R.string.settings_filtering)) {
@@ -1030,6 +1118,14 @@ private fun SettingsFilteringFixture() {
             value = true,
             desktopDefault = false,
             onChange = {},
+        )
+        // A saved excluded deck AnkiDroid does not list: the one row whose label shares its place
+        // with a detail.
+        BooleanSetting(
+            label = "Japanese::Mining::Sentences from anime",
+            checked = true,
+            onCheckedChange = {},
+            detail = stringResource(R.string.settings_anki_deck_not_discovered),
         )
         // The longest of desktop's sentence rules, which is what the 200% font-scale capture is for.
         SettingsDropdown(

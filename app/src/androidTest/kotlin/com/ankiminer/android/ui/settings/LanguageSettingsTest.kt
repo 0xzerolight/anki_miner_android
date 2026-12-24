@@ -134,6 +134,17 @@ class LanguageSettingsTest {
         }
     }
 
+    @Test
+    fun theDownloadNoteAndButtonLineUpWithTheLanguageName() {
+        setLanguageTab(LanguageSettingsState(profiles = listOf(japanese, arabic)))
+
+        val name = composeRule.onNodeWithText("العربية", useUnmergedTree = true).fetchSemanticsNode()
+        listOf(LanguageSettingsTestTags.reason("ar"), LanguageSettingsTestTags.download("ar")).forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            assertEquals(tag, name.positionInRoot.x, node.positionInRoot.x, 1f)
+        }
+    }
+
     /** Desktop lists each language by its native name alone; search still finds the English one. */
     @Test
     fun languagesAreListedByTheirNativeNameAlone() {

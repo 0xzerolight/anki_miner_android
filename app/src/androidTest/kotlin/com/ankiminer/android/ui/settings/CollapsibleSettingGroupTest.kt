@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
@@ -62,6 +63,20 @@ class CollapsibleSettingGroupTest {
 
         composeRule.onNodeWithText("Deck row").assertIsDisplayed()
         assertEquals(expandedLabel, stateDescriptionOfHeader())
+    }
+
+    /** The title starts where the rows around it start, and the open/close mark ends the line. */
+    @Test
+    fun theTitleStartsAtTheHeadersEdgeAndLeavesRoomForTheMark() {
+        setContent()
+
+        val header = composeRule.onNodeWithText(summary).fetchSemanticsNode().boundsInRoot
+        val title =
+            composeRule.onNodeWithText(summary, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+        assertEquals(header.left, title.left, 1f)
+        val mark = with(composeRule.density) { 24.dp.toPx() }
+        assertEquals(header.right - mark, title.right, 1f)
     }
 
     @Test

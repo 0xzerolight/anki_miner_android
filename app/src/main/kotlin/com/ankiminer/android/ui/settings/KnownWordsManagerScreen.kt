@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ankiminer.android.R
@@ -308,7 +309,14 @@ internal fun KnownWordsManagerScreen(
             OutlinedTextField(
                 value = state.knownWordsSearch,
                 onValueChange = callbacks.onSearchChanged,
-                label = { Text(stringResource(R.string.known_words_search)) },
+                // One line, as in SettingTextField: a wrapped floating label prints over the row above.
+                label = {
+                    Text(
+                        stringResource(R.string.known_words_search),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 singleLine = true,
                 enabled = !state.busy,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

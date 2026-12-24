@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -20,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
@@ -49,6 +52,10 @@ import com.ankiminer.android.ui.reading.ReadingMiningScreen
 import com.ankiminer.android.ui.reading.ReadingMiningTestTags
 import com.ankiminer.android.ui.reading.ReadingMiningUiState
 import com.ankiminer.android.ui.settings.MessageSnackbarEffect
+import com.ankiminer.android.ui.settings.ResourcePanelTestTags
+import com.ankiminer.android.ui.settings.SettingsCardIndexRecorder
+import com.ankiminer.android.ui.settings.SettingsCategory
+import com.ankiminer.android.ui.settings.rememberSettingsCategoryListStates
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import com.ankiminer.android.ui.theme.ThemePalette
 import com.ankiminer.android.ui.theme.ThemePalettes
@@ -257,13 +264,20 @@ class UiAuditScreenshotTest {
                 .getInstrumentation()
                 .targetContext
                 .getString(R.string.b3_view)
+        val selectedDictionaryRow =
+            ResourcePanelTestTags.row(setupAuditState().dictionaries.first().slotId)
         captureMatrix(
             listOf(
                 SettingsAuditState.TOP,
                 SettingsAuditState.ANKI,
                 SettingsAuditState.RESOURCES,
+                SettingsAuditState.RESOURCE_SELECTED,
                 SettingsAuditState.ERROR_SNACKBAR,
+                SettingsAuditState.SAVE_FAILED,
                 SettingsAuditState.MEDIA,
+                SettingsAuditState.MEDIA_ANIMATION_OFF,
+                SettingsAuditState.WORD_FILTERS,
+                SettingsAuditState.LANGUAGE,
             ).map { state ->
                 CaptureTarget(
                     screen = "settings",
@@ -273,10 +287,26 @@ class UiAuditScreenshotTest {
                         snackbarMessage.takeIf { state == SettingsAuditState.ERROR_SNACKBAR },
                     waitForText =
                         snackbarAction.takeIf { state == SettingsAuditState.ERROR_SNACKBAR },
+                    selectRowTag =
+                        selectedDictionaryRow.takeIf { state == SettingsAuditState.RESOURCE_SELECTED },
                 ) {
                     UiAuditSettingsFixture(focus = state)
                 }
-            },
+            } +
+                // Whole production pages, for what the hand-built fixture does not compose.
+                listOf(SettingsCategory.UI, SettingsCategory.DIAGNOSTICS).map { category ->
+                    CaptureTarget(
+                        screen = "settings",
+                        state = category.name.lowercase(),
+                        destination = AnkiMinerDestination.SETTINGS,
+                    ) {
+                        UiAuditFullSettingsFixture(
+                            selectedCategory = category,
+                            listStates = rememberSettingsCategoryListStates(),
+                            recorder = remember { SettingsCardIndexRecorder() },
+                        )
+                    }
+                },
         )
     }
 
@@ -461,6 +491,13 @@ class UiAuditScreenshotTest {
                         composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag(nodeTag))
                         composeRule.waitForIdle()
                     }
+                    target.selectRowTag?.let { rowTag ->
+                        // The left edge: the row's centre lands on its enable checkbox.
+                        composeRule.onNodeWithTag(rowTag).performTouchInput {
+                            click(Offset(width * 0.1f, height / 2f))
+                        }
+                        composeRule.waitForIdle()
+                    }
                     writeCapture(request)
                 }
             }
@@ -565,6 +602,7 @@ class UiAuditScreenshotTest {
         val scrollToNodeTag: String? = null,
         val lazyListTag: String? = null,
         val curationQuery: String? = null,
+        val selectRowTag: String? = null,
         val content: @Composable () -> Unit,
     ) {
         val videoWorkflow: NavigationWorkflowState

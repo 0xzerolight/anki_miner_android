@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -77,6 +78,7 @@ import com.ankiminer.android.data.resources.ResourceStartupReadiness
 import com.ankiminer.android.engine.PythonRuntimeReadiness
 import com.ankiminer.android.ui.theme.AdaptiveActionGroup
 import com.ankiminer.android.ui.theme.AnkiMinerTokens
+import com.ankiminer.android.ui.theme.ChevronGlyph
 import com.ankiminer.android.ui.theme.CompactLayoutWidthDp
 import com.ankiminer.android.ui.theme.CompactOutlinedTextField
 import com.ankiminer.android.ui.theme.PrimaryActionButton
@@ -181,7 +183,11 @@ internal fun SettingsDisclosure(
                     heading()
                     stateDescription = if (showContent) expandedLabel else collapsedLabel
                 },
+        // The title starts at the edge, in line with the rows around it, so the stock capsule's
+        // rounded ends would clip it.
+        shape = MaterialTheme.shapes.small,
         colors = accentTextButtonColors(),
+        contentPadding = PaddingValues(vertical = AnkiMinerTokens.Space.related),
     ) {
         Text(
             title,
@@ -189,6 +195,7 @@ internal fun SettingsDisclosure(
             textAlign = TextAlign.Start,
             modifier = Modifier.weight(1f),
         )
+        ChevronGlyph(pointsUp = showContent)
     }
     if (showContent) {
         content()
@@ -209,6 +216,10 @@ internal fun SettingTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     placeholder: @Composable (() -> Unit)? = null,
 ) {
+    // The floating label's upper half is drawn above the compact field's bounds. Stock
+    // OutlinedTextField reserves that height; without it the label runs into the line above.
+    val labelOverhang =
+        with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() / 2 }
     CompactOutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -236,7 +247,7 @@ internal fun SettingTextField(
         keyboardActions = keyboardActions,
         singleLine = singleLine,
         maxLines = maxLines,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().padding(top = labelOverhang),
     )
 }
 
@@ -391,11 +402,17 @@ internal fun SettingsSaveStatus(
     ) {
         Row(
             Modifier.padding(horizontal = AnkiMinerTokens.Space.group, vertical = AnkiMinerTokens.Space.related),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            // Weighted, so a wrapped validation message never takes Retry's width.
+            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             if (state is SettingsSaveState.Failed) {
-                TextButton(onClick = onRetry, colors = accentTextButtonColors()) {
+                TextButton(
+                    onClick = onRetry,
+                    // On errorContainer, where the accent label measured 3.65:1.
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                ) {
                     Text(stringResource(R.string.b3_retry))
                 }
             }
@@ -446,8 +463,8 @@ internal fun InlineFailureContainer(
 
 /**
  * [detail] is for per-item facts the label cannot carry on its own — an entry count, a deck that is
- * no longer discoverable. It rides on the same line, so a row stays a row. It is not a slot for
- * explanatory copy.
+ * no longer discoverable. It sits under the label, so it never takes the width of the name it
+ * describes. It is not a slot for explanatory copy.
  */
 @Composable
 internal fun BooleanSetting(
@@ -470,21 +487,23 @@ internal fun BooleanSetting(
         horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // Match the checkbox's own disabled treatment; a full-strength label beside a greyed
-            // checkbox reads as an enabled row that simply refuses taps.
-            color =
-                if (enabled) {
-                    Color.Unspecified
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
-                },
-        )
-        detail?.takeIf(String::isNotBlank)?.let { SupportingText(it) }
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.micro),
+        ) {
+            Text(
+                text = label,
+                // Match the checkbox's own disabled treatment; a full-strength label beside a greyed
+                // checkbox reads as an enabled row that simply refuses taps.
+                color =
+                    if (enabled) {
+                        Color.Unspecified
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+                    },
+            )
+            detail?.takeIf(String::isNotBlank)?.let { SupportingText(it) }
+        }
         Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
@@ -632,6 +651,13 @@ internal fun <T> NullableChoice(
             text = label,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = if (overridden) FontWeight.Medium else null,
+            // Same disabled treatment as BooleanSetting's label.
+            color =
+                if (enabled) {
+                    Color.Unspecified
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+                },
         )
         AdaptiveChoiceSelector(
             values = values,
