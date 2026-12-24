@@ -43,7 +43,7 @@ class TerminologyTest {
 
     @Test
     fun copyShownForEveryMiningLanguageNeverNamesJapanese() {
-        val keys = listOf("audio_tracks_auto_none")
+        val keys = listOf("audio_tracks_auto_none", "anki_note_type_guidance")
         val catalogs =
             requireNotNull(locateFromWorkspace("app/src/main/res").listFiles())
                 .map { it.resolve("strings.xml") }

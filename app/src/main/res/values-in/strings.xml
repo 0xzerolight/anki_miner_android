@@ -443,7 +443,7 @@
     <string name="anki_note_type_status_field_map_invalid">Satu bidang Anki digunakan oleh lebih dari satu pemetaan.</string>
     <string name="anki_note_type_status_first_field">Bidang pertama tipe catatan harus memuat kata atau kalimat: Anki menolak kartu jika bidang itu kosong.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid tidak dapat dibaca. Periksa bahwa AnkiDroid terbuka dan akses diberikan.</string>
-    <string name="anki_note_type_guidance">Bidang wajib tidak ada. Impor tipe catatan mining bahasa Jepang, lalu periksa lagi.</string>
+    <string name="anki_note_type_guidance">Beberapa bidang yang dipetakan tidak ada di tipe catatan ini. Petakan ulang di atas, atau pilih tipe catatan lain.</string>
     <string name="anki_quality_limited_warning">Tipe catatan ini tidak dapat menyimpan konteks kalimat dan definisi sekaligus.</string>
     <string name="anki_quality_optional_warning">Bidang audio dan gambar tidak dipetakan.</string>
     <string name="anki_setup_working">Memperbarui penyiapan Anki terverifikasi…</string>

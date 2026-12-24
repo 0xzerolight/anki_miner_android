@@ -443,7 +443,7 @@
     <string name="anki_note_type_status_field_map_invalid">一个 Anki 字段被多个映射使用。</string>
     <string name="anki_note_type_status_first_field">笔记类型的第一个字段必须存放单词或句子：该字段为空时，Anki 会拒绝创建卡片。</string>
     <string name="anki_note_type_status_provider_error">无法读取 AnkiDroid。请确认其已打开并已授予访问权限。</string>
-    <string name="anki_note_type_guidance">缺少必填字段。导入日语挖词笔记类型，然后重新检查。</string>
+    <string name="anki_note_type_guidance">部分已映射的字段不在此笔记类型中。请在上方重新映射，或选择其他笔记类型。</string>
     <string name="anki_quality_limited_warning">此笔记类型无法同时保留句子上下文和释义。</string>
     <string name="anki_quality_optional_warning">未映射音频和图片字段。</string>
     <string name="anki_setup_working">正在更新已验证的 Anki 设置…</string>

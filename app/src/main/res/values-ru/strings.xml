@@ -461,7 +461,7 @@
     <string name="anki_note_type_status_field_map_invalid">Одно поле Anki используется в нескольких сопоставлениях.</string>
     <string name="anki_note_type_status_first_field">Первое поле типа заметки должно содержать слово или предложение: Anki не принимает карточки с пустым первым полем.</string>
     <string name="anki_note_type_status_provider_error">Не удалось прочитать AnkiDroid. Проверьте, что он открыт и доступ разрешён.</string>
-    <string name="anki_note_type_guidance">Не хватает обязательных полей. Импортируйте японский тип заметки для майнинга и проверьте снова.</string>
+    <string name="anki_note_type_guidance">Некоторых сопоставленных полей нет в этом типе заметки. Сопоставьте их заново выше или выберите другой тип заметки.</string>
     <string name="anki_quality_limited_warning">Этот тип заметки не хранит одновременно контекст предложения и определение.</string>
     <string name="anki_quality_optional_warning">Поля аудио и изображения не сопоставлены.</string>
     <string name="anki_setup_working">Обновление проверенной настройки Anki…</string>
