@@ -155,6 +155,15 @@ data class VideoMiningUiState(
     val timingPreviewAudioTrack: Long?
         get() = audioTrackOverride ?: audioTrackAutoIndex
 
+    /** The error shown above Mine. A failed Undo is one: in the list, open details push it off screen. */
+    val mineBarError: MiningCommandError?
+        get() =
+            commandError?.takeIf {
+                it == MiningCommandError.START ||
+                    it == MiningCommandError.UNDO ||
+                    it == MiningCommandError.UNDO_WORDS
+            }
+
     val canStart: Boolean
         get() =
             runState.acceptsInputEdits &&

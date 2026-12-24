@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -444,7 +445,6 @@ fun VideoMiningScreen(
                     onClearVideo = onClearVideo,
                     onClearSubtitle = onClearSubtitle,
                     onDismissDocumentError = onDismissDocumentError,
-                    onDismissCommandError = onDismissCommandError,
                     onDismissTimingPreviewError = onDismissTimingPreviewError,
                     onSubtitleOffsetDraftChange = onSubtitleOffsetDraftChange,
                     onPickSecondarySubtitle = onPickSecondarySubtitle,
@@ -488,7 +488,6 @@ private fun LazyListScope.setupItems(
     onClearVideo: () -> Unit,
     onClearSubtitle: () -> Unit,
     onDismissDocumentError: (DocumentSelectionError) -> Unit,
-    onDismissCommandError: () -> Unit,
     onDismissTimingPreviewError: () -> Unit,
     onSubtitleOffsetDraftChange: (String) -> Unit,
     onPickSecondarySubtitle: () -> Unit,
@@ -734,20 +733,6 @@ private fun LazyListScope.setupItems(
                 },
         )
     }
-    state.commandError
-        ?.takeIf { it == MiningCommandError.UNDO || it == MiningCommandError.UNDO_WORDS }
-        ?.let { error ->
-            item(key = "undo_error", contentType = "error") {
-                MiningFailureCard(
-                    message = error.message(),
-                    primaryAction =
-                        MiningFailureAction(
-                            label = stringResource(R.string.dismiss_error),
-                            onClick = onDismissCommandError,
-                        ),
-                )
-            }
-        }
     state.timingPreviewError?.let { error ->
         item(key = "timing_preview_error", contentType = "error") {
             MiningFailureCard(
@@ -812,6 +797,16 @@ private fun LazyListScope.curationItems(
 ) {
     val curation = state.curation ?: return
     val enabled = !state.curationPending && !state.cancelPending
+    if (visibleCandidates.isEmpty()) {
+        item(key = "curation_no_match", contentType = "hint") {
+            Text(
+                text = stringResource(R.string.result_not_mined_no_match),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        return
+    }
     visibleCandidates.forEachIndexed { index, candidate ->
         val position = rowPositions[index]
         val selected = candidate.candidateId in curation.selectedCandidateIds
@@ -1132,7 +1127,7 @@ private fun VideoMiningBottomBar(
                         testTag = VideoMiningTestTags.START,
                         onMine = onStart,
                     ),
-                commandErrorMessage = state.commandError?.takeIf { it == MiningCommandError.START }?.message(),
+                commandErrorMessage = state.mineBarError?.message(),
                 onDismissCommandError = onDismissCommandError,
             )
     }
