@@ -68,6 +68,7 @@ import com.ankiminer.android.mining.NotificationPermissionReadiness
 import com.ankiminer.android.mining.ProcessingResult
 import com.ankiminer.android.ui.mining.ClipWindowSeconds
 import com.ankiminer.android.ui.mining.ClipWindowUiState
+import com.ankiminer.android.ui.mining.TimingPreviewState
 import com.ankiminer.android.ui.reading.ReadingCurationUiState
 import com.ankiminer.android.ui.reading.ReadingDocumentSlotState
 import com.ankiminer.android.ui.reading.ReadingMiningCommandError
@@ -283,6 +284,17 @@ internal fun videoTrimmedClipAuditState(): VideoMiningUiState {
 /** The candidate whose detail [videoTrimmedClipAuditState] has open. */
 internal fun videoTrimmedClipCandidateId(): String =
     requireNotNull(videoTrimmedClipAuditState().curation?.focusedCandidateId)
+
+/** Test timing with one line selected and the offset nudged. */
+internal fun timingPreviewAuditState(): TimingPreviewState =
+    TimingPreviewState(
+        initialOffset = 0.0,
+        workingOffset = 0.3,
+        previewingUnshifted = false,
+        cues =
+            requireNotNull(videoAuditState(MiningAuditState.CURATION).curation?.player).cues,
+        selectedCueIndex = 1,
+    )
 
 internal fun readingAuditState(
     auditState: MiningAuditState,

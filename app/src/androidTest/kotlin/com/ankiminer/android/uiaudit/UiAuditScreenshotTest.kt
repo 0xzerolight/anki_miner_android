@@ -1,6 +1,7 @@
 package com.ankiminer.android.uiaudit
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -42,6 +43,7 @@ import com.ankiminer.android.ui.settings.MessageSnackbarEffect
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import com.ankiminer.android.ui.theme.ThemePalette
 import com.ankiminer.android.ui.theme.ThemePalettes
+import com.ankiminer.android.ui.video.TimingPreviewOverlay
 import com.ankiminer.android.ui.video.VideoMiningScreen
 import com.ankiminer.android.ui.video.VideoMiningTestTags
 import com.ankiminer.android.ui.video.VideoMiningUiState
@@ -96,6 +98,25 @@ class UiAuditScreenshotTest {
                     lazyListTag = VideoMiningTestTags.CONTENT,
                 ) {
                     AuditVideoMiningScreen(state = videoTrimmedClipAuditState())
+                } +
+                CaptureTarget(
+                    screen = "video",
+                    state = "timing-preview",
+                    // Production draws the overlay outside the shell.
+                    destination = null,
+                ) {
+                    TimingPreviewOverlay(
+                        state = timingPreviewAuditState(),
+                        videoUri = Uri.parse("content://com.ankiminer.android.uiaudit/video"),
+                        onSelectCue = {},
+                        onNudge = {},
+                        onSetWorking = {},
+                        onToggleUnshifted = {},
+                        onApply = {},
+                        onCancel = {},
+                        playerFactory = { FakeCurationPreviewPlayer() },
+                        seekabilityProbe = { _, _ -> true },
+                    )
                 } +
                 CaptureTarget(
                     screen = "video",
