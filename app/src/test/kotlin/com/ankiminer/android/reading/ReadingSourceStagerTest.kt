@@ -24,7 +24,6 @@ import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.nio.charset.Charset
 import java.nio.file.Files
 import java.util.ArrayDeque
@@ -338,13 +337,14 @@ class ReadingSourceStagerTest {
     }
 
     @Test
-    fun `every known size and the aggregate storage requirement are preflighted before source open`() {
+    fun `opened sizes meet the limits before copying and hinted storage is preflighted before open`() {
         val sidecar = document("content://reading/preflight-sidecar", "volume.mokuro", 4L)
         val archive = document("content://reading/preflight-archive", "volume.cbz", 7L)
         val selection = ReadingSourceSelection.MokuroArchivePair(sidecar, archive)
 
         val roleRoot = File(temporary.root, "role-limit")
-        val roleOpener = FakeReadingSourceOpener(emptyMap())
+        val content = mapOf(sidecar.uri to ByteArray(4), archive.uri to ByteArray(7))
+        val roleOpener = FakeReadingSourceOpener(content)
         val roleFailure =
             assertThrows(FileCopyLimitExceededException::class.java) {
                 stager(
@@ -355,11 +355,11 @@ class ReadingSourceStagerTest {
             }
         assertEquals(6L, roleFailure.maxBytes)
         assertEquals(7L, roleFailure.observedBytes)
-        assertFalse(roleRoot.exists())
-        assertTrue(roleOpener.openedUris.isEmpty())
+        assertTrue(roleRoot.listFiles().orEmpty().isEmpty())
+        assertEquals(roleOpener.openedUris, roleOpener.closedUris.distinct())
 
         val totalRoot = File(temporary.root, "total-limit")
-        val totalOpener = FakeReadingSourceOpener(emptyMap())
+        val totalOpener = FakeReadingSourceOpener(content)
         val totalFailure =
             assertThrows(ReadingSourceTotalLimitExceededException::class.java) {
                 stager(
@@ -370,8 +370,8 @@ class ReadingSourceStagerTest {
             }
         assertEquals(10L, totalFailure.maxBytes)
         assertEquals(11L, totalFailure.observedBytes)
-        assertFalse(totalRoot.exists())
-        assertTrue(totalOpener.openedUris.isEmpty())
+        assertTrue(totalRoot.listFiles().orEmpty().isEmpty())
+        assertEquals(totalOpener.openedUris, totalOpener.closedUris.distinct())
 
         val storageRoot = File(temporary.root, "storage")
         val storageOpener = FakeReadingSourceOpener(emptyMap())
@@ -465,6 +465,26 @@ class ReadingSourceStagerTest {
         assertEquals(4L, failure.availableBytes)
         assertTrue(availability.isEmpty())
         assertTrue(root.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `a source edited since it was picked is staged at its current size`() {
+        // Grown, shrunk, reported empty at pick time, and once over the 32-byte role limit.
+        listOf(2L, 9L, 0L, 99L).forEachIndexed { index, pickedSize ->
+            val root = File(temporary.root, "edited-$index")
+            val source = document("content://reading/edited-$index", "notes.txt", pickedSize)
+            val opener =
+                FakeReadingSourceOpener(
+                    mapOf(source.uri to "edited".toByteArray()),
+                    openedSize = { _, bytes -> bytes.size.toLong() },
+                )
+
+            val staged = stager(root, opener).stage(ReadingSourceSelection.Single(source))
+
+            assertArrayEquals("edited".toByteArray(), File(staged.detectorPath).readBytes())
+            assertEquals(6L, staged.files.single().sizeBytes)
+            staged.close()
+        }
     }
 
     @Test
@@ -568,17 +588,16 @@ class ReadingSourceStagerTest {
     }
 
     @Test
-    fun `empty sources fail before open when known and after bounded copy when unknown`() {
+    fun `empty sources fail after a bounded copy whether or not their size is known`() {
         val knownRoot = File(temporary.root, "known-empty")
         val known = document("content://reading/known-empty", "empty.txt", 0L)
-        val knownOpener = FakeReadingSourceOpener(emptyMap())
+        val knownOpener = FakeReadingSourceOpener(mapOf(known.uri to byteArrayOf()))
         val knownFailure =
             assertThrows(EmptyReadingSourceException::class.java) {
                 stager(knownRoot, knownOpener).stage(ReadingSourceSelection.Single(known))
             }
         assertEquals(ReadingSourceStageRole.TXT, knownFailure.role)
-        assertFalse(knownRoot.exists())
-        assertTrue(knownOpener.openedUris.isEmpty())
+        assertTrue(knownRoot.listFiles().orEmpty().isEmpty())
 
         val unknownRoot = File(temporary.root, "unknown-empty")
         val unknown = document("content://reading/unknown-empty", "empty.epub", null)
@@ -1140,15 +1159,25 @@ private fun ByteArray.readLittleEndianU16(offset: Int): Int =
 
 private class FakeReadingSourceOpener(
     private val content: Map<String, ByteArray>,
+    /** The size the provider reports on open; by default the one it reported at pick time. */
+    private val openedSize: (SafDocument, ByteArray) -> Long? = { document, _ -> document.sizeBytes },
 ) : ReadingSourceInputOpener {
     val openedUris = mutableListOf<String>()
+    val closedUris = mutableListOf<String>()
 
     override fun open(
         document: SafDocument,
         cancellation: ProviderIoCancellation,
-    ): InputStream {
+    ): OpenedReadingSource {
         openedUris += document.uri
-        return ByteArrayInputStream(content.getValue(document.uri))
+        val bytes = content.getValue(document.uri)
+        val stream =
+            object : ByteArrayInputStream(bytes) {
+                override fun close() {
+                    closedUris += document.uri
+                }
+            }
+        return OpenedReadingSource(stream, openedSize(document, bytes))
     }
 }
 

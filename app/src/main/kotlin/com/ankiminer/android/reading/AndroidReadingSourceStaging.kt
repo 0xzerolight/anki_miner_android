@@ -29,7 +29,10 @@ internal class AndroidReadingSourceStaging(context: Context) {
                                 signal,
                             ) ?: throw IOException("The selected reading source could not be opened")
                         try {
-                            ParcelFileDescriptor.AutoCloseInputStream(descriptor)
+                            OpenedReadingSource(
+                                stream = ParcelFileDescriptor.AutoCloseInputStream(descriptor),
+                                sizeBytes = descriptor.statSize.takeIf { it >= 0L },
+                            )
                         } catch (failure: Throwable) {
                             try {
                                 descriptor.close()
