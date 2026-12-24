@@ -17,3 +17,13 @@ internal fun sharedTextFrom(
         }
     return text?.toString()?.takeIf { it.isNotBlank() }
 }
+
+/**
+ * Whether a share that carried no text hands over a text file instead. The plain-text filter cannot
+ * keep files off the share sheet, and Reading takes shared text only (D8), so the user is told.
+ */
+internal fun isSharedTextFile(
+    action: String?,
+    type: String?,
+    hasStream: Boolean,
+): Boolean = action == Intent.ACTION_SEND && type == "text/plain" && hasStream

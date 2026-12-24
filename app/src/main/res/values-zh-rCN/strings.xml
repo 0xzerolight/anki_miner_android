@@ -14,6 +14,7 @@
     <string name="reading_paste_truncated">文本已按最大长度截断。</string>
     <string name="reading_paste_clear">清除粘贴的文本</string>
     <string name="process_text_mine_words">挖词</string>
+    <string name="shared_file_unsupported">Anki Miner 无法打开分享的文件。请在“阅读”中选择文件。</string>
     <string name="reading_source_access_error">访问已丢失。请重新选择。</string>
     <string name="reading_source_type_error">支持：TXT、EPUB、SRT、ASS、SSA、VTT、LRC、MOKURO、ZIP、CBZ。</string>
     <string name="reading_archive_access_error">访问已丢失。请重新选择。</string>
