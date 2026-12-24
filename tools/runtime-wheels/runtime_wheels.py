@@ -63,7 +63,7 @@ EXTERNAL_RUNTIME_LIBS = frozenset({"libc++_shared.so"})
 
 FAMILIES = {
     "base": "tokenizer-neutral runtime: requests, pysubs2, Pillow, lxml",
-    "f1": "Turkish (tr): zeyrek over nltk and regex",
+    "f1": "Turkish (tr): zeyrek",
     "f2": "spaCy languages, Russian and Ukrainian (pymorphy3)",
     "f3": "Korean (ko): kiwipiepy",
     "f4": "Vietnamese (vi): underthesea; Cantonese (yue): pycantonese over rustling",
@@ -87,22 +87,15 @@ COMMON_SPECS = {
     "urllib3": ("2.8.0", "urllib3-2.8.0-py3-none-any.whl"),
     "idna": ("3.18", "idna-3.18-py3-none-any.whl"),
     "certifi": ("2026.10.23", "certifi-2026.10.23-py3-none-any.whl"),
-    # F1: zeyrek and its nltk closure (click, joblib, tqdm and colorama are
-    # nltk's; cloudpickle is joblib's).
-    "click": ("8.1.8", "click-8.1.8-py3-none-any.whl"),
-    "cloudpickle": ("3.1.2", "cloudpickle-3.1.2-py3-none-any.whl"),
-    "colorama": ("0.4.6", "colorama-0.4.6-py2.py3-none-any.whl"),
-    "defusedxml": ("0.7.1", "defusedxml-0.7.1-py2.py3-none-any.whl"),
-    "joblib": ("1.6.0", "joblib-1.6.0-py3-none-any.whl"),
-    "nltk": ("3.10.4", "nltk-3.10.4-py3-none-any.whl"),
-    "tqdm": ("4.68.3", "tqdm-4.68.3-py3-none-any.whl"),
-    "zeyrek": ("0.1.3", "zeyrek-0.1.3-py2.py3-none-any.whl"),
+    # F1: zeyrek runs in pure Python; its Rust analyzer (zeyrek-rs) never ships.
+    "zeyrek": ("1.1.0", "zeyrek-1.1.0-py3-none-any.whl"),
     # F2: the spaCy stack's pure closure, including what desktop's base bundle
     # hides (packaging, typing-extensions, rich, pygments and friends).
     "annotated-doc": ("0.0.4", "annotated_doc-0.0.4-py3-none-any.whl"),
     "annotated-types": ("0.8.0", "annotated_types-0.8.0-py3-none-any.whl"),
     "anyio": ("4.14.2", "anyio-4.14.2-py3-none-any.whl"),
     "catalogue": ("2.0.10", "catalogue-2.0.10-py3-none-any.whl"),
+    "click": ("8.1.8", "click-8.1.8-py3-none-any.whl"),
     "cloudpathlib": ("0.25.0", "cloudpathlib-0.25.0-py3-none-any.whl"),
     "confection": ("1.3.3", "confection-1.3.3-py3-none-any.whl"),
     "dawg2-python": ("0.9.0", "dawg2_python-0.9.0-py3-none-any.whl"),
@@ -121,6 +114,7 @@ COMMON_SPECS = {
     "smart-open": ("8.0.1", "smart_open-8.0.1-py3-none-any.whl"),
     "spacy-legacy": ("3.0.12", "spacy_legacy-3.0.12-py2.py3-none-any.whl"),
     "spacy-loggers": ("1.0.5", "spacy_loggers-1.0.5-py3-none-any.whl"),
+    "tqdm": ("4.68.3", "tqdm-4.68.3-py3-none-any.whl"),
     "typer": ("0.26.7", "typer-0.26.7-py3-none-any.whl"),
     "typing-extensions": ("4.15.0", "typing_extensions-4.15.0-py3-none-any.whl"),
     "typing-inspection": ("0.4.4", "typing_inspection-0.4.4-py3-none-any.whl"),
@@ -128,6 +122,8 @@ COMMON_SPECS = {
     "weasel": ("1.0.0", "weasel-1.0.0-py3-none-any.whl"),
     "wrapt": ("2.4.1", "wrapt-2.4.1-py3-none-any.whl"),
     # F4: underthesea's tokenize and tag path imports joblib and cloudpickle.
+    "cloudpickle": ("3.1.2", "cloudpickle-3.1.2-py3-none-any.whl"),
+    "joblib": ("1.6.0", "joblib-1.6.0-py3-none-any.whl"),
     "underthesea": ("9.5.0", "underthesea-9.5.0-py3-none-any.whl"),
     # F5: jieba ships only an sdist, packed here as a pure wheel.
     "jieba": ("0.42.1", "jieba-0.42.1-py3-none-any.whl"),
@@ -183,13 +179,6 @@ NATIVE_SPECS = {
         "python": "cp312",
         "abi": "cp312",
         "source": "lxml",
-    },
-    "regex": {
-        "version": "2026.9.10",
-        "build": "0",
-        "python": "cp312",
-        "abi": "cp312",
-        "source": "regex",
     },
     "blis": {
         "version": "1.3.3",
@@ -262,7 +251,7 @@ NATIVE_SPECS = {
         "source": "thinc",
     },
     "kiwipiepy": {
-        "version": "0.23.2",
+        "version": "0.26.0",
         "build": "0",
         "python": "cp312",
         "abi": "cp312",
@@ -318,13 +307,9 @@ SOURCE_SPECS = {
     "urllib3": ("prebuilt-wheel", "urllib3", "2.8.0"),
     "click": ("prebuilt-wheel", "click", "8.1.8"),
     "cloudpickle": ("prebuilt-wheel", "cloudpickle", "3.1.2"),
-    "colorama": ("prebuilt-wheel", "colorama", "0.4.6"),
-    "defusedxml": ("prebuilt-wheel", "defusedxml", "0.7.1"),
     "joblib": ("prebuilt-wheel", "joblib", "1.6.0"),
-    "nltk": ("prebuilt-wheel", "nltk", "3.10.4"),
-    "regex": ("runtime-source", "regex", "2026.9.10"),
     "tqdm": ("prebuilt-wheel", "tqdm", "4.68.3"),
-    "zeyrek": ("prebuilt-wheel", "zeyrek", "0.1.3"),
+    "zeyrek": ("prebuilt-wheel", "zeyrek", "1.1.0"),
     "annotated-doc": ("prebuilt-wheel", "annotated-doc", "0.0.4"),
     "annotated-types": ("prebuilt-wheel", "annotated-types", "0.8.0"),
     "anyio": ("prebuilt-wheel", "anyio", "4.14.2"),
@@ -363,7 +348,7 @@ SOURCE_SPECS = {
     "spacy": ("runtime-source", "spacy", "3.8.14"),
     "srsly": ("runtime-source", "srsly", "2.5.3"),
     "thinc": ("runtime-source", "thinc", "8.3.13"),
-    "kiwipiepy": ("runtime-source", "kiwipiepy", "0.23.2"),
+    "kiwipiepy": ("runtime-source", "kiwipiepy", "0.26.0"),
     "pycantonese": ("runtime-source", "pycantonese", "5.0.0"),
     "rustling": ("runtime-source", "rustling", "0.9.0"),
     "underthesea": ("prebuilt-wheel", "underthesea", "9.5.0"),
@@ -432,13 +417,10 @@ MANDATORY_DEPENDENCIES = {
     "lxml": {"chaquopy-libxml2", "chaquopy-libxslt"},
     "click": {"colorama", "importlib-metadata"},
     "cloudpickle": set(),
-    "colorama": set(),
-    "defusedxml": set(),
     "joblib": {"cloudpickle"},
-    "nltk": {"click", "defusedxml", "joblib", "regex", "tqdm"},
-    "regex": set(),
     "tqdm": {"colorama"},
-    "zeyrek": {"nltk"},
+    # Declared for desktop platforms; the engine asks for the pure-Python analyzer.
+    "zeyrek": {"zeyrek-rs"},
     "annotated-doc": set(),
     "annotated-types": set(),
     "anyio": {"exceptiongroup", "idna", "typing-extensions"},
@@ -524,7 +506,7 @@ MANDATORY_DEPENDENCIES = {
     },
     # numpy is declared but never imported by Kiwi().tokenize; the model is
     # downloaded data. Chaquopy installs with --no-deps.
-    "kiwipiepy": {"chaquopy-libcxx", "dataclasses", "kiwipiepy-model", "numpy", "tqdm"},
+    "kiwipiepy": {"chaquopy-libcxx", "kiwipiepy-model", "numpy", "tqdm"},
     "pycantonese": {"rustling"},
     "rustling": set(),
     # Only underthesea-core and joblib are imported on the tokenize and tag path.
@@ -550,7 +532,6 @@ NATIVE_REQUIRED_PATHS = {
     },
     "pillow": {"PIL/_imaging.so", "PIL/_imagingft.so"},
     "lxml": {"lxml/etree.so", "lxml/objectify.so"},
-    "regex": {"regex/_regex.so"},
     "blis": {"blis/cy.so", "blis/py.so"},
     "cymem": {"cymem/cymem.so"},
     "markupsafe": {"markupsafe/_speedups.so"},
@@ -587,7 +568,6 @@ REQUIRED_NEEDED = {
         "libxslt.so",
         "libexslt.so",
     },
-    "regex": {"libpython3.12.so"},
     "blis": {"libpython3.12.so"},
     "cymem": {"libc++_shared.so", "libpython3.12.so"},
     "markupsafe": {"libpython3.12.so"},
@@ -647,17 +627,7 @@ FAMILY_PACKAGES: dict[str, tuple[str, ...]] = {
         "requests",
         "urllib3",
     ),
-    "f1": (
-        "click",
-        "cloudpickle",
-        "colorama",
-        "defusedxml",
-        "joblib",
-        "nltk",
-        "regex",
-        "tqdm",
-        "zeyrek",
-    ),
+    "f1": ("zeyrek",),
     "f2": (
         "annotated-doc",
         "annotated-types",
@@ -712,8 +682,20 @@ PACKAGE_FAMILIES: dict[str, tuple[str, ...]] = {
 # directory, excludes). Excludes follow desktop pack.py: an entry ending in "/"
 # drops that subtree, any other entry exactly one file.
 REPACKS: dict[str, tuple[str, tuple[str, ...]]] = {
-    # nltk's doctest suite: 1.6 MB the tr path never imports.
-    "nltk": ("nltk/", ("test/",)),
+    # Models only zeyrek's normalizer, deasciifier, spell checker and sentence
+    # disambiguator open: 21 MB. The tr path calls the rule-based analyzer, which
+    # reads the lexicon cache, the morphotactics graphs and first-10K, all kept.
+    "zeyrek": (
+        "zeyrek/",
+        (
+            "resources/normalization/",
+            "resources/deasciifier/",
+            "resources/tr/ambiguity/",
+            "resources/tr/lm-bigram.gz",
+            "resources/tr/lm-unigram.gz",
+            "resources/tr/endings.gz",
+        ),
+    ),
     # Desktop yue/pack.py: the CTCPC and Common Voice training corpora, the
     # GPL-3 CantoMap data and the training scripts never ship. The segmenter
     # and tagger models are downloaded instead (language data
