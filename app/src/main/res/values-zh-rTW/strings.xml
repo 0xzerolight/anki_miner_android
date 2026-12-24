@@ -908,7 +908,6 @@
     <string name="anki_setup_failed">Anki 設定未完成。請檢查狀態後再試一次。</string>
     <string name="anki_setup_schedule_failed">無法排定 Anki 設定</string>
     <string name="notices_title">第三方聲明</string>
-    <string name="notices_documents_heading">內含的聲明文件</string>
     <string name="b3_settings_category_anki">卡片與 Anki</string>
     <string name="b3_settings_category_media">媒體</string>
     <string name="b3_settings_category_resources">資源</string>

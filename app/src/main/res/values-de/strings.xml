@@ -914,7 +914,6 @@
     <string name="anki_setup_failed">Die Anki-Einrichtung wurde nicht abgeschlossen. Prüfen Sie den Status und versuchen Sie es erneut.</string>
     <string name="anki_setup_schedule_failed">Die Anki-Einrichtung konnte nicht geplant werden</string>
     <string name="notices_title">Drittanbieterhinweise</string>
-    <string name="notices_documents_heading">Mitgelieferte Hinweis-Dokumente</string>
     <string name="b3_settings_category_anki">Karten &amp; Anki</string>
     <string name="b3_settings_category_media">Medien</string>
     <string name="b3_settings_category_resources">Ressourcen</string>

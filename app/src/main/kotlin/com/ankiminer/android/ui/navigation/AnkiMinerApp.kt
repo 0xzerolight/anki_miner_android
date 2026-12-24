@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -86,10 +89,10 @@ import com.ankiminer.android.ui.settings.settingsCategoryFor
 import com.ankiminer.android.ui.settings.setupAttentionCount
 import com.ankiminer.android.ui.theme.AnkiMinerTokens
 import com.ankiminer.android.ui.theme.LargeFontScale
+import com.ankiminer.android.ui.theme.PrimaryActionButton
 import com.ankiminer.android.ui.theme.ScreenTitle
 import com.ankiminer.android.ui.theme.SecondaryActionButton
 import com.ankiminer.android.ui.theme.SupportingText
-import com.ankiminer.android.ui.theme.UtilityActionButton
 import com.ankiminer.android.ui.theme.accentTextColor
 import com.ankiminer.android.ui.video.TimingPreviewOverlay
 import com.ankiminer.android.ui.video.VideoMiningRoute
@@ -398,30 +401,28 @@ internal fun AnkiMinerAppShell(
                             NavigationBarItem(
                                 selected = currentDestination == destination,
                                 onClick = { onDestinationSelected(destination) },
+                                // On the item: a labelled item clears its icon slot's semantics.
+                                modifier =
+                                    if (workflowDescription == null) {
+                                        Modifier
+                                    } else {
+                                        Modifier.semantics { stateDescription = workflowDescription }
+                                    },
                                 icon = {
                                     BadgedBox(
                                         badge = {
-                                            when {
-                                                workflowDescription == null -> Unit
-                                                compact -> Badge()
-                                                else -> {
-                                                    Badge {
-                                                        Text(
-                                                            workflowDescription,
-                                                            maxLines = 1,
-                                                        )
-                                                    }
-                                                }
+                                            // A dot at every text size: the word covered the icon.
+                                            if (workflowDescription != null) {
+                                                Badge(
+                                                    containerColor =
+                                                        if (workflow == NavigationWorkflowState.RUNNING) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.error
+                                                        },
+                                                )
                                             }
                                         },
-                                        modifier =
-                                            if (workflowDescription == null) {
-                                                Modifier
-                                            } else {
-                                                Modifier.semantics {
-                                                    stateDescription = workflowDescription
-                                                }
-                                            },
                                     ) {
                                         Icon(
                                             painter = painterResource(requireNotNull(destination.icon)),
@@ -920,7 +921,10 @@ internal fun MiningReadinessNotice(
     onContinueSetup: () -> Unit = {},
 ) {
     Column(
-        Modifier.fillMaxSize().padding(AnkiMinerTokens.Space.content),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(AnkiMinerTokens.Space.content),
         verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.content),
     ) {
         val left = state.setupAttentionCount()
@@ -1038,7 +1042,7 @@ internal fun MiningReadinessActions(
                 )
             MiningReadinessAction.WAIT -> return
         }
-    UtilityActionButton(
+    PrimaryActionButton(
         onClick = actionSpec.onClick,
         modifier = Modifier.fillMaxWidth(),
     ) {

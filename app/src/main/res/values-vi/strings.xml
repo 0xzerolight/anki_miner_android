@@ -908,7 +908,6 @@
     <string name="anki_setup_failed">Thiết lập Anki chưa hoàn tất. Hãy xem trạng thái và thử lại.</string>
     <string name="anki_setup_schedule_failed">Không thể lên lịch thiết lập Anki</string>
     <string name="notices_title">Thông báo bên thứ ba</string>
-    <string name="notices_documents_heading">Tài liệu thông báo đi kèm</string>
     <string name="b3_settings_category_anki">Thẻ &amp; Anki</string>
     <string name="b3_settings_category_media">Phương tiện</string>
     <string name="b3_settings_category_resources">Tài nguyên</string>

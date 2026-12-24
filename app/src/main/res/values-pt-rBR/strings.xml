@@ -920,7 +920,6 @@
     <string name="anki_setup_failed">A configuração do Anki não foi concluída. Revise o status e tente novamente.</string>
     <string name="anki_setup_schedule_failed">Não foi possível agendar a configuração do Anki</string>
     <string name="notices_title">Avisos de terceiros</string>
-    <string name="notices_documents_heading">Documentos de aviso incluídos</string>
     <string name="b3_settings_category_anki">Cartões e Anki</string>
     <string name="b3_settings_category_media">Mídia</string>
     <string name="b3_settings_category_resources">Recursos</string>

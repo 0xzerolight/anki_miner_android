@@ -16,12 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.ankiminer.android.R
 import com.ankiminer.android.ui.theme.AnkiMinerTokens
 import com.ankiminer.android.ui.theme.SectionTitle
 import kotlinx.coroutines.Dispatchers
@@ -46,19 +44,13 @@ internal fun NoticesScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.content),
     ) {
-        item(key = "notices:documents", contentType = "section-heading") {
-            SectionTitle(stringResource(R.string.notices_documents_heading))
-        }
         documents.forEach { document ->
             item(
                 key = "document:${document.name}",
                 contentType = "document-heading",
             ) {
-                Text(
-                    text = document.name,
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                // One step above the headings inside a document, so its start stands out.
+                SectionTitle(document.name)
             }
             items(
                 count = document.blocks.size,

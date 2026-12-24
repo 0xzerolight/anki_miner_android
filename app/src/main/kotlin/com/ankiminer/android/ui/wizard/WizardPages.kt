@@ -108,7 +108,7 @@ internal fun WizardDownloadsPage(
     if (heldLanguage != null) {
         // The picked language's data and dictionary arrive together; the old language's set is
         // not offered meanwhile.
-        WizardHeldLanguage(heldLanguage, language, callbacks)
+        WizardHeldLanguage(state, heldLanguage, language, callbacks)
         return
     }
     RecommendedResourcesCard(
@@ -189,7 +189,7 @@ internal fun WizardReadyPage(
     if (heldLanguage != null) {
         // The status card would judge the old language (its tokenizer, its dictionary) and offer
         // to install what the user did not pick. Only the picked language and AnkiDroid count.
-        WizardHeldLanguage(heldLanguage, language, callbacks)
+        WizardHeldLanguage(state, heldLanguage, language, callbacks)
         AnkiDroidConnectActions(
             state = state,
             onRequestPermissions = callbacks.onRequestPermissions,
@@ -223,9 +223,11 @@ internal fun WizardReadyPage(
 /**
  * The language Next started fetching: its download running, or gone (Android closed the app, or
  * it failed), in which case it is offered again rather than silently falling back to the old one.
+ * A recorded failure says why, and its Retry is then the one way to start again.
  */
 @Composable
 private fun WizardHeldLanguage(
+    state: SetupUiState,
     code: String,
     language: WizardLanguageState,
     callbacks: OnboardingWizardCallbacks,
@@ -239,12 +241,28 @@ private fun WizardHeldLanguage(
             language.profiles.firstOrNull { it.code == code }?.unavailableReason ==
                 LanguageUnavailableReason.DATA_REQUIRED
         if (needsData) SupportingText(stringResource(R.string.language_unavailable_data_required))
-        SecondaryActionButton(
-            onClick = { callbacks.onDownloadAndSwitchLanguage(code) },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.language_download_and_switch)) }
+        if (heldLanguageDownloadFailed(state, code)) {
+            WizardResourceFailure(
+                state = state,
+                origin = ResourceFailureOrigin.RECOMMENDED_SET,
+                onAction = { callbacks.onDownloadAndSwitchLanguage(code) },
+                onDismiss = callbacks.onDismissFailure,
+            )
+        } else {
+            SecondaryActionButton(
+                onClick = { callbacks.onDownloadAndSwitchLanguage(code) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.language_download_and_switch)) }
+        }
     }
 }
+
+/** The recorded failure is the held language's own download, not another language's set. */
+internal fun heldLanguageDownloadFailed(
+    state: SetupUiState,
+    code: String,
+): Boolean =
+    state.failure?.let { it.origin == ResourceFailureOrigin.RECOMMENDED_SET && it.retry.targetId == code } == true
 
 @Composable
 private fun wizardLanguageName(

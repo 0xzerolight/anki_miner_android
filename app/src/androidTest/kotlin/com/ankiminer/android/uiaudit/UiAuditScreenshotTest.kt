@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
+import com.ankiminer.android.anki.provider.AnkiProviderReadiness
 import com.ankiminer.android.anki.provider.NoteTypeSetupStatus
 import com.ankiminer.android.player.FakeCurationPreviewPlayer
 import com.ankiminer.android.player.PreviewFailure
@@ -283,6 +284,23 @@ class UiAuditScreenshotTest {
                         onImportDictionary = {},
                     )
                 },
+                CaptureTarget(
+                    screen = "readiness",
+                    state = "permission-blocked",
+                    destination = AnkiMinerDestination.VIDEO,
+                ) {
+                    MiningReadinessNotice(
+                        state = permissionBlockedAuditState(),
+                        message = stringResource(R.string.readiness_anki_required),
+                        onRequestPermissions = {},
+                        onInstallUniDic = {},
+                        onInstallAnkiDroid = {},
+                        onOpenAnkiDroid = {},
+                        onCheckAgain = {},
+                        onOpenSettings = {},
+                        onImportDictionary = {},
+                    )
+                },
             ),
         )
     }
@@ -302,7 +320,14 @@ class UiAuditScreenshotTest {
                         callbacks = OnboardingWizardCallbacks(),
                     )
                 }
-            },
+            } +
+                CaptureTarget(
+                    screen = "wizard",
+                    state = "downloads-language-failed",
+                    destination = null,
+                ) {
+                    WizardLanguageFailureFixture()
+                },
         )
     }
 

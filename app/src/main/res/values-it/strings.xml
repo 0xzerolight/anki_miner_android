@@ -920,7 +920,6 @@
     <string name="anki_setup_failed">La configurazione di Anki non è stata completata. Controlla lo stato e riprova.</string>
     <string name="anki_setup_schedule_failed">Impossibile pianificare la configurazione di Anki</string>
     <string name="notices_title">Note su terze parti</string>
-    <string name="notices_documents_heading">Documenti delle note inclusi</string>
     <string name="b3_settings_category_anki">Carte e Anki</string>
     <string name="b3_settings_category_media">Contenuti multimediali</string>
     <string name="b3_settings_category_resources">Risorse</string>

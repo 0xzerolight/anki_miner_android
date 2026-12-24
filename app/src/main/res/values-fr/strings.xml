@@ -920,7 +920,6 @@
     <string name="anki_setup_failed">La configuration Anki n\'est pas terminée. Vérifiez l\'état et réessayez.</string>
     <string name="anki_setup_schedule_failed">La configuration Anki n\'a pas pu être planifiée</string>
     <string name="notices_title">Avis tiers</string>
-    <string name="notices_documents_heading">Documents d\'avis inclus</string>
     <string name="b3_settings_category_anki">Cartes et Anki</string>
     <string name="b3_settings_category_media">Média</string>
     <string name="b3_settings_category_resources">Ressources</string>

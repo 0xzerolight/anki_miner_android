@@ -3,6 +3,7 @@ package com.ankiminer.android.ui.attribution
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -81,10 +82,7 @@ internal fun AttributionScreen(
                 Column(Modifier.padding(AnkiMinerTokens.Space.content), verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related)) {
                     CardHeading(stringResource(R.string.attribution_icon_title))
                     Text(stringResource(R.string.attribution_icon_text))
-                    TextButton(
-                        onClick = { openLink(SHIPPORI_URL) },
-                        colors = accentTextButtonColors(),
-                    ) {
+                    AttributionLink(onClick = { openLink(SHIPPORI_URL) }) {
                         Text(SHIPPORI_URL, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -147,10 +145,7 @@ internal fun AttributionScreen(
                     Text(stringResource(R.string.privacy_local_processing))
                     Text(stringResource(R.string.privacy_network_processing))
                     Text(stringResource(R.string.privacy_retention))
-                    TextButton(
-                        onClick = { openLink(AppLinks.PRIVACY_POLICY) },
-                        colors = accentTextButtonColors(),
-                    ) {
+                    AttributionLink(onClick = { openLink(AppLinks.PRIVACY_POLICY) }) {
                         Text(stringResource(R.string.privacy_open_policy))
                     }
                 }
@@ -161,13 +156,10 @@ internal fun AttributionScreen(
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(AnkiMinerTokens.Space.content), verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related)) {
                     CardHeading(stringResource(R.string.source_notices_title))
-                    TextButton(onClick = onOpenNotices, colors = accentTextButtonColors()) {
+                    AttributionLink(onClick = onOpenNotices) {
                         Text(stringResource(R.string.source_open_notices))
                     }
-                    TextButton(
-                        onClick = { openLink(AppLinks.REPOSITORY) },
-                        colors = accentTextButtonColors(),
-                    ) {
+                    AttributionLink(onClick = { openLink(AppLinks.REPOSITORY) }) {
                         Text(stringResource(R.string.source_open_repository))
                     }
                 }
@@ -296,10 +288,7 @@ private fun AttributionGroup(title: String, entries: List<ResourceAttribution>) 
                 )
                 Text(entry.copyright)
                 Text(stringResource(R.string.attribution_license, entry.license))
-                TextButton(
-                    onClick = { openLink(entry.url) },
-                    colors = accentTextButtonColors(),
-                ) {
+                AttributionLink(onClick = { openLink(entry.url) }) {
                     Text(entry.url, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -316,11 +305,29 @@ private fun LicenseLinkCard(
         Column(Modifier.padding(AnkiMinerTokens.Space.content), verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related)) {
             CardHeading(title)
             Text(stringResource(R.string.attribution_license_in_notices))
-            TextButton(onClick = onOpenNotices, colors = accentTextButtonColors()) {
+            AttributionLink(onClick = onOpenNotices) {
                 Text(stringResource(R.string.source_open_notices))
             }
         }
     }
+}
+
+/**
+ * A link whose label starts at the card text's edge. The small shape is needed for that: the stock
+ * pill clips its content, and without the side padding it cut the corners of a wrapped URL.
+ */
+@Composable
+private fun AttributionLink(
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        colors = accentTextButtonColors(),
+        contentPadding = PaddingValues(vertical = AnkiMinerTokens.Space.related),
+        content = content,
+    )
 }
 
 @Composable
