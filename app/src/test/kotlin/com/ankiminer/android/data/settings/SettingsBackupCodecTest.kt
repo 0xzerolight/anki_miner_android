@@ -862,17 +862,63 @@ class SettingsBackupCodecTest {
         )
     }
 
+    @Test
+    fun `a resource updated in its slot since the export keeps its state`() {
+        // An update rebuilds the slot in place: same id, new title, revision and entry count.
+        val sourceInventory =
+            ResourceManagerState(
+                dictionaries =
+                    listOf(
+                        dictionary("jitendex", "Jitendex [2026-07-09]", entries = 433_885),
+                        dictionary("other", "Other [1]", entries = 10),
+                    ),
+                frequencySources = listOf(frequency("jpdb", "JPDB", entries = 30)),
+                pitchSources = listOf(pitch("kanjium", "Kanjium", entries = 40)),
+            )
+        val updatedInventory =
+            ResourceManagerState(
+                dictionaries =
+                    listOf(
+                        dictionary("jitendex", "Jitendex [2026-10-03]", entries = 436_555, revision = "new"),
+                        dictionary("other", "Other [2]", entries = 11, revision = "new"),
+                    ),
+                frequencySources = listOf(frequency("jpdb", "JPDB", entries = 31)),
+                pitchSources = listOf(pitch("kanjium", "Kanjium", entries = 41)),
+            )
+        val source =
+            AppSettings(
+                dictionarySources =
+                    listOf(
+                        ResourceChainSelection("other", enabled = false),
+                        ResourceChainSelection("jitendex", enabled = true),
+                    ),
+                frequencySources = listOf(ResourceChainSelection("jpdb", enabled = true)),
+                pitchSources = listOf(ResourceChainSelection("kanjium", enabled = true)),
+            )
+
+        val applied =
+            with(SettingsBackupCodec) {
+                parse(encode(source, "2.3.0", sourceInventory))
+                    .applyTo(AppSettings(), updatedInventory)
+            }.settings
+
+        assertEquals(source.dictionarySources, applied.dictionarySources)
+        assertEquals(source.frequencySources, applied.frequencySources)
+        assertEquals(source.pitchSources, applied.pitchSources)
+    }
+
     private fun dictionary(
         id: String,
         title: String,
         entries: Long,
+        revision: String = "same-revision",
     ) =
         InstalledDictionary(
             slotId = id,
             occupied = true,
             valid = true,
             sourceName = title,
-            sourceRevision = "same-revision",
+            sourceRevision = revision,
             format = "yomitan",
             entryCount = entries,
             schemaOk = true,

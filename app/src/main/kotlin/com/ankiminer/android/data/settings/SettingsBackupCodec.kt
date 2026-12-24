@@ -855,9 +855,10 @@ internal object SettingsBackupCodec {
     /**
      * Semantic matches bind first over the whole chain, so an entry without one cannot take a slot
      * another entry identifies. A unique match keeps its state; ambiguous candidates remain in
-     * inventory order and disabled. A raw slot hint with no semantic match may identify an unrelated
-     * install, so it is retained only disabled. The result keeps the saved order, and newly
-     * installed resources append enabled.
+     * inventory order and disabled. An entry with no semantic match then takes the slot of the same
+     * id, if one is left, and keeps its state: a dictionary update rebuilds a slot in place and
+     * changes its match key. The result keeps the saved order, and newly installed resources append
+     * enabled.
      */
     private fun resolvePortableResourceChain(
         persisted: List<PortableResourceSelection>,
@@ -879,7 +880,7 @@ internal object SettingsBackupCodec {
             resolved += matches
             if (matches.isEmpty()) {
                 unused.firstOrNull { it.resourceId == selection.resourceId }?.let { hint ->
-                    resolved += ResourceChainSelection(hint.resourceId, enabled = false)
+                    resolved += ResourceChainSelection(hint.resourceId, selection.enabled)
                     unused.remove(hint)
                 }
             }
