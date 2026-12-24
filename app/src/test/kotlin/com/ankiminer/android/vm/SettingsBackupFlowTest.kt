@@ -171,6 +171,48 @@ class SettingsBackupFlowTest {
             assertEquals(SettingsBackupState.Imported(applied = 2, ignored = 0, rejected = 4), state)
         }
 
+    @Test
+    fun `a loaded backup verifies its own note type, even in the same language`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val fieldMap = mapOf("word" to "Word", "sentence" to "Sentence")
+            val repository = SessionSettingsRepository(AppSettings())
+            // The note type each verification finds saved.
+            val verified = mutableListOf<String?>()
+            val viewModel =
+                viewModel(
+                    repository,
+                    document = backup(AppSettings(noteType = "Lapis", fieldMap = fieldMap)),
+                    refreshExternalReadiness = { verified += repository.current.noteType },
+                )
+            advanceUntilIdle()
+
+            viewModel.importSettings("content://in.json")
+            val state = viewModel.settle()
+            advanceUntilIdle()
+
+            assertTrue(state.toString(), state is SettingsBackupState.Imported)
+            assertEquals(listOf<String?>("Lapis"), verified)
+        }
+
+    @Test
+    fun `a failed load verifies nothing`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            var verifications = 0
+            val viewModel =
+                viewModel(
+                    SessionSettingsRepository(AppSettings()),
+                    document = """{"hello":"world"}""",
+                    refreshExternalReadiness = { verifications += 1 },
+                )
+            advanceUntilIdle()
+
+            viewModel.importSettings("content://in.json")
+            viewModel.settle()
+            advanceUntilIdle()
+
+            assertEquals(0, verifications)
+        }
+
     private fun dictionary(
         id: String,
         valid: Boolean,
@@ -399,6 +441,7 @@ class SettingsBackupFlowTest {
         writer: SettingsBackupWriter = SettingsBackupWriter { _, _ -> },
         runtimeWorkState: StateFlow<RuntimeWorkCoordinator.Kind?> = MutableStateFlow(null),
         profiles: List<LanguageProfileInfo> = LanguageProfileFixtures.all,
+        refreshExternalReadiness: () -> Unit = {},
     ): SettingsViewModel =
         SettingsViewModel(
             repository = repository,
@@ -407,6 +450,7 @@ class SettingsBackupFlowTest {
             backupWriter = writer,
             languageProfileSource = { Result.success(profiles) },
             runtimeWorkState = runtimeWorkState,
+            refreshExternalReadiness = refreshExternalReadiness,
         )
 
     /** The state the started save or load ends in; call right after starting one. */
