@@ -181,6 +181,22 @@ internal object ResourceIdentity {
         return ResourceImportTarget(nextFreeSlot(derived, allSlotIds.toSet()), installedName = null)
     }
 
+    /**
+     * The unreadable pitch slot an import would repair, or null when every source reads.
+     *
+     * An unreadable slot is listed under its id, so the picked file's name need not match it. Only
+     * replacing that slot clears the damage, so without a match the first unreadable one is taken.
+     */
+    fun pitchRepairTarget(
+        displayName: String,
+        installed: List<InstalledPitchSource>,
+    ): ResourceImportTarget? {
+        val broken = installed.filterNot { it.schemaOk }
+        val first = broken.firstOrNull() ?: return null
+        return pitchTarget(displayName, broken).takeIf { it.collides }
+            ?: ResourceImportTarget(first.sourceId, first.sourceName)
+    }
+
     private fun canonicalDisplayName(value: String): String {
         val trimmed = value.trim()
         return UnicodeContractV151.normalizeNfc(trimmed) ?: trimmed

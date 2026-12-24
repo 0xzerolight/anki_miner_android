@@ -1068,15 +1068,24 @@ internal class SetupViewModel(
         state: SetupUiState,
     ): PendingResourcePicker {
         val sourceName = derivedSourceName(source, R.string.setup_default_pitch_name)
+        val resourceState = resources.state.value
+        // Startup fails on an unreadable pitch source of any language, so the pick repairs that one.
+        val repairTarget =
+            if (resourceState.startupReadiness == ResourceStartupReadiness.FAILED) {
+                ResourceIdentity.pitchRepairTarget(sourceName, resourceState.pitchSources)
+            } else {
+                null
+            }
         return PendingResourcePicker(
             kind = ResourcePickerKind.PITCH,
             target =
-                ResourceIdentity.pitchTarget(
-                    sourceName,
-                    state.pitchSources,
-                    // One slot namespace across languages, as in frequencyPickerRequest.
-                    resources.state.value.pitchSources.map { it.sourceId },
-                ),
+                repairTarget
+                    ?: ResourceIdentity.pitchTarget(
+                        sourceName,
+                        state.pitchSources,
+                        // One slot namespace across languages, as in frequencyPickerRequest.
+                        resourceState.pitchSources.map { it.sourceId },
+                    ),
             sourceName = sourceName,
             pitchFormat = source.fileKind.toPitchFormat(),
             uri = source.uri,
@@ -1242,8 +1251,12 @@ internal class SetupViewModel(
                 // A row-scoped custom dictionary replacement is a startup repair:
                 // when a schema-stale slot leaves recovery FAILED, waiting for READY
                 // here would park the one flow that can end that state (issue #13).
+                // A pitch replacement repairs an unreadable source the same way.
                 val allowFailedReadiness =
-                    request.kind == ResourcePickerKind.CUSTOM_DICTIONARY &&
+                    (
+                        request.kind == ResourcePickerKind.CUSTOM_DICTIONARY ||
+                            request.kind == ResourcePickerKind.PITCH
+                    ) &&
                         request.target?.installedName != null
                 resources.state.first { state ->
                     (

@@ -236,6 +236,68 @@ class SetupViewModelTest {
         }
 
     @Test
+    fun `any picked pitch file replaces the unreadable source while startup recovery has failed`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // An unreadable slot is listed under its id, so the file name need not match it.
+            val resources =
+                FakeResourceManager().apply {
+                    setInstalledPitchSources(
+                        listOf(
+                            installedPitch("nhk", "NHK"),
+                            installedPitch("kanjium", "kanjium").copy(schemaOk = false),
+                        ),
+                    )
+                    setStartupReadiness(ResourceStartupReadiness.FAILED)
+                    setImportDocument("content://test/pitch.csv", "Accents 2026.csv")
+                }
+            val model =
+                viewModel(
+                    repository = FakeSettingsRepository(AppSettings()),
+                    setup = FakeAnkiSetupManager(emptyList()),
+                    resources = resources,
+                )
+            advanceUntilIdle()
+
+            assertTrue(model.beginPitchPicker())
+            model.onPitchPicked("content://test/pitch.csv")
+            advanceUntilIdle()
+
+            val pending = requireNotNull(model.uiState.value.pendingReplace)
+            assertEquals(ResourceReplaceKind.PITCH, pending.kind)
+            assertEquals("kanjium", pending.identity)
+
+            model.confirmPendingReplace()
+            advanceUntilIdle()
+
+            assertEquals(listOf("content://test/pitch.csv" to true), resources.pitchImports)
+            assertEquals(listOf("Accents 2026"), resources.pitchSourceNames)
+            assertTrue(model.beginPitchPicker())
+        }
+
+    @Test
+    fun `first pitch import stays parked while startup recovery has failed`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val resources =
+                FakeResourceManager().apply {
+                    setStartupReadiness(ResourceStartupReadiness.FAILED)
+                }
+            val model =
+                viewModel(
+                    repository = FakeSettingsRepository(AppSettings()),
+                    setup = FakeAnkiSetupManager(emptyList()),
+                    resources = resources,
+                )
+            advanceUntilIdle()
+
+            assertTrue(model.beginPitchPicker())
+            model.onPitchPicked("content://test/pitch.csv")
+            advanceUntilIdle()
+
+            assertTrue(resources.pitchImports.isEmpty())
+            assertNull(model.uiState.value.pendingReplace)
+        }
+
+    @Test
     fun `picker result after recreation keeps the launched frequency import metadata`() =
         runTest(mainDispatcherRule.dispatcher) {
             val savedState = SavedStateHandle()

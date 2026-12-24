@@ -1168,6 +1168,10 @@ internal class AndroidResourceManager(
         format: PitchAccentSourceFormat,
         replace: Boolean,
     ) {
+        // Replacing an unreadable source is a startup repair, as in importCustomDictionary.
+        val allowFailedReadiness =
+            replace && mutableState.value.startupReadiness == ResourceStartupReadiness.FAILED
+        val completesFailedStartupRecovery = allowFailedReadiness && startupRecoveryTailPending
         runOperation(
             strings.resolve(R.string.resource_operation_import_pitch),
             ResourceOperationPhase.PREPARING,
@@ -1175,6 +1179,7 @@ internal class AndroidResourceManager(
             failureRetry = ResourceFailureRetry(ResourceFailureAction.CHOOSE_ANOTHER),
             persistForRecovery = true,
             resourceImportUri = uri,
+            requiresStartupReady = !allowFailedReadiness,
         ) { operation ->
             val remainingRetainedReferences = consumeRetainedResourceImport(uri)
             val retainedUri =
@@ -1225,7 +1230,7 @@ internal class AndroidResourceManager(
                         decode = ResourceBridgeCodec::decodeImportedPitch,
                     )
                 mutableState.update { it.copy(lastLocalImport = imported) }
-                refreshAfterCommittedMutation()
+                refreshAfterCommittedMutation(completesFailedStartupRecovery)
             } finally {
                 staged?.file?.delete()
                 releaseResourceImportAfterOperation(
