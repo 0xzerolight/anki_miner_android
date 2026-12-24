@@ -25,16 +25,12 @@ cloudpathlib==0.25.0 \
     --hash=sha256:8faef3ed3a0dd71d134e8617b4fdc5ce56a12a6b485c080cfe80106e5f1d1f5d
 cloudpickle==3.1.2 \
     --hash=sha256:9acb47f6afd73f60dc1df93bb801b472f05ff42fa6c84167d25cb206be1fbf4a
-colorama==0.4.6 \
-    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
 confection==1.3.3 \
     --hash=sha256:b9fef9ee84b237ef4611ec3eb5797b70e13063e6310ad9f15536373f5e313c82
 cymem==2.0.13 \
     --hash=sha256:f190a92fe46197ee64d32560eb121c2809bb843341733227f51538ce77b3410d
 dawg2-python==0.9.0 \
     --hash=sha256:4fab6fc097bd176cd783cd8421b757348ea5a460789e53b0f6bb64831380bab5
-defusedxml==0.7.1 \
-    --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
 filelock==4.3.0 \
     --hash=sha256:f933f39f7e01249a4a49b9abab30edc6d4b874624c3de5dd0b0d137aa8adb979
 fsspec==2026.6.0 \
@@ -63,10 +59,10 @@ jsonschema==4.26.0 \
     --hash=sha256:d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce
 jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe
-kiwipiepy==0.23.2 \
-    --hash=sha256:46a0a9fd36727736e8010ff54c655639f5df1c2ec34b92679cd3a94e8734d81f
-kiwipiepy-model==0.23.0 \
-    --hash=sha256:498a22f5585e6c4a162423d7557eb3ee3f71cddc6e0aeb2650c50467e85933e2
+kiwipiepy==0.26.0 \
+    --hash=sha256:804aa5ccedc511a6ff636d16111e66787b34439e42f76ed465ddd34e4782dd0e
+kiwipiepy-model==0.26.0 \
+    --hash=sha256:79d1782ae762dba69e2379b311a705b2babfdb791a766d879800b2e5b534e9d4
 lxml==6.1.1 \
     --hash=sha256:ebe6af670449830d6d9b752c256a983291c766a1365ba5d5460048f9e33a7818
 markdown-it-py==4.2.0 \
@@ -77,8 +73,6 @@ mdurl==0.1.2 \
     --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
 murmurhash==1.0.15 \
     --hash=sha256:5a301decfaccfec70fe55cb01dde2a012c3014a874542eaa7cc73477bb749616
-nltk==3.10.4 \
-    --hash=sha256:769ba5413f265b7d3e87cd163cc28efa01e29eeef8bb6080bc907949d9fcfb51
 numpy==2.5.0 \
     --hash=sha256:aaa760137137e8d3c920d27927748215b56014f92667dc9b6c27dfc61249255a
 opencc==1.4.2 \
@@ -113,8 +107,6 @@ pyyaml==6.0.3 \
     --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc
 referencing==0.37.0 \
     --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231
-regex==2026.9.10 \
-    --hash=sha256:2e67f8843f0e4b931f1fa860bf3bbe4134b714c0155cc5c7c0d7ea450230aae0
 requests==2.34.2 \
     --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
 rich==15.0.0 \
@@ -161,5 +153,7 @@ weasel==1.0.0 \
     --hash=sha256:89518acee027f49d743126c3502d35e6dd14f5768be5c37c9af47c171b6005cc
 wrapt==2.4.1 \
     --hash=sha256:1e84ec5d89a0a07a0ef6bcd343f5c8ecdc95601d71de3058cdc63274e86c193c
-zeyrek==0.1.3 \
-    --hash=sha256:23649bb49322a52d1e94959029b047fa4037bc540762819feb1096aa976b25b5
+zeyrek==1.1.0 \
+    --hash=sha256:ebd78a86102da0b71cf4ed0bb671ccda38099a251106151db09ae5790bb2cbfd
+zeyrek-rs==1.1.0 \
+    --hash=sha256:dc7032f9618e46d343a140d4de17a1d0c199c68c1c5e3f47926d09fa58f36e58

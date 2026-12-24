@@ -156,8 +156,8 @@ def _provenance(
             raise ManifestError(f"runtime source lacks license expression: {package}")
         source = _locked_source(entry)
         if source["kind"] == "prebuilt-wheel" and package in publication_repacks:
-            # The publication drops members from the upstream wheel (nltk's
-            # doctests, underthesea's models): label it as pythainlp's is.
+            # The publication drops members from the upstream wheel (zeyrek's
+            # and underthesea's models): label it as pythainlp's is.
             source["kind"] = "repacked-wheel"
         return expression, source
     repacked_entry = repacked.get(package)

@@ -12,7 +12,7 @@
  add_subdirectory( Kiwi )
  
  if(KIWI_USE_MIMALLOC)
-@@ -80,6 +85,8 @@
+@@ -82,6 +87,8 @@
    kiwi_static
    ${LIBRARIES}
  )
