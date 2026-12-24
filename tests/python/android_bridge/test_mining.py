@@ -1043,6 +1043,27 @@ def test_process_episode_registers_snapshot_during_success_and_clears_after(
     assert not _snapshot_present(LIFECYCLE_RUN_ID)
 
 
+def test_process_episode_registers_its_media_file_for_the_cue_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from android_bridge import definitions
+
+    registered: list[object] = []
+
+    class FakeProcessor:
+        def process_episode(self, video_path: Path, *_: object, **__: object) -> str:
+            registered.append((definitions.get_run_video_path(LIFECYCLE_RUN_ID), video_path))
+            return "result"
+
+        def close(self) -> None:
+            pass
+
+    args = _episode_lifecycle_harness(monkeypatch, FakeProcessor(), threading.Event())
+    mining._process_episode(*args)
+    assert registered == [(Path("/proc/self/fd/41"), Path("/proc/self/fd/41"))]
+    assert definitions.get_run_video_path(LIFECYCLE_RUN_ID) is None
+
+
 def test_process_episode_clears_snapshot_when_engine_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
