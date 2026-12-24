@@ -408,6 +408,22 @@ class ResourceIdentityTest {
         assertFalse(target.collides)
     }
 
+    @Test
+    fun pitchRepairTargetPrefersTheMatchingUnreadableSourceThenTheFirstOne() {
+        val healthy = pitchSource("nhk", "NHK")
+        val first = pitchSource("broken-a", "broken-a").copy(schemaOk = false)
+        val second = pitchSource("kanjium", "kanjium").copy(schemaOk = false)
+        val installed = listOf(healthy, first, second)
+
+        assertEquals("kanjium", ResourceIdentity.pitchRepairTarget("Kanjium", installed)?.identity)
+        assertEquals("broken-a", ResourceIdentity.pitchRepairTarget("Other", installed)?.identity)
+        // A healthy source of the same name is not what failed.
+        val target = ResourceIdentity.pitchRepairTarget("NHK", installed)
+        assertEquals("broken-a", target?.identity)
+        assertEquals("broken-a", target?.installedName)
+        assertNull(ResourceIdentity.pitchRepairTarget("NHK", listOf(healthy)))
+    }
+
     private fun pitchSource(
         sourceId: String,
         sourceName: String,

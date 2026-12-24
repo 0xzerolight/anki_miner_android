@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasNoClickAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -38,6 +42,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
@@ -127,11 +133,17 @@ class VideoMiningScreenTest {
                     subtitle = DocumentSlotState(document("subtitle", "episode.srt")),
                 ),
             onTestTiming = { opened = true },
+            fontScale = 2f,
         )
 
         composeRule
             .onNodeWithTag(VideoMiningTestTags.CONTENT)
             .performScrollToNode(hasTestTag(VideoMiningTestTags.TEST_TIMING))
+        // Large text is compact at any width: the button goes under the field, not into its label.
+        val field =
+            composeRule.onNodeWithTag(VideoMiningTestTags.SUBTITLE_OFFSET_FIELD).getUnclippedBoundsInRoot()
+        val button = composeRule.onNodeWithTag(VideoMiningTestTags.TEST_TIMING).getUnclippedBoundsInRoot()
+        assertTrue("Test timing must not take width from the field", button.top >= field.bottom)
         composeRule.onNodeWithTag(VideoMiningTestTags.TEST_TIMING).assertIsEnabled().performClick()
 
         composeRule.runOnIdle { assertTrue(opened) }
@@ -264,6 +276,13 @@ class VideoMiningScreenTest {
     fun idleWithNothingChosenShowsOnlyTheHintAndThePickers() {
         setScreen(state = VideoMiningUiState())
 
+        // The empty slot is announced with its label, though nothing is drawn for it.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule
+            .onNode(
+                hasText(context.getString(MediaMiningLabels.VIDEO.fileLabel)) and
+                    hasStateDescription(context.getString(R.string.no_file_selected)),
+            ).assertExists()
         composeRule.onNodeWithTag(VideoMiningTestTags.SETUP_HINT).assertIsDisplayed()
         composeRule.onNodeWithTag(VideoMiningTestTags.SUBTITLE_OFFSET_FIELD).assertDoesNotExist()
         composeRule.onNodeWithTag(VideoMiningTestTags.TEST_TIMING).assertDoesNotExist()
@@ -656,6 +675,10 @@ class VideoMiningScreenTest {
         val initialText = context.getString(R.string.curation_clip_window, 1.0, 3.0, 2.0)
         assertEquals(initialText, clipReadoutText("candidate-1"))
         composeRule.onNodeWithTag(VideoMiningTestTags.candidateClipReset("candidate-1")).assertDoesNotExist()
+        val sliderBefore =
+            composeRule
+                .onNodeWithTag(VideoMiningTestTags.candidateClipSlider("candidate-1"))
+                .getUnclippedBoundsInRoot()
 
         composeRule.onNodeWithTag(VideoMiningTestTags.candidateClipSlider("candidate-1")).performTouchInput {
             down(Offset(right - 4f, centerY))
@@ -664,6 +687,13 @@ class VideoMiningScreenTest {
         }
 
         composeRule.waitForIdle()
+        val sliderAfter =
+            composeRule
+                .onNodeWithTag(VideoMiningTestTags.candidateClipSlider("candidate-1"))
+                .getUnclippedBoundsInRoot()
+        // Reset appearing must not take width from the slider or move the buttons beside it.
+        assertEquals(sliderBefore.left.value, sliderAfter.left.value, 0.5f)
+        assertEquals(sliderBefore.right.value, sliderAfter.right.value, 0.5f)
         assertNotEquals(initialText, clipReadoutText("candidate-1"))
         composeRule.onNodeWithTag(VideoMiningTestTags.candidateClipReset("candidate-1")).assertIsEnabled()
     }
@@ -1043,6 +1073,7 @@ class VideoMiningScreenTest {
                         ),
                 ),
             playerFactory = { fake },
+            fontScale = 2f,
         )
 
         composeRule
@@ -1051,6 +1082,15 @@ class VideoMiningScreenTest {
         composeRule
             .onNodeWithTag(VideoMiningTestTags.CUES_UNAVAILABLE)
             .assertIsDisplayed()
+        // The end of the sentence is the part that says what is wrong: large text wraps it.
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithTag(VideoMiningTestTags.CUES_UNAVAILABLE)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(layouts)
+        assertFalse(layouts.single().multiParagraph.didExceedMaxLines)
         composeRule.onNodeWithText("unused").assertDoesNotExist()
         composeRule
             .onNodeWithTag(VideoMiningTestTags.CONTENT)
@@ -1723,18 +1763,26 @@ class VideoMiningScreenTest {
         val request = request().copy(page = CurationPage(1, 3, 2, 6))
         var finished = false
         composeRule.setContent {
-            AnkiMinerTheme {
-                ScreenUnderTest(
-                    state =
-                        VideoMiningUiState(
-                            runState = MiningRunState.Curating(request),
-                            curation = curationState(request, previousPageSelectedCount = 3),
-                        ),
-                    onFinishCuration = { finished = true },
-                )
+            // Large text is compact at any width: Finish goes under the count, never beside it.
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
+            ) {
+                AnkiMinerTheme {
+                    ScreenUnderTest(
+                        state =
+                            VideoMiningUiState(
+                                runState = MiningRunState.Curating(request),
+                                curation = curationState(request, previousPageSelectedCount = 3),
+                            ),
+                        onFinishCuration = { finished = true },
+                    )
+                }
             }
         }
-        composeRule.onNodeWithText("5 selected · page 2 of 3").assertExists()
+        val count = composeRule.onNodeWithText("5 selected · page 2 of 3").getUnclippedBoundsInRoot()
+        val finish =
+            composeRule.onNodeWithTag(VideoMiningTestTags.FINISH_CURATION).getUnclippedBoundsInRoot()
+        assertTrue("Finish must not take width from the count", finish.top >= count.bottom)
         composeRule.onNodeWithText("Next (2)").assertExists()
         // Finish counts the whole run (3 earlier + 2 here); Next counts this page.
         composeRule
@@ -2537,32 +2585,37 @@ class VideoMiningScreenTest {
         onResetClipWindow: (String) -> Unit = {},
         onMapFields: () -> Unit = {},
         playerFactory: (Context) -> CurationPreviewPlayer = { FakeCurationPreviewPlayer() },
+        fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            AnkiMinerTheme {
-                ScreenUnderTest(
-                    state = state,
-                    labels = labels,
-                    onPickVideo = onPickVideo,
-                    onPickSubtitle = onPickSubtitle,
-                    onStart = onStart,
-                    onTestTiming = onTestTiming,
-                    audioTrackPicker = audioTrackPicker,
-                    onAudioTracks = onAudioTracks,
-                    onSelectAudioTrack = onSelectAudioTrack,
-                    onApplyAudioTrackPicker = onApplyAudioTrackPicker,
-                    onDismissAudioTrackPicker = onDismissAudioTrackPicker,
-                    onDismissAudioTrackPickerError = onDismissAudioTrackPickerError,
-                    onMarkCandidateKnown = onMarkCandidateKnown,
-                    onSetSelectionForVisible = onSetSelectionForVisible,
-                    onSelectSentence = onSelectSentence,
-                    onConfirmCuration = onConfirmCuration,
-                    onCancel = onCancel,
-                    onSetClipWindow = onSetClipWindow,
-                    onResetClipWindow = onResetClipWindow,
-                    onMapFields = onMapFields,
-                    playerFactory = playerFactory,
-                )
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale),
+            ) {
+                AnkiMinerTheme {
+                    ScreenUnderTest(
+                        state = state,
+                        labels = labels,
+                        onPickVideo = onPickVideo,
+                        onPickSubtitle = onPickSubtitle,
+                        onStart = onStart,
+                        onTestTiming = onTestTiming,
+                        audioTrackPicker = audioTrackPicker,
+                        onAudioTracks = onAudioTracks,
+                        onSelectAudioTrack = onSelectAudioTrack,
+                        onApplyAudioTrackPicker = onApplyAudioTrackPicker,
+                        onDismissAudioTrackPicker = onDismissAudioTrackPicker,
+                        onDismissAudioTrackPickerError = onDismissAudioTrackPickerError,
+                        onMarkCandidateKnown = onMarkCandidateKnown,
+                        onSetSelectionForVisible = onSetSelectionForVisible,
+                        onSelectSentence = onSelectSentence,
+                        onConfirmCuration = onConfirmCuration,
+                        onCancel = onCancel,
+                        onSetClipWindow = onSetClipWindow,
+                        onResetClipWindow = onResetClipWindow,
+                        onMapFields = onMapFields,
+                        playerFactory = playerFactory,
+                    )
+                }
             }
         }
     }

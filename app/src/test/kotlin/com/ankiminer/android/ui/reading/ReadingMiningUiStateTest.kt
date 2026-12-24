@@ -1,6 +1,7 @@
 package com.ankiminer.android.ui.reading
 
 import com.ankiminer.android.media.SafDocument
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -87,6 +88,21 @@ class ReadingMiningUiStateTest {
         assertFalse(blank.canStart)
         assertFalse(blank.acceptsArchive)
         assertTrue(blank.copy(pastedText = "本文。").canStart)
+    }
+
+    @Test
+    fun aFailedUndoShowsItsErrorAboveMine() {
+        assertEquals(
+            listOf(
+                ReadingMiningCommandError.START,
+                ReadingMiningCommandError.UNDO,
+                ReadingMiningCommandError.UNDO_WORDS,
+            ),
+            ReadingMiningCommandError.entries.mapNotNull { error ->
+                ReadingMiningUiState(commandError = error).mineBarError
+            },
+        )
+        assertNull(ReadingMiningUiState().mineBarError)
     }
 
     private fun document(

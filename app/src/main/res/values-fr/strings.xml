@@ -14,6 +14,7 @@
     <string name="reading_paste_truncated">Le texte a été tronqué à la longueur maximale.</string>
     <string name="reading_paste_clear">Effacer le texte collé</string>
     <string name="process_text_mine_words">Extraire des mots</string>
+    <string name="shared_file_unsupported">Anki Miner ne peut pas ouvrir les fichiers partagés. Choisissez le fichier dans Lecture.</string>
     <string name="reading_source_access_error">Accès perdu. Choisissez de nouveau.</string>
     <string name="reading_source_type_error">Formats pris en charge : TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Accès perdu. Choisissez de nouveau.</string>
@@ -44,7 +45,7 @@
     <string name="audio_tracks_none">Aucune piste audio trouvée dans ce fichier.</string>
     <string name="audio_tracks_single">Ce fichier n\'a qu\'une seule piste audio.</string>
     <string name="audio_tracks_auto_detected">Détection automatique (actuellement : piste %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Détection automatique (aucune piste japonaise trouvée — la première piste sera utilisée)</string>
+    <string name="audio_tracks_auto_none">Détection automatique (aucune piste dans la langue d\'extraction — la première piste sera utilisée)</string>
     <string name="audio_tracks_apply">Appliquer</string>
     <string name="audio_tracks_close">Fermer</string>
     <string name="audio_tracks_track_label">Piste %1$d — %2$s · %3$s</string>
@@ -223,7 +224,7 @@
     <string name="result_not_mined_reason_name_list">Dans une liste de noms — Paramètres → Filtres de mots</string>
     <string name="result_not_mined_reason_occurrence">Apparaît moins souvent que votre minimum — Paramètres → Filtres de mots</string>
     <string name="result_not_mined_reason_one_per_sentence">Un autre mot de sa phrase a reçu la carte — Paramètres → Phrases</string>
-    <string name="result_not_mined_reason_i_plus_one">Aucune phrase où il est le seul mot inconnu — Paramètres → Phrases</string>
+    <string name="result_not_mined_reason_i_plus_one">Aucune phrase avec assez peu de mots inconnus — Paramètres → Phrases</string>
     <string name="result_not_mined_reason_sentence_length">Phrase trop longue — Paramètres → Phrases</string>
     <string name="result_not_mined_reason_same_card">Même carte qu\'une autre orthographe lors de cette exécution</string>
     <string name="result_not_mined_reason_media_failed">Impossible d\'extraire les médias</string>
@@ -455,7 +456,7 @@
     <string name="anki_note_type_status_field_map_invalid">Un champ Anki est utilisé par plusieurs mappages.</string>
     <string name="anki_note_type_status_first_field">Le premier champ du type de note doit contenir le mot ou la phrase : Anki refuse les cartes où il est vide.</string>
     <string name="anki_note_type_status_provider_error">Impossible de lire AnkiDroid. Vérifiez qu\'il est ouvert et que l\'accès est accordé.</string>
-    <string name="anki_note_type_guidance">Champs requis manquants. Importez un type de note japonais d\'extraction, puis vérifiez de nouveau.</string>
+    <string name="anki_note_type_guidance">Certains champs mappés sont absents de ce type de note. Remappez-les ci-dessus ou choisissez un autre type de note.</string>
     <string name="anki_quality_limited_warning">Ce type de note ne peut pas conserver à la fois le contexte de phrase et une définition.</string>
     <string name="anki_quality_optional_warning">Les champs audio et image ne sont pas mappés.</string>
     <string name="anki_setup_working">Mise à jour de la configuration Anki vérifiée…</string>
@@ -750,8 +751,12 @@
     <string name="settings_sentence_rule_all">Extraire chaque mot inconnu</string>
     <string name="settings_sentence_rule_dedup">Une carte par phrase</string>
     <string name="settings_sentence_rule_i_plus_one">Phrases i+1 uniquement (exactement un mot inconnu)</string>
+    <string name="settings_sentence_rule_i_plus_two">Phrases jusqu\'à i+2 (au plus deux mots inconnus)</string>
+    <string name="settings_sentence_rule_i_plus_three">Phrases jusqu\'à i+3 (au plus trois mots inconnus)</string>
     <string name="settings_sentence_rule_dedup_help">N\'extrait au maximum qu\'un mot par phrase d\'exemple. Un mot dont la phrase est déjà prise passe à une autre ligne où il apparaît, et n\'est ignoré que si toutes ses lignes sont prises. Les mots figurant dans la liste blanche sont tout de même extraits.</string>
     <string name="settings_sentence_rule_i_plus_one_help">N\'extrait que les mots d\'une phrase ne comportant qu\'un seul mot inconnu (i+1). Les mots figurant dans la liste blanche sont tout de même extraits.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">N\'extrait que les mots d\'une phrase comportant au plus deux mots inconnus (i+1 ou i+2). Chaque mot inconnu d\'une telle phrase peut recevoir sa propre carte. Les mots figurant dans la liste blanche sont tout de même extraits.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">N\'extrait que les mots d\'une phrase comportant au plus trois mots inconnus (de i+1 à i+3). Chaque mot inconnu d\'une telle phrase peut recevoir sa propre carte. Les mots figurant dans la liste blanche sont tout de même extraits.</string>
     <string name="settings_pick_best_sentence">Choisir la phrase la plus claire pour chaque mot</string>
     <string name="settings_pick_best_sentence_help">Quand un mot apparaît sur plusieurs lignes, sa carte utilise la ligne qui a le moins de mots inconnus et une longueur confortable plutôt que la première. La curation des mots liste toujours toutes les lignes, et l\'ordre des cartes ne change pas.</string>
     <string name="settings_pitch_format_help">Le romaji correspond au CSS Yomitan/Lapis ; le japonais convient aux anciennes notes.</string>
@@ -915,7 +920,6 @@
     <string name="anki_setup_failed">La configuration Anki n\'est pas terminée. Vérifiez l\'état et réessayez.</string>
     <string name="anki_setup_schedule_failed">La configuration Anki n\'a pas pu être planifiée</string>
     <string name="notices_title">Avis tiers</string>
-    <string name="notices_documents_heading">Documents d\'avis inclus</string>
     <string name="b3_settings_category_anki">Cartes et Anki</string>
     <string name="b3_settings_category_media">Média</string>
     <string name="b3_settings_category_resources">Ressources</string>

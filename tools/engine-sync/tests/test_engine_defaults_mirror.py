@@ -52,6 +52,7 @@ MIRRORED_FIELDS = {
     "BOLD_TARGET_IN_SENTENCE": "bold_target_in_sentence",
     "DEDUPLICATE_SENTENCES": "deduplicate_sentences",
     "USE_I_PLUS_ONE_FILTER": "use_i_plus_one_filter",
+    "SENTENCE_RULE_MAX_UNKNOWN": "sentence_rule_max_unknown",
     "MAX_SENTENCE_DURATION_SECONDS": "max_sentence_duration_seconds",
     "MAX_SENTENCE_CHARACTERS": "max_sentence_chars",
     "MAX_FREQUENCY_RANK": "max_frequency_rank",

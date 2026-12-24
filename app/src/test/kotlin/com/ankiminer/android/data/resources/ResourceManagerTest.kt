@@ -2263,6 +2263,42 @@ class ResourceManagerTest {
         }
 
     @Test
+    fun pitchReplaceRunsFromFailedReadinessButPlainImportRemainsBlocked() =
+        runTest {
+            val harness =
+                Harness(
+                    rootName = "manager-pitch-replace-failed",
+                    sourceLabel = "pitch-accent source",
+                    installedPitchSourceId = "kanjium",
+                    installedPitchSchemaOk = false,
+                )
+            assertEquals(ResourceStartupReadiness.FAILED, harness.manager.state.value.startupReadiness)
+            assertEquals("pitch_resource_invalid", harness.manager.state.value.failure?.code)
+
+            harness.manager.importPitchAccent(
+                INPUT_URI,
+                sourceId = "kanjium",
+                sourceName = "Kanjium",
+                format = PitchAccentSourceFormat.YOMITAN_ZIP,
+                replace = false,
+            )
+
+            assertTrue(harness.bridge.requestsOfType("resource.pitch.import").isEmpty())
+
+            harness.manager.importPitchAccent(
+                INPUT_URI,
+                sourceId = "kanjium",
+                sourceName = "Kanjium",
+                format = PitchAccentSourceFormat.YOMITAN_ZIP,
+                replace = true,
+            )
+
+            assertEquals(1, harness.bridge.requestsOfType("resource.pitch.import").size)
+            assertEquals(ResourceStartupReadiness.READY, harness.manager.state.value.startupReadiness)
+            assertNull(harness.manager.state.value.failure)
+        }
+
+    @Test
     fun aZeroEntryDictionaryStaysOutOfTheChainWithoutFailingStartup() =
         runTest {
             // A 0-entry index is intact — startup recovery must not treat it as corruption —
@@ -2599,6 +2635,51 @@ class ResourceManagerTest {
             assertNull(harness.manager.wordListPath(WordListKind.BLACKLIST, "he"))
             assertArrayEquals(japaneseBytes, japanesePath.readBytes())
             assertNull(harness.manager.state.value.failure)
+        }
+
+    @Test
+    fun retryingAFailedWordListRemovalAfterASwitchLeavesTheNewLanguagesListAlone() =
+        runTest {
+            var language = "he"
+            var failSync = false
+            val harness =
+                Harness(
+                    sourceLabel = "word-list file",
+                    activeLanguage = { language },
+                    resourceDirectorySync = { if (failSync) throw IOException("injected sync failure") },
+                )
+            harness.stager.sourceText = "שלום\n"
+            harness.manager.importWordList(INPUT_URI, WordListKind.WHITELIST)
+            language = JAPANESE
+            harness.manager.refreshLanguage()
+            harness.stager.sourceText = "食べる\n"
+            harness.manager.importWordList(INPUT_URI, WordListKind.WHITELIST)
+
+            failSync = true
+            harness.manager.removeWordList(WordListKind.WHITELIST)
+            failSync = false
+
+            val retry = requireNotNull(harness.manager.state.value.failure).retry
+            assertEquals(
+                ResourceFailureRetry(
+                    ResourceFailureAction.RETRY,
+                    targetId = JAPANESE,
+                    wordListKind = WordListKind.WHITELIST,
+                ),
+                retry,
+            )
+
+            language = "he"
+            harness.manager.refreshLanguage()
+            harness.manager.removeWordList(
+                requireNotNull(retry.wordListKind),
+                requireNotNull(retry.targetId),
+            )
+
+            assertNull(harness.manager.state.value.failure)
+            assertNull(harness.manager.wordListPath(WordListKind.WHITELIST, JAPANESE))
+            assertNotNull(harness.manager.wordListPath(WordListKind.WHITELIST, "he"))
+            assertEquals(1, harness.manager.state.value.wordList(WordListKind.WHITELIST)?.entryCount)
         }
 
     @Test

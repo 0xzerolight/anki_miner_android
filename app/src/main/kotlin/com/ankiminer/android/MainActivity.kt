@@ -52,6 +52,7 @@ import com.ankiminer.android.service.MiningForegroundService
 import com.ankiminer.android.ui.mining.LocalMiningContentStyle
 import com.ankiminer.android.ui.mining.MiningContentStyle
 import com.ankiminer.android.ui.navigation.AnkiMinerApp
+import com.ankiminer.android.ui.reading.ReadingSourceMode
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import com.ankiminer.android.ui.theme.LaunchNeutral
 import com.ankiminer.android.ui.theme.SystemBarIconAppearance
@@ -177,6 +178,7 @@ class MainActivity : ComponentActivity() {
             runtimeWorkState = app.runtimeWorkState,
             dictionaryUpdateActions = app.dictionaryUpdateCoordinator,
             mediaWorkersDefault = MediaWorkers.device(),
+            refreshExternalReadiness = app::refreshExternalReadiness,
         )
     }
     private val readingViewModelFactory by lazy {
@@ -394,12 +396,19 @@ class MainActivity : ComponentActivity() {
     /**
      * Hands text from another app straight to Reading's ViewModel, which outlives a recreation, and
      * returns whether the shell still has to open Reading. Only that flag goes into the saved state:
-     * the text itself can be far larger than a Bundle may carry across Binder.
+     * the text itself can be far larger than a Bundle may carry across Binder. A shared file opens
+     * Reading on its file picker instead, with a notice that the file has to be chosen there.
      */
     private fun receiveSharedText(intent: Intent?): Boolean {
-        val text = consumeSharedText(intent) ?: return false
-        ViewModelProvider(this, readingViewModelFactory)[ReadingMiningViewModel::class.java]
-            .receiveSharedText(text)
+        val text = consumeSharedText(intent)
+        if (text == null && !consumeSharedFile(intent)) return false
+        val reading = ViewModelProvider(this, readingViewModelFactory)[ReadingMiningViewModel::class.java]
+        if (text != null) {
+            reading.receiveSharedText(text)
+        } else {
+            reading.onSourceModeChanged(ReadingSourceMode.FILE)
+            Toast.makeText(this, R.string.shared_file_unsupported, Toast.LENGTH_LONG).show()
+        }
         return true
     }
 
@@ -417,6 +426,15 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(Intent.EXTRA_PROCESS_TEXT)
         intent.removeExtra(Intent.EXTRA_TEXT)
         return text
+    }
+
+    /** Recognises, then removes, a shared text file so Activity recreation cannot replay it. */
+    private fun consumeSharedFile(intent: Intent?): Boolean {
+        intent ?: return false
+        if (!isSharedTextFile(intent.action, intent.type, intent.hasExtra(Intent.EXTRA_STREAM))) return false
+        intent.action = null
+        intent.removeExtra(Intent.EXTRA_STREAM)
+        return true
     }
 
     /** A run opened from either the progress notification or the completion notice. */

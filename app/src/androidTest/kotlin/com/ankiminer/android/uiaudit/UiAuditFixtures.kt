@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,12 +53,16 @@ import com.ankiminer.android.data.settings.AppSettings
 import com.ankiminer.android.data.settings.ResourceChainSelection
 import com.ankiminer.android.data.update.UpdateCheckUiState
 import com.ankiminer.android.diagnostics.TesterDiagnosticsIdentity
+import com.ankiminer.android.engine.ContentDirection
+import com.ankiminer.android.engine.LanguageProfileInfo
+import com.ankiminer.android.engine.LanguageUnavailableReason
 import com.ankiminer.android.engine.PythonRuntimeReadiness
 import com.ankiminer.android.engine.SubtitleCue
 import com.ankiminer.android.media.SafDocument
 import com.ankiminer.android.mining.AnkiWriteState
 import com.ankiminer.android.mining.CurationBlockBox
 import com.ankiminer.android.mining.CurationCandidate
+import com.ankiminer.android.mining.CurationPage
 import com.ankiminer.android.mining.CurationPageContext
 import com.ankiminer.android.mining.CurationRequest
 import com.ankiminer.android.mining.CurationSentence
@@ -65,16 +71,22 @@ import com.ankiminer.android.mining.MiningProgress
 import com.ankiminer.android.mining.MiningRunState
 import com.ankiminer.android.mining.NotificationPermissionReadiness
 import com.ankiminer.android.mining.ProcessingResult
+import com.ankiminer.android.ui.mining.ClipWindowSeconds
+import com.ankiminer.android.ui.mining.ClipWindowUiState
+import com.ankiminer.android.ui.mining.TimingPreviewState
 import com.ankiminer.android.ui.reading.ReadingCurationUiState
 import com.ankiminer.android.ui.reading.ReadingDocumentSlotState
 import com.ankiminer.android.ui.reading.ReadingMiningCommandError
 import com.ankiminer.android.ui.reading.ReadingMiningUiState
 import com.ankiminer.android.ui.reading.ReadingSourceKindUi
+import com.ankiminer.android.ui.reading.ReadingSourceMode
 import com.ankiminer.android.ui.settings.AnkiTargetCard
 import com.ankiminer.android.ui.settings.BooleanSetting
 import com.ankiminer.android.ui.settings.DictionaryLookupCard
 import com.ankiminer.android.ui.settings.InlineFailureContainer
 import com.ankiminer.android.ui.settings.KnownWordsImportCard
+import com.ankiminer.android.ui.settings.LanguageSettingsActions
+import com.ankiminer.android.ui.settings.LanguageSettingsState
 import com.ankiminer.android.ui.settings.NullableToggle
 import com.ankiminer.android.ui.settings.NumericField
 import com.ankiminer.android.ui.settings.ResourceCard
@@ -85,25 +97,32 @@ import com.ankiminer.android.ui.settings.SettingsCardIndexRecorder
 import com.ankiminer.android.ui.settings.SettingsCategory
 import com.ankiminer.android.ui.settings.SettingsCategoryLayout
 import com.ankiminer.android.ui.settings.SettingsPanelExpansion
+import com.ankiminer.android.ui.settings.SettingsSaveStatus
 import com.ankiminer.android.ui.settings.SettingsScreenCallbacks
 import com.ankiminer.android.ui.settings.SettingsDropdown
 import com.ankiminer.android.ui.settings.SettingsSection
 import com.ankiminer.android.ui.settings.dictionaryPanelRows
 import com.ankiminer.android.ui.settings.dictionaryRowStrings
+import com.ankiminer.android.ui.settings.languageSettings
 import com.ankiminer.android.ui.settings.mediaSettings
 import com.ankiminer.android.ui.settings.pitchPanelRows
 import com.ankiminer.android.ui.settings.resourceRowStrings
 import com.ankiminer.android.ui.settings.settingsCard
 import com.ankiminer.android.ui.settings.settingsCategoryContent
+import com.ankiminer.android.ui.theme.AnkiMinerTokens
 import com.ankiminer.android.ui.theme.SupportingText
 import com.ankiminer.android.ui.video.CurationPlayerUiState
 import com.ankiminer.android.ui.video.CurationUiState
 import com.ankiminer.android.ui.video.DocumentSlotState
 import com.ankiminer.android.ui.video.MiningCommandError
 import com.ankiminer.android.ui.video.VideoMiningUiState
+import com.ankiminer.android.ui.wizard.OnboardingWizardCallbacks
+import com.ankiminer.android.ui.wizard.WizardDownloadsPage
+import com.ankiminer.android.ui.wizard.WizardLanguageState
 import com.ankiminer.android.vm.DiagnosticsExportState
 import com.ankiminer.android.vm.SettingsBackupState
 import com.ankiminer.android.vm.SettingsDraft
+import com.ankiminer.android.vm.SettingsSaveState
 import com.ankiminer.android.vm.SetupUiState
 import com.ankiminer.android.vm.SetupViewModel
 
@@ -120,9 +139,17 @@ internal enum class SettingsAuditState(val fileName: String) {
     TOP("top"),
     ANKI("anki"),
     RESOURCES("dictionaries-resources"),
+    RESOURCE_SELECTED("dictionary-selected"),
     ERROR_SNACKBAR("error-snackbar"),
+    SAVE_FAILED("save-failed"),
     MEDIA("media"),
+    MEDIA_ANIMATION_OFF("media-animation-off"),
+    WORD_FILTERS("word-filters"),
+    LANGUAGE("language"),
 }
+
+/** The Media tab's Screenshot card: after the header, the tab strip and the sentence-audio card. */
+private const val MEDIA_SCREENSHOT_ITEM = 3
 
 internal object UiAuditTags {
     const val SETTINGS_SCROLL = "ui_audit_settings_scroll"
@@ -247,6 +274,60 @@ internal fun videoAuditState(
     }
 }
 
+/** A middle page of a paged run: the header carries the run total and Finish. */
+internal fun videoPagedCurationAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    val request = (state.runState as MiningRunState.Curating).request
+    val page =
+        CurationPage(pageIndex = 1, pageCount = 3, candidateStart = 100, totalCandidates = 250)
+    return state.copy(
+        runState = MiningRunState.Curating(request.copy(page = page)),
+        curation = state.curation?.copy(page = page, previousPageSelectedCount = 92),
+    )
+}
+
+/** Curation whose preview could not read the subtitles: the notice sits under the frame. */
+internal fun videoCuesUnavailableAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    val curation = state.curation
+    return state.copy(
+        curation = curation?.copy(player = curation.player?.copy(cuesUnavailable = true)),
+    )
+}
+
+/** The focused word with one clip edge moved, so the trim controls also show Reset. */
+internal fun videoTrimmedClipAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    return state.copy(
+        curation =
+            state.curation?.copy(
+                clipWindow =
+                    ClipWindowUiState(
+                        window = ClipWindowSeconds(startSeconds = 3.5, endSeconds = 6.2),
+                        travelStartSeconds = 0.5,
+                        travelEndSeconds = 9.5,
+                        overridden = true,
+                        defaultWindow = ClipWindowSeconds(startSeconds = 3.5, endSeconds = 6.5),
+                    ),
+            ),
+    )
+}
+
+/** The candidate whose detail [videoTrimmedClipAuditState] has open. */
+internal fun videoTrimmedClipCandidateId(): String =
+    requireNotNull(videoTrimmedClipAuditState().curation?.focusedCandidateId)
+
+/** Test timing with one line selected and the offset nudged. */
+internal fun timingPreviewAuditState(): TimingPreviewState =
+    TimingPreviewState(
+        initialOffset = 0.0,
+        workingOffset = 0.3,
+        previewingUnshifted = false,
+        cues =
+            requireNotNull(videoAuditState(MiningAuditState.CURATION).curation?.player).cues,
+        selectedCueIndex = 1,
+    )
+
 internal fun readingAuditState(
     auditState: MiningAuditState,
     candidateCount: Int = 12,
@@ -356,6 +437,79 @@ internal fun readingAuditState(
             )
     }
 }
+
+/**
+ * The wizard's Downloads page after the picked language's download failed. The shell holds that
+ * language only after Next, so the page is composed on its own.
+ */
+@Composable
+internal fun WizardLanguageFailureFixture() {
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(AnkiMinerTokens.Space.content),
+            verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.content),
+        ) {
+            WizardDownloadsPage(
+                state =
+                    setupAuditState().copy(
+                        failure =
+                            ResourceFailure(
+                                code = "recommended_set_incomplete",
+                                message =
+                                    "Installed 0 of 1 recommended resources. Korean language data could " +
+                                        "not be installed: Resource download failed after 3 bounded attempts",
+                                retryable = true,
+                                origin = ResourceFailureOrigin.RECOMMENDED_SET,
+                                retry = ResourceFailureRetry(ResourceFailureAction.RETRY, targetId = "ko"),
+                            ),
+                    ),
+                language =
+                    WizardLanguageState(
+                        profiles =
+                            listOf(
+                                LanguageProfileInfo(
+                                    code = "ko",
+                                    displayName = "한국어",
+                                    englishName = "Korean",
+                                    unavailableReason = LanguageUnavailableReason.DATA_REQUIRED,
+                                    scriptVariants = emptyList(),
+                                    contentDirection = ContentDirection.LTR,
+                                    contentLanguage = "ko",
+                                    speechLanguage = "ko",
+                                    audioTrackCodes = emptyList(),
+                                    capabilities = emptySet(),
+                                    requiresUnidic = false,
+                                    scopedDefaults = emptyMap(),
+                                    extraCardFields = emptyList(),
+                                ),
+                            ),
+                    ),
+                heldLanguage = "ko",
+                callbacks = OnboardingWizardCallbacks(),
+            )
+        }
+    }
+}
+
+/** AnkiDroid access refused for good: the readiness notice's longest state. */
+internal fun permissionBlockedAuditState(): SetupUiState =
+    setupAuditState().copy(
+        anki = AnkiProviderReadiness.PermissionDenied,
+        ankiPermissionBlocked = true,
+    )
+
+/** The notes are gone but the known words are not reverted: the longer of the two Undo errors. */
+internal fun readingUndoFailedAuditState(): ReadingMiningUiState =
+    readingAuditState(MiningAuditState.RESULTS).copy(
+        undoAvailable = true,
+        commandError = ReadingMiningCommandError.UNDO_WORDS,
+    )
+
+internal fun readingPastedTextAuditState(): ReadingMiningUiState =
+    ReadingMiningUiState(
+        sourceMode = ReadingSourceMode.PASTED_TEXT,
+        pastedText = "夜明け前の空は美しい。懐かしい景色を思い出す。",
+    )
 
 internal fun setupAuditState(): SetupUiState {
     val catalog = FrozenResourceCatalog.value
@@ -527,7 +681,10 @@ internal fun setupAuditState(): SetupUiState {
 internal fun UiAuditSettingsFixture(
     focus: SettingsAuditState,
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState =
+        rememberLazyListState(
+            if (focus == SettingsAuditState.MEDIA_ANIMATION_OFF) MEDIA_SCREENSHOT_ITEM else 0,
+        ),
 ) {
     val baseSetup = setupAuditState()
     val setup =
@@ -547,24 +704,52 @@ internal fun UiAuditSettingsFixture(
                             ),
                     ),
             )
+        } else if (focus == SettingsAuditState.RESOURCE_SELECTED) {
+            // The row under the selected one is broken, for its repair warning.
+            baseSetup.copy(
+                dictionaries =
+                    baseSetup.dictionaries.mapIndexed { index, dictionary ->
+                        if (index == 1) dictionary.copy(schemaOk = false) else dictionary
+                    },
+            )
         } else {
             baseSetup
         }
     val category =
         when (focus) {
             SettingsAuditState.TOP -> SettingsCategory.DIAGNOSTICS
-            SettingsAuditState.ANKI -> SettingsCategory.ANKI
+            SettingsAuditState.ANKI,
+            SettingsAuditState.SAVE_FAILED,
+            -> SettingsCategory.ANKI
             SettingsAuditState.RESOURCES,
+            SettingsAuditState.RESOURCE_SELECTED,
             SettingsAuditState.ERROR_SNACKBAR,
             -> SettingsCategory.RESOURCES
-            SettingsAuditState.MEDIA -> SettingsCategory.MEDIA
+            SettingsAuditState.MEDIA,
+            SettingsAuditState.MEDIA_ANIMATION_OFF,
+            -> SettingsCategory.MEDIA
+            SettingsAuditState.WORD_FILTERS -> SettingsCategory.WORD_FILTERS
+            SettingsAuditState.LANGUAGE -> SettingsCategory.LANGUAGE
         }
     val recorder = remember { SettingsCardIndexRecorder() }
     SettingsCategoryLayout(
         selectedCategory = category,
         onSelectedCategory = {},
         recorder = recorder,
-        header = {},
+        header = {
+            if (focus == SettingsAuditState.SAVE_FAILED) {
+                // The longest autosave failure: a validation message, not the short "Save failed".
+                SettingsSaveStatus(
+                    state = SettingsSaveState.Failed(1L),
+                    error =
+                        stringResource(
+                            R.string.settings_validation_canonical_name,
+                            stringResource(R.string.settings_deck_name),
+                        ),
+                    onRetry = {},
+                )
+            }
+        },
         modifier = modifier.testTag(UiAuditTags.SETTINGS_SCROLL),
         listStates = mapOf(category to listState),
     ) { selected ->
@@ -603,12 +788,13 @@ internal fun UiAuditSettingsFixture(
             }
             // The real media group, not a hand-built stand-in: the animated-screenshot controls
             // carry long supporting text, which is exactly what the 200% font-scale captures are
-            // for. Rendered with the feature on so the tuning fields appear enabled.
+            // for. Rendered with the feature on so the tuning fields appear enabled, and once with
+            // it off for their disabled look.
             SettingsCategory.MEDIA ->
                 mediaSettings(
                     SettingsDraft.from(
                         AppSettings(
-                            animatedScreenshotsEnabled = true,
+                            animatedScreenshotsEnabled = focus != SettingsAuditState.MEDIA_ANIMATION_OFF,
                             animatedScreenshotDurationSeconds = 2.0,
                             animatedScreenshotQuality = 30,
                         ),
@@ -616,6 +802,14 @@ internal fun UiAuditSettingsFixture(
                     ),
                     recorder,
                 ) {}
+            SettingsCategory.LANGUAGE ->
+                languageSettings(
+                    language = languageAuditState(),
+                    draft = SettingsDraft.from(AppSettings(), ResourceManagerState()),
+                    recorder = recorder,
+                    onDraftChange = {},
+                    actions = LanguageSettingsActions(),
+                )
             else ->
                 settingsCard(selected, recorder, "audit-placeholder") {
                     Text(stringResource(selected.label))
@@ -881,6 +1075,41 @@ private fun SettingsResourcesFixture(setup: SetupUiState) {
     }
 }
 
+/** One language of each kind: active, installed, needing its data, and not minable here. */
+private fun languageAuditState(): LanguageSettingsState =
+    LanguageSettingsState(
+        profiles =
+            listOf(
+                languageAuditProfile("ja", "日本語", "Japanese"),
+                languageAuditProfile("es", "Español", "Spanish"),
+                languageAuditProfile("ko", "한국어", "Korean", LanguageUnavailableReason.DATA_REQUIRED),
+                languageAuditProfile("ru", "Русский", "Russian", LanguageUnavailableReason.DATA_REQUIRED),
+                languageAuditProfile("th", "ไทย", "Thai", LanguageUnavailableReason.UNSUPPORTED),
+            ),
+    )
+
+private fun languageAuditProfile(
+    code: String,
+    displayName: String,
+    englishName: String,
+    reason: LanguageUnavailableReason? = null,
+): LanguageProfileInfo =
+    LanguageProfileInfo(
+        code = code,
+        displayName = displayName,
+        englishName = englishName,
+        unavailableReason = reason,
+        scriptVariants = emptyList(),
+        contentDirection = ContentDirection.LTR,
+        contentLanguage = code,
+        speechLanguage = code,
+        audioTrackCodes = listOf(code),
+        capabilities = emptySet(),
+        requiresUnidic = code == "ja",
+        scopedDefaults = emptyMap(),
+        extraCardFields = emptyList(),
+    )
+
 @Composable
 private fun SettingsFilteringFixture() {
     SettingsSection(stringResource(R.string.settings_filtering)) {
@@ -889,6 +1118,14 @@ private fun SettingsFilteringFixture() {
             value = true,
             desktopDefault = false,
             onChange = {},
+        )
+        // A saved excluded deck AnkiDroid does not list: the one row whose label shares its place
+        // with a detail.
+        BooleanSetting(
+            label = "Japanese::Mining::Sentences from anime",
+            checked = true,
+            onCheckedChange = {},
+            detail = stringResource(R.string.settings_anki_deck_not_discovered),
         )
         // The longest of desktop's sentence rules, which is what the 200% font-scale capture is for.
         SettingsDropdown(

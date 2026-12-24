@@ -13,6 +13,7 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -48,8 +49,10 @@ class TimingPreviewOverlayTest {
         )
 
         scrollTo(VideoMiningTestTags.timingPreviewCue(0))
+        composeRule.onNodeWithTag(VideoMiningTestTags.timingPreviewCue(0)).assertIsNotSelected()
         composeRule.onNodeWithTag(VideoMiningTestTags.timingPreviewCue(0)).performClick()
         composeRule.runOnIdle { assertEquals(1.5, fake.seekAndPlayCalls.last(), 0.000_001) }
+        composeRule.onNodeWithTag(VideoMiningTestTags.timingPreviewCue(0)).assertIsSelected()
 
         scrollTo(VideoMiningTestTags.TIMING_PREVIEW_NUDGE_LATER)
         composeRule.onNodeWithTag(VideoMiningTestTags.TIMING_PREVIEW_NUDGE_LATER).performClick()

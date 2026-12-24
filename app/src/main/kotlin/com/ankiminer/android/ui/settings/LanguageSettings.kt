@@ -134,12 +134,13 @@ internal data class LanguageSettingsActions(
  * The language a Retry on the Language card downloads and switches to, or null for the generic
  * retry. A failed "Download and switch" records its language as the set's target; while that
  * language still needs its data, Retry re-runs the whole action (install, re-read the profiles,
- * switch) rather than only the install. One that reads available or is already active was left
- * there by the user, so its Retry only finishes the install.
+ * switch) rather than only the install. That holds for the active language too, whose row would
+ * otherwise go on asking for the download. One that reads available was left there by the user, so
+ * its Retry only finishes the install.
  */
 internal fun LanguageSettingsState.downloadAndSwitchRetry(failure: ResourceFailure): String? {
     if (failure.origin != ResourceFailureOrigin.RECOMMENDED_SET) return null
-    val code = failure.retry.targetId?.takeIf { it != activeCode } ?: return null
+    val code = failure.retry.targetId ?: return null
     val profile = profiles.firstOrNull { it.code == code } ?: return null
     return code.takeIf { profile.unavailableReason == LanguageUnavailableReason.DATA_REQUIRED }
 }
@@ -456,40 +457,38 @@ private fun LanguageOption(
             )
         }
         if (reason != null) {
-            Text(
-                stringResource(
-                    when (reason) {
-                        LanguageUnavailableReason.DATA_REQUIRED -> R.string.language_unavailable_data_required
-                        LanguageUnavailableReason.UNSUPPORTED -> R.string.language_unavailable_unsupported
-                    },
-                ),
-                modifier =
-                    Modifier
-                        .padding(start = AnkiMinerTokens.Layout.minTouchTarget)
-                        .testTag(LanguageSettingsTestTags.reason(code)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        // Only data a download can supply is offered; a language this build cannot mine is not.
-        if (reason == LanguageUnavailableReason.DATA_REQUIRED) {
-            if (language.downloadingCode == code) {
+            // Under the name, so the note and the button read as this language's own.
+            Column(
+                Modifier.padding(start = LanguageTextInset, bottom = AnkiMinerTokens.Space.related),
+                verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.line),
+            ) {
                 SupportingText(
-                    stringResource(R.string.language_downloading),
-                    modifier = Modifier.padding(start = AnkiMinerTokens.Layout.minTouchTarget),
+                    stringResource(
+                        when (reason) {
+                            LanguageUnavailableReason.DATA_REQUIRED -> R.string.language_unavailable_data_required
+                            LanguageUnavailableReason.UNSUPPORTED -> R.string.language_unavailable_unsupported
+                        },
+                    ),
+                    modifier = Modifier.testTag(LanguageSettingsTestTags.reason(code)),
                 )
-            } else {
-                SecondaryActionButton(
-                    onClick = { actions.onDownloadAndSwitch(code) },
-                    enabled = language.switchAllowed,
-                    modifier =
-                        Modifier
-                            .padding(start = AnkiMinerTokens.Layout.minTouchTarget)
-                            .testTag(LanguageSettingsTestTags.download(code)),
-                ) {
-                    Text(stringResource(R.string.language_download_and_switch))
+                // Only data a download can supply is offered; a language this build cannot mine is not.
+                if (reason == LanguageUnavailableReason.DATA_REQUIRED) {
+                    if (language.downloadingCode == code) {
+                        SupportingText(stringResource(R.string.language_downloading))
+                    } else {
+                        SecondaryActionButton(
+                            onClick = { actions.onDownloadAndSwitch(code) },
+                            enabled = language.switchAllowed,
+                            modifier = Modifier.testTag(LanguageSettingsTestTags.download(code)),
+                        ) {
+                            Text(stringResource(R.string.language_download_and_switch))
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+/** Where a language's name starts: the 24dp radio button, then the row's gap. */
+private val LanguageTextInset = AnkiMinerTokens.Space.section + AnkiMinerTokens.Space.related

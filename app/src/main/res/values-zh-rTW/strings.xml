@@ -14,6 +14,7 @@
     <string name="reading_paste_truncated">文字已在最大長度處截斷。</string>
     <string name="reading_paste_clear">清除貼上的文字</string>
     <string name="process_text_mine_words">採集單字</string>
+    <string name="shared_file_unsupported">Anki Miner 無法開啟分享的檔案。請在「閱讀」中選擇檔案。</string>
     <string name="reading_source_access_error">存取遺失。請重新選擇。</string>
     <string name="reading_source_type_error">支援：TXT、EPUB、SRT、ASS、SSA、VTT、LRC、MOKURO、ZIP、CBZ。</string>
     <string name="reading_archive_access_error">存取遺失。請重新選擇。</string>
@@ -44,7 +45,7 @@
     <string name="audio_tracks_none">此檔案中找不到音軌。</string>
     <string name="audio_tracks_single">此檔案只有一條音軌。</string>
     <string name="audio_tracks_auto_detected">自動偵測（目前：音軌 %1$d — %2$s）</string>
-    <string name="audio_tracks_auto_none">自動偵測（找不到日語音軌 — 將使用第一條音軌）</string>
+    <string name="audio_tracks_auto_none">自動偵測（找不到採集語言的音軌 — 將使用第一條音軌）</string>
     <string name="audio_tracks_apply">套用</string>
     <string name="audio_tracks_close">關閉</string>
     <string name="audio_tracks_track_label">音軌 %1$d — %2$s · %3$s</string>
@@ -213,7 +214,7 @@
     <string name="result_not_mined_reason_name_list">在名稱清單中——「設定」→「單字篩選」</string>
     <string name="result_not_mined_reason_occurrence">出現次數少於您設定的下限——「設定」→「單字篩選」</string>
     <string name="result_not_mined_reason_one_per_sentence">同一句子中的另一個單字已建立卡片——「設定」→「句子」</string>
-    <string name="result_not_mined_reason_i_plus_one">找不到它是唯一未知單字的句子——「設定」→「句子」</string>
+    <string name="result_not_mined_reason_i_plus_one">找不到未知單字夠少的句子——「設定」→「句子」</string>
     <string name="result_not_mined_reason_sentence_length">句子過長——「設定」→「句子」</string>
     <string name="result_not_mined_reason_same_card">與本次執行中的另一種拼寫為同一張卡片</string>
     <string name="result_not_mined_reason_media_failed">無法擷取媒體</string>
@@ -443,7 +444,7 @@
     <string name="anki_note_type_status_field_map_invalid">一個 Anki 欄位被多個對應使用。</string>
     <string name="anki_note_type_status_first_field">筆記類型的第一個欄位必須存放單字或句子：該欄位為空時，Anki 會拒絕建立卡片。</string>
     <string name="anki_note_type_status_provider_error">無法讀取 AnkiDroid。請確認其已開啟並已授權。</string>
-    <string name="anki_note_type_guidance">缺少必要欄位。請匯入日文採集筆記類型，然後重新檢查。</string>
+    <string name="anki_note_type_guidance">部分已對應的欄位不在此筆記類型中。請在上方重新對應，或選擇其他筆記類型。</string>
     <string name="anki_quality_limited_warning">此筆記類型無法同時保留例句與釋義。</string>
     <string name="anki_quality_optional_warning">音訊與影像欄位尚未對應。</string>
     <string name="anki_setup_working">正在更新已驗證的 Anki 設定…</string>
@@ -738,8 +739,12 @@
     <string name="settings_sentence_rule_all">採集每個未知單字</string>
     <string name="settings_sentence_rule_dedup">每個句子一張卡片</string>
     <string name="settings_sentence_rule_i_plus_one">僅限 i+1 句子（恰好一個未知單字）</string>
+    <string name="settings_sentence_rule_i_plus_two">最多 i+2 句子（至多兩個未知單字）</string>
+    <string name="settings_sentence_rule_i_plus_three">最多 i+3 句子（至多三個未知單字）</string>
     <string name="settings_sentence_rule_dedup_help">每個例句最多採集一個單字。若某個單字的例句已被佔用，它會改用它出現的另一行；只有當它出現的所有行都已被佔用時才會略過。已列入白名單的單字仍會被採集。</string>
     <string name="settings_sentence_rule_i_plus_one_help">僅採集句子中恰好包含一個未知單字（i+1）的單字。已列入白名單的單字仍會被採集。</string>
+    <string name="settings_sentence_rule_i_plus_two_help">僅採集最多包含兩個未知單字（i+1 或 i+2）的句子中的單字。此類句子中的每個未知單字都可各自建立一張卡片。已列入白名單的單字仍會被採集。</string>
+    <string name="settings_sentence_rule_i_plus_three_help">僅採集最多包含三個未知單字（i+1 至 i+3）的句子中的單字。此類句子中的每個未知單字都可各自建立一張卡片。已列入白名單的單字仍會被採集。</string>
     <string name="settings_pick_best_sentence">為每個單字挑選最清楚的例句</string>
     <string name="settings_pick_best_sentence_help">當一個單字出現在多行中時，卡片會使用未知單字最少、長度適中的那一行，而不是第一行。單字整理仍會列出所有行，卡片順序也不會改變。</string>
     <string name="settings_pitch_format_help">羅馬字符合 Yomitan／Lapis CSS；日文則適用於舊筆記。</string>
@@ -903,7 +908,6 @@
     <string name="anki_setup_failed">Anki 設定未完成。請檢查狀態後再試一次。</string>
     <string name="anki_setup_schedule_failed">無法排定 Anki 設定</string>
     <string name="notices_title">第三方聲明</string>
-    <string name="notices_documents_heading">內含的聲明文件</string>
     <string name="b3_settings_category_anki">卡片與 Anki</string>
     <string name="b3_settings_category_media">媒體</string>
     <string name="b3_settings_category_resources">資源</string>

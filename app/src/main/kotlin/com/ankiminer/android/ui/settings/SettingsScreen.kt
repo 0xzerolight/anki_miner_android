@@ -293,11 +293,11 @@ internal fun SettingsRoute(
     // One launcher per kind: the contract callback cannot receive which list was chosen.
     val blacklistPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            uri?.let { setupViewModel.importWordList(it.toString(), WordListKind.BLACKLIST) }
+            setupViewModel.importWordList(uri?.toString(), WordListKind.BLACKLIST)
         }
     val whitelistPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            uri?.let { setupViewModel.importWordList(it.toString(), WordListKind.WHITELIST) }
+            setupViewModel.importWordList(uri?.toString(), WordListKind.WHITELIST)
         }
     val knownWordsExportPicker =
         rememberLauncherForActivityResult(
@@ -405,9 +405,11 @@ internal fun SettingsRoute(
             }
         },
         onImportWordList = { kind ->
-            when (kind) {
-                WordListKind.BLACKLIST -> blacklistPicker.launch(WORD_LIST_MIME_TYPES)
-                WordListKind.WHITELIST -> whitelistPicker.launch(WORD_LIST_MIME_TYPES)
+            if (setupViewModel.beginWordListPicker(kind)) {
+                when (kind) {
+                    WordListKind.BLACKLIST -> blacklistPicker.launch(WORD_LIST_MIME_TYPES)
+                    WordListKind.WHITELIST -> whitelistPicker.launch(WORD_LIST_MIME_TYPES)
+                }
             }
         },
         onExportKnownWords = { knownWordsExportPicker.launch("known_words.txt") },

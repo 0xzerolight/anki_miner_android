@@ -1,7 +1,9 @@
 package com.ankiminer.android.ui.navigation
 
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -19,12 +21,17 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -124,6 +131,64 @@ class AppShellNavigationTest {
         composeRule.onNodeWithText(returnLabel).performClick()
         composeRule.onNodeWithText(context.getString(R.string.curation_title)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(videoDescription).assertIsDisplayed()
+    }
+
+    @Test
+    fun aLongPageTitleIsReadWholeAtDoubleFont() {
+        val title = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.attribution_title)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity, 2f)) {
+                AnkiMinerTheme(palette = ThemePalettes.Light) {
+                    Box(Modifier.requiredWidth(320.dp)) {
+                        AppChrome(title = title, onNavigateBack = {})
+                    }
+                }
+            }
+        }
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(title, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(layouts)
+        assertFalse(layouts.single().hasVisualOverflow)
+    }
+
+    @Test
+    fun aWorkflowIsStatedOnItsTabAndNeverWrittenOverTheIcon() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val running = context.getString(R.string.nav_workflow_running)
+        val review = context.getString(R.string.nav_workflow_review)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity, 1f)) {
+                AnkiMinerTheme(palette = ThemePalettes.Light) {
+                    AnkiMinerAppShell(
+                        currentDestination = AnkiMinerDestination.SETTINGS,
+                        videoWorkflow = NavigationWorkflowState.RUNNING,
+                        readingWorkflow = NavigationWorkflowState.REVIEW,
+                        snackbarHostState = remember { SnackbarHostState() },
+                        onDestinationSelected = {},
+                        modifier = Modifier.width(320.dp).height(640.dp),
+                    ) { shellModifier ->
+                        Text(SHELL_CONTENT_TEXT, modifier = shellModifier)
+                    }
+                }
+            }
+        }
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.nav_video))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, running))
+        composeRule
+            .onNodeWithText(context.getString(R.string.nav_reading))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, review))
+        composeRule
+            .onNodeWithText(context.getString(R.string.nav_audio))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 
     /**

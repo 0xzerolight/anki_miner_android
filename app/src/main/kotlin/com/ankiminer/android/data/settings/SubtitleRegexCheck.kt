@@ -26,8 +26,8 @@ internal object SubtitleRegexCheck {
 
     /**
      * The hard rejection for [pattern]/[replacement], or null when nothing is broken. A null
-     * [pattern] means no filter is stored, so the pattern-dependent checks — including the
-     * replacement's group references, which are only meaningful against a pattern — are skipped.
+     * [pattern] runs the language's built-in one, so its replacement is checked against
+     * [EngineDefaults.SUBTITLE_REGEX_FILTER]: like it, no built-in pattern captures a group.
      */
     fun rejection(
         pattern: String?,
@@ -38,12 +38,12 @@ internal object SubtitleRegexCheck {
                 InvalidAppSettingCode.SUBTITLE_REGEX_TOO_LONG
             scalarCount(replacement) > MAX_REPLACEMENT_CHARS ->
                 InvalidAppSettingCode.SUBTITLE_REGEX_REPLACEMENT_TOO_LONG
-            pattern == null -> null
-            NESTED_UNBOUNDED_REPEAT.containsMatchIn(pattern) ||
-                hasRepeatedVariableWidthGroup(pattern) ||
-                hasOverlappingQuantifiedAlternation(pattern) ->
+            pattern != null &&
+                (NESTED_UNBOUNDED_REPEAT.containsMatchIn(pattern) ||
+                    hasRepeatedVariableWidthGroup(pattern) ||
+                    hasOverlappingQuantifiedAlternation(pattern)) ->
                 InvalidAppSettingCode.SUBTITLE_REGEX_UNBOUNDED_REPEAT
-            replacementRejected(pattern, replacement) ->
+            replacementRejected(pattern ?: EngineDefaults.SUBTITLE_REGEX_FILTER, replacement) ->
                 InvalidAppSettingCode.SUBTITLE_REGEX_BACKREFERENCE
             else -> null
         }

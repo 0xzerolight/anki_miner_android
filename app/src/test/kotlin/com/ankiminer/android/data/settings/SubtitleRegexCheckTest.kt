@@ -148,10 +148,17 @@ class SubtitleRegexCheckTest {
     }
 
     @Test
-    fun patternDependentChecksNeedAPattern() {
-        // A replacement stored without a pattern must not be quarantined on read: the group
-        // reference only becomes meaningful once a pattern is present.
-        assertNull(SubtitleRegexCheck.rejection(null, """\1"""))
+    fun aReplacementWithoutAPatternIsCheckedAgainstTheBuiltInOne() {
+        // The engine runs the built-in pattern then, and a replacement it refuses switches it off.
+        listOf("""\1""", """\N""").forEach { replacement ->
+            assertEquals(
+                replacement,
+                InvalidAppSettingCode.SUBTITLE_REGEX_BACKREFERENCE,
+                SubtitleRegexCheck.rejection(null, replacement),
+            )
+        }
+        assertNull(SubtitleRegexCheck.rejection(null, ""))
+        assertNull(SubtitleRegexCheck.rejection(null, " "))
         assertEquals(
             InvalidAppSettingCode.SUBTITLE_REGEX_REPLACEMENT_TOO_LONG,
             SubtitleRegexCheck.rejection(

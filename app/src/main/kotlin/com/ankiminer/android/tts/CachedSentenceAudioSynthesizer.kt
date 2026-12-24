@@ -217,6 +217,11 @@ internal class CachedSentenceAudioSynthesizer(
             ?.forEach(File::delete)
     }
 
+    /**
+     * Evicts the oldest files outside [preserve] until those files fit [limit]. Preserved files
+     * neither count nor go: an active run keeps every clip it returned until close, so its growth
+     * is bounded by free space, not by the cache budget.
+     */
     private fun pruneTo(
         limit: Long,
         preserve: Set<File>,
@@ -229,12 +234,11 @@ internal class CachedSentenceAudioSynthesizer(
             if (candidate.length() !in 1..maxFileBytes && !candidate.delete()) return false
         }
         val candidates =
-            owned.filter(File::exists)
+            owned.filter { it.exists() && it !in preserve }
                 .sortedWith(compareBy<File>({ it.lastModified() }, { it.name }))
         var total = candidates.sumOf { file -> file.length().coerceAtLeast(0L) }
         for (candidate in candidates) {
             if (total <= limit) break
-            if (candidate in preserve) continue
             val length = candidate.length().coerceAtLeast(0L)
             if (candidate.delete()) total -= length
         }

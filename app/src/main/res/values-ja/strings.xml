@@ -14,6 +14,7 @@
     <string name="reading_paste_truncated">上限を超えたテキストは切り詰められました。</string>
     <string name="reading_paste_clear">貼り付けたテキストを消去</string>
     <string name="process_text_mine_words">単語をマイニング</string>
+    <string name="shared_file_unsupported">共有されたファイルは開けません。「読書」でファイルを選んでください。</string>
     <string name="reading_source_access_error">アクセスが失われました。選び直してください。</string>
     <string name="reading_source_type_error">対応形式: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ。</string>
     <string name="reading_archive_access_error">アクセスが失われました。選び直してください。</string>
@@ -44,7 +45,7 @@
     <string name="audio_tracks_none">このファイルに音声トラックが見つかりません。</string>
     <string name="audio_tracks_single">このファイルには音声トラックが1つしかありません。</string>
     <string name="audio_tracks_auto_detected">自動検出（現在: トラック %1$d — %2$s）</string>
-    <string name="audio_tracks_auto_none">自動検出（日本語トラックが見つかりません — 最初のトラックを使用します）</string>
+    <string name="audio_tracks_auto_none">自動検出（マイニング言語のトラックが見つかりません — 最初のトラックを使用します）</string>
     <string name="audio_tracks_apply">適用</string>
     <string name="audio_tracks_close">閉じる</string>
     <string name="audio_tracks_track_label">トラック %1$d — %2$s · %3$s</string>
@@ -213,7 +214,7 @@
     <string name="result_not_mined_reason_name_list">名前リストに登録済み — 設定 → 単語フィルター</string>
     <string name="result_not_mined_reason_occurrence">出現回数が最小値未満 — 設定 → 単語フィルター</string>
     <string name="result_not_mined_reason_one_per_sentence">同じ文の別の単語でカード作成済み — 設定 → 例文</string>
-    <string name="result_not_mined_reason_i_plus_one">この単語だけが未知語の文がない — 設定 → 例文</string>
+    <string name="result_not_mined_reason_i_plus_one">未知語が十分に少ない文がない — 設定 → 例文</string>
     <string name="result_not_mined_reason_sentence_length">文が長すぎる — 設定 → 例文</string>
     <string name="result_not_mined_reason_same_card">今回の実行で別表記と同じカードに統合</string>
     <string name="result_not_mined_reason_media_failed">メディアの抽出に失敗</string>
@@ -445,7 +446,7 @@
     <string name="anki_note_type_status_field_map_invalid">同じAnkiフィールドが複数の対応付けに使用されています。</string>
     <string name="anki_note_type_status_first_field">ノートタイプの最初のフィールドには単語か文が入っている必要があります。空の場合、Anki はカードを作成できません。</string>
     <string name="anki_note_type_status_provider_error">AnkiDroidを読み取れませんでした。起動していてアクセスが許可されているか確認してください。</string>
-    <string name="anki_note_type_guidance">必須フィールドが不足しています。日本語マイニング用ノートタイプをインポートし、再確認してください。</string>
+    <string name="anki_note_type_guidance">対応付けたフィールドの一部がこのノートタイプにありません。上で対応付け直すか、別のノートタイプを選択してください。</string>
     <string name="anki_quality_limited_warning">このノートタイプは、例文と定義の両方を保存できません。</string>
     <string name="anki_quality_optional_warning">音声フィールドと画像フィールドが対応付けられていません。</string>
     <string name="anki_setup_working">検証済みのAnkiセットアップを更新中…</string>
@@ -741,8 +742,12 @@
     <string name="settings_sentence_rule_all">未知語をすべてマイニング</string>
     <string name="settings_sentence_rule_dedup">1 文につきカード 1 枚</string>
     <string name="settings_sentence_rule_i_plus_one">i+1 の文のみ（未知語がちょうど 1 つ）</string>
+    <string name="settings_sentence_rule_i_plus_two">i+2 までの文（未知語が最大 2 つ）</string>
+    <string name="settings_sentence_rule_i_plus_three">i+3 までの文（未知語が最大 3 つ）</string>
     <string name="settings_sentence_rule_dedup_help">1 つの例文からマイニングする単語は最大 1 つです。例文がすでに使われている単語は、その単語が現れる別の行に移り、すべての行が使われている場合にだけスキップされます。ホワイトリストに登録された単語は引き続きマイニングされます。</string>
     <string name="settings_sentence_rule_i_plus_one_help">文中の未知語がちょうど 1 つの場合のみマイニングします（i+1）。ホワイトリストに登録された単語は引き続きマイニングされます。</string>
+    <string name="settings_sentence_rule_i_plus_two_help">文中の未知語が最大 2 つの場合のみマイニングします（i+1 または i+2）。そのような文の未知語は、それぞれ個別のカードにできます。ホワイトリストに登録された単語は引き続きマイニングされます。</string>
+    <string name="settings_sentence_rule_i_plus_three_help">文中の未知語が最大 3 つの場合のみマイニングします（i+1～i+3）。そのような文の未知語は、それぞれ個別のカードにできます。ホワイトリストに登録された単語は引き続きマイニングされます。</string>
     <string name="settings_pick_best_sentence">単語ごとに最もわかりやすい例文を選ぶ</string>
     <string name="settings_pick_best_sentence_help">単語が複数の行に現れる場合、カードには最初の行ではなく、未知語が最も少なく適度な長さの行が使われます。単語の選別では引き続きすべての行が表示され、カードの順序も変わりません。</string>
     <string name="settings_pitch_format_help">ローマ字は Yomitan/Lapis の CSS に対応します。日本語は従来のノート向けです。</string>
@@ -906,7 +911,6 @@
     <string name="anki_setup_failed">Ankiのセットアップが完了しませんでした。状態を確認してから再試行してください。</string>
     <string name="anki_setup_schedule_failed">Ankiのセットアップをスケジュールできませんでした</string>
     <string name="notices_title">サードパーティ通知</string>
-    <string name="notices_documents_heading">収録されている通知文書</string>
 
     <!-- Batch 3: Settings and wizard -->
     <string name="b3_settings_category_anki">カードと Anki</string>

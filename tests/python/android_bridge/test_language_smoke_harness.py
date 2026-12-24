@@ -63,7 +63,7 @@ def test_local_codes_push_their_pinned_archives_under_the_catalog_url_names() ->
         "ru_core_news_sm-3.8.0-py3-none-any.whl",
         "pymorphy3_dicts_ru-2.4.417150.4580142-py2.py3-none-any.whl",
     ]
-    assert harness.archive_names("ko") == ["kiwipiepy_model-0.23.0.tar.gz"]
+    assert harness.archive_names("ko") == ["kiwipiepy_model-0.26.0.tar.gz"]
 
 
 def _smoke_fields(token: list[str] | dict[str, object]) -> list[object]:

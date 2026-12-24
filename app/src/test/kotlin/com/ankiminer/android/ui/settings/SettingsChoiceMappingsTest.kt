@@ -77,33 +77,69 @@ class SettingsChoiceMappingsTest {
     // Sentence Rule (desktop _SENTENCE_RULE_VALUES and set_sentence_rule).
 
     @Test
-    fun `each sentence rule is one pair of dedup and i+1`() {
-        assertEquals(false to false, SentenceRule.ALL.let { it.deduplicate to it.iPlusOne })
-        assertEquals(true to false, SentenceRule.ONE_PER_SENTENCE.let { it.deduplicate to it.iPlusOne })
-        assertEquals(false to true, SentenceRule.I_PLUS_ONE.let { it.deduplicate to it.iPlusOne })
-        assertEquals(SentenceRule.ALL, SentenceRule.of(deduplicate = false, iPlusOne = false))
-        assertEquals(SentenceRule.ONE_PER_SENTENCE, SentenceRule.of(deduplicate = true, iPlusOne = false))
-        assertEquals(SentenceRule.I_PLUS_ONE, SentenceRule.of(deduplicate = false, iPlusOne = true))
+    fun `each sentence rule is desktop's triple of dedup, i+N and N`() {
+        assertEquals(
+            listOf(
+                Triple(false, false, 1),
+                Triple(true, false, 1),
+                Triple(false, true, 1),
+                Triple(false, true, 2),
+                Triple(false, true, 3),
+            ),
+            SentenceRule.entries.map { Triple(it.deduplicate, it.iPlusOne, it.maxUnknown) },
+        )
+        SentenceRule.entries.forEach { rule ->
+            assertEquals(rule, SentenceRule.of(rule.deduplicate, rule.iPlusOne, rule.maxUnknown))
+        }
     }
 
     @Test
-    fun `a stored dedup and i+1 pair shows i+1 and is not rewritten`() {
-        // i+1 already overrides dedup in the engine, so (T, T) mines the same as (F, T).
-        val both = draft(AppSettings(deduplicateSentences = true, useIPlusOneFilter = true))
+    fun `each picked sentence rule is stored and shown again`() {
+        SentenceRule.entries.forEach { from ->
+            SentenceRule.entries.forEach { to ->
+                val saved = draft().withSentenceRule(from).withSentenceRule(to).toSettings(AppSettings())
 
-        assertEquals(SentenceRule.I_PLUS_ONE, SentenceRule.of(deduplicate = true, iPlusOne = true))
-        assertEquals(SentenceRule.I_PLUS_ONE, both.sentenceRule)
-        // Picking the rule already shown is no edit: the old pair stays, nothing migrates.
-        assertEquals(both, both.withSentenceRule(SentenceRule.I_PLUS_ONE))
-        val moved = both.withSentenceRule(SentenceRule.ONE_PER_SENTENCE)
-        assertEquals(true, moved.deduplicate)
-        assertEquals(false, moved.iPlusOne)
+                assertEquals(to, draft(saved).sentenceRule)
+                assertEquals(to.maxUnknown.takeIf { it > 1 }, saved.sentenceRuleMaxUnknown)
+            }
+        }
+    }
+
+    @Test
+    fun `a stored dedup and i+N pair shows i+N and is not rewritten`() {
+        // i+N already overrides dedup in the engine, so (T, T, N) mines the same as (F, T, N).
+        mapOf(
+            null to SentenceRule.I_PLUS_ONE,
+            2 to SentenceRule.I_PLUS_TWO,
+            3 to SentenceRule.I_PLUS_THREE,
+        ).forEach { (maxUnknown, rule) ->
+            val both =
+                draft(
+                    AppSettings(
+                        deduplicateSentences = true,
+                        useIPlusOneFilter = true,
+                        sentenceRuleMaxUnknown = maxUnknown,
+                    ),
+                )
+
+            assertEquals(rule, both.sentenceRule)
+            // Picking the rule already shown is no edit: the old pair stays, nothing migrates.
+            assertEquals(both, both.withSentenceRule(rule))
+            val moved = both.withSentenceRule(SentenceRule.ONE_PER_SENTENCE)
+            assertEquals(true, moved.deduplicate)
+            assertEquals(false, moved.iPlusOne)
+            assertEquals(null, moved.sentenceRuleMaxUnknown)
+        }
     }
 
     @Test
     fun `an unset sentence rule reads the engine defaults`() {
         val expected =
-            SentenceRule.of(EngineDefaults.DEDUPLICATE_SENTENCES, EngineDefaults.USE_I_PLUS_ONE_FILTER)
+            SentenceRule.of(
+                EngineDefaults.DEDUPLICATE_SENTENCES,
+                EngineDefaults.USE_I_PLUS_ONE_FILTER,
+                EngineDefaults.SENTENCE_RULE_MAX_UNKNOWN,
+            )
 
         assertEquals(expected, draft().sentenceRule)
     }

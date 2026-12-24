@@ -247,6 +247,7 @@ internal data class SettingsDraft(
     val boldTarget: Boolean?,
     val deduplicate: Boolean?,
     val iPlusOne: Boolean?,
+    val sentenceRuleMaxUnknown: Int?,
     val frequencyKeepUnranked: Boolean?,
     val knownWordsMatchKanaVariants: Boolean?,
     val strictCardOrder: Boolean?,
@@ -444,6 +445,7 @@ internal data class SettingsDraft(
             boldTargetInSentence = boldTarget,
             deduplicateSentences = deduplicate,
             useIPlusOneFilter = iPlusOne,
+            sentenceRuleMaxUnknown = sentenceRuleMaxUnknown,
             frequencyKeepUnranked = frequencyKeepUnranked,
             knownWordsMatchKanaVariants = knownWordsMatchKanaVariants,
             strictCardOrder = strictCardOrder,
@@ -701,6 +703,7 @@ internal data class SettingsDraft(
                 boldTarget = settings.boldTargetInSentence,
                 deduplicate = settings.deduplicateSentences,
                 iPlusOne = settings.useIPlusOneFilter,
+                sentenceRuleMaxUnknown = settings.sentenceRuleMaxUnknown,
                 frequencyKeepUnranked = settings.frequencyKeepUnranked,
                 knownWordsMatchKanaVariants = settings.knownWordsMatchKanaVariants,
                 strictCardOrder = settings.strictCardOrder,
@@ -818,6 +821,12 @@ private fun SettingsDraft.rebaseChangesSince(
         boldTarget = changedValue(baseline.boldTarget, boldTarget, persisted.boldTarget),
         deduplicate = changedValue(baseline.deduplicate, deduplicate, persisted.deduplicate),
         iPlusOne = changedValue(baseline.iPlusOne, iPlusOne, persisted.iPlusOne),
+        sentenceRuleMaxUnknown =
+            changedValue(
+                baseline.sentenceRuleMaxUnknown,
+                sentenceRuleMaxUnknown,
+                persisted.sentenceRuleMaxUnknown,
+            ),
         frequencyKeepUnranked =
             changedValue(
                 baseline.frequencyKeepUnranked,
@@ -1288,6 +1297,8 @@ internal class SettingsViewModel(
     private val dictionaryUpdateActions: DictionaryUpdateActions? = null,
     /** [MediaWorkers.device] from the factory; the cap stands in for tests. */
     private val mediaWorkersDefault: Int = MediaWorkers.CAP,
+    /** Re-verifies the saved note type and Anki target, which a loaded backup can replace. */
+    private val refreshExternalReadiness: () -> Unit = {},
 ) : ViewModel() {
     private val settings: StateFlow<AppSettings?> =
         repository.settings
@@ -1722,6 +1733,9 @@ internal class SettingsViewModel(
                         rejected = applied.rejectedKeys.size,
                         unknownLanguage = applied.unknownLanguage,
                     )
+                // The refresh onResume ran as the picker closed read the settings from before
+                // this load, and a load in the same language triggers no other one.
+                refreshExternalReadiness()
             }
         }
     }
@@ -1877,6 +1891,7 @@ internal class SettingsViewModel(
         private val runtimeWorkState: StateFlow<RuntimeWorkCoordinator.Kind?> = MutableStateFlow(null),
         private val dictionaryUpdateActions: DictionaryUpdateActions? = null,
         private val mediaWorkersDefault: Int,
+        private val refreshExternalReadiness: () -> Unit = {},
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -1891,6 +1906,7 @@ internal class SettingsViewModel(
                 runtimeWorkState = runtimeWorkState,
                 dictionaryUpdateActions = dictionaryUpdateActions,
                 mediaWorkersDefault = mediaWorkersDefault,
+                refreshExternalReadiness = refreshExternalReadiness,
             ) as T
         }
     }

@@ -1,11 +1,19 @@
 package com.ankiminer.android.ui.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
 import com.ankiminer.android.anki.provider.AnkiProviderReadiness
@@ -21,6 +29,7 @@ import com.ankiminer.android.data.resources.ResourceStartupReadiness
 import com.ankiminer.android.engine.PythonRuntimeReadiness
 import com.ankiminer.android.mining.AnkiMiningTargetReadiness
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
+import com.ankiminer.android.uiaudit.permissionBlockedAuditState
 import com.ankiminer.android.vm.SetupUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -134,5 +143,48 @@ class MiningReadinessNoticeTest {
         composeRule.onNodeWithText("Finish setup (2 left)").assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.readiness_continue_setup)).performClick()
         composeRule.runOnIdle { assertEquals(1, continued) }
+    }
+
+    @Test
+    fun largeTextInAShortWindowScrollsToEveryAction() {
+        var opened = 0
+        var continued = 0
+        composeRule.setContent {
+            val base = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(base, 2f)) {
+                AnkiMinerTheme {
+                    Box(Modifier.requiredSize(320.dp, 280.dp)) {
+                        MiningReadinessNotice(
+                            state = permissionBlockedAuditState(),
+                            message = context.getString(R.string.readiness_anki_required),
+                            onRequestPermissions = {},
+                            onInstallUniDic = {},
+                            onInstallAnkiDroid = {},
+                            onOpenAnkiDroid = {},
+                            onCheckAgain = {},
+                            onOpenSettings = {},
+                            onImportDictionary = {},
+                            onOpenAppSettings = { opened += 1 },
+                            onContinueSetup = { continued += 1 },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.allow_in_android_settings))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule
+            .onNodeWithText(context.getString(R.string.readiness_continue_setup))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, opened)
+            assertEquals(1, continued)
+        }
     }
 }

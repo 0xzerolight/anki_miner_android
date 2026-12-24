@@ -30,7 +30,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ankiminer.android.R
 import com.ankiminer.android.anki.provider.AnkiFieldKeys
@@ -150,8 +150,6 @@ internal fun AnkiTargetCard(
                             ?.fieldNames
                             ?: emptyList()
                     val noneLabel = stringResource(R.string.anki_field_none)
-                    val expandedLabel = stringResource(R.string.disclosure_expanded)
-                    val collapsedLabel = stringResource(R.string.disclosure_collapsed)
                     // The language's own card fields (Hebrew transliteration, ...) are rows too.
                     val fieldKeys = state.fieldKeys
                     val mappedCount = fieldKeys.count { !state.fieldMap[it].isNullOrEmpty() }
@@ -165,27 +163,21 @@ internal fun AnkiTargetCard(
                     var ownExpanded by rememberSaveable(state.noteType) { mutableStateOf(false) }
                     val isExpanded = mappingExpanded ?: ownExpanded
                     val showMapping = isExpanded || mappingBlocked
-                    TextButton(
-                        onClick = {
-                            if (mappingExpanded == null) ownExpanded = !isExpanded else onMappingExpandedChange(!isExpanded)
-                        },
-                        enabled = !mappingBlocked,
-                        modifier =
-                            Modifier.semantics {
-                                heading()
-                                stateDescription =
-                                    if (showMapping) expandedLabel else collapsedLabel
-                            },
-                        colors = accentTextButtonColors(),
-                    ) {
-                        Text(
+                    // The rows stay out of its content: the fill action below sits between the two.
+                    SettingsDisclosure(
+                        title =
                             stringResource(
                                 R.string.anki_field_mapping_summary,
                                 mappedCount,
                                 fieldKeys.size,
                             ),
-                        )
-                    }
+                        forceOpen = mappingBlocked,
+                        expanded = isExpanded,
+                        onExpandedChange = {
+                            if (mappingExpanded == null) ownExpanded = it else onMappingExpandedChange(it)
+                        },
+                        content = {},
+                    )
                     // Desktop's "Fill in automatically": a recognised note type (Lapis, Kiku, Senren,
                     // Anki Miner Note) is filled completely, anything else by keyword. Selecting the
                     // SAME note type again does nothing, so this is also the way back for a map made
@@ -474,7 +466,8 @@ internal fun SettingsDropdown(
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
-            label = { Text(label) },
+            // One line, as in SettingTextField: a wrapped floating label prints over the row above.
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && enabled) },
             modifier =
                 Modifier

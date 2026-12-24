@@ -2626,6 +2626,10 @@ class AndroidAnkiAdapter:
         tag cannot (Settings refuses a longer one). Such a tag is cut to fit
         rather than failing the run; a tag the user typed without a token keeps
         the ``note_too_large`` check in ``_validated_note_content``.
+
+        Tags that differ only by an empty token (``anime anime::{series}``) or
+        past the cut render to the same text, and the Kotlin side rejects a
+        repeated tag, so each is sent once.
         """
 
         from anki_miner.services.anki_note_builder import build_note, has_tag_tokens
@@ -2633,7 +2637,7 @@ class AndroidAnkiAdapter:
         built = build_note(payload, self.config, stored_files, **self._note_builder_kwargs)
         typed = {tag for tag in self.config.anki_tags.split() if not has_tag_tokens(tag)}
         fitted = (tag if tag in typed else _fit_tag(tag) for tag in built.note["tags"])
-        built.note["tags"] = [tag for tag in fitted if tag]
+        built.note["tags"] = list(dict.fromkeys(tag for tag in fitted if tag))
         return built
 
     @staticmethod
@@ -3178,16 +3182,19 @@ class AndroidAnkiAdapter:
         from anki_miner.services.anki_note_builder import _strip_for_dedup
 
         key = _strip_for_dedup(first_field)
-        if (
-            not key
-            or len(key) > _MAX_DUPLICATE_KEY_CHARS
-            or len(first_field) > _MAX_DUPLICATE_FIRST_FIELD_CHARS
-            or first_field_bytes > _MAX_RAW_FIRST_FIELD_UTF8_BYTES
-        ):
+        if not key:
             _protocol_error(
                 "invalid_note",
                 "The verified Anki first field has an invalid duplicate identity",
             )
+        # A size limit, not an invalid note: a sentence-first note type can carry
+        # a paragraph here, and that must cost only its own card (AU-028).
+        if (
+            len(key) > _MAX_DUPLICATE_KEY_CHARS
+            or len(first_field) > _MAX_DUPLICATE_FIRST_FIELD_CHARS
+            or first_field_bytes > _MAX_RAW_FIRST_FIELD_UTF8_BYTES
+        ):
+            _protocol_error("note_too_large", "The verified Anki first field is too large")
         return key, first_field
 
     def _prepare_note(

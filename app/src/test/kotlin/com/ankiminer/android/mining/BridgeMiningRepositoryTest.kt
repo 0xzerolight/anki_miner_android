@@ -601,6 +601,33 @@ class BridgeMiningRepositoryTest {
     }
 
     @Test
+    fun `an earlier page over the selection limit ends with Python's reason`() {
+        val harness = harness(pagedCuration = true, firstPageOverLimit = true)
+
+        runBlocking { harness.repository.startVideo(INPUT) }
+        val first =
+            awaitState(harness.repository) {
+                (it as? MiningRunState.Curating)?.request?.page?.pageIndex == 0L
+            } as MiningRunState.Curating
+        runBlocking {
+            harness.repository.confirmCuration(
+                first.request.runId,
+                first.request.requestId,
+                FIRST_SELECTION,
+                pageIndex = 0,
+            )
+        }
+        // The acknowledgement is judged before the terminal arrives.
+        assertTrue(harness.controlTaskCompleted.await(2, TimeUnit.SECONDS))
+        harness.bridge.allowTerminal.countDown()
+
+        val failed = awaitState(harness.repository, MiningRunState::isTerminal) as MiningRunState.Failed
+        assertEquals("The create call contains too many source cards", failed.failure.message)
+        assertEquals("create_call_too_large", failed.failure.diagnostic)
+        assertEquals(0, harness.bridge.cancellationAttempts.get())
+    }
+
+    @Test
     fun `intermediate curation page does not start foreground ownership`() {
         val harness = harness(pagedCuration = true)
 
@@ -1990,6 +2017,7 @@ class BridgeMiningRepositoryTest {
         releases: MutableList<String> = Collections.synchronizedList(mutableListOf()),
         blockRegistration: Boolean = false,
         pagedCuration: Boolean = false,
+        firstPageOverLimit: Boolean = false,
         presenterWarning: String? = null,
         progressError: String? = null,
         terminalErrorCount: Int = 0,
@@ -2029,6 +2057,7 @@ class BridgeMiningRepositoryTest {
                 mismatchedTerminal = mismatchedTerminal,
                 blockRegistration = blockRegistration,
                 pagedCuration = pagedCuration,
+                firstPageOverLimit = firstPageOverLimit,
                 presenterWarning = presenterWarning,
                 progressError = progressError,
                 terminalErrorCount = terminalErrorCount,
@@ -2543,6 +2572,7 @@ class BridgeMiningRepositoryTest {
         private val mismatchedTerminal: Boolean,
         blockRegistration: Boolean = false,
         private val pagedCuration: Boolean = false,
+        private val firstPageOverLimit: Boolean = false,
         private val presenterWarning: String? = null,
         private val progressError: String? = null,
         private val terminalErrorCount: Int = 0,
@@ -2604,7 +2634,10 @@ class BridgeMiningRepositoryTest {
                 }
                 is BridgeMessage.CurationPageResponse -> {
                     selection = request.selection
-                    if (request.pageIndex == 0L) {
+                    if (firstPageOverLimit) {
+                        curationSubmitted.countDown()
+                        CURATION_PAGE_1_ENDED
+                    } else if (request.pageIndex == 0L) {
                         requireNotNull(runCallbacks).onCurationNeeded(CURATION_PAGE_2_REQUEST)
                         intermediateCurationSubmitted.countDown()
                         CURATION_PAGE_1_ACCEPTED
@@ -2673,7 +2706,7 @@ class BridgeMiningRepositoryTest {
                 } else {
                     terminal
                 }
-            if (terminalErrorCount > 0 || raisedFailure) {
+            if (terminalErrorCount > 0 || raisedFailure || firstPageOverLimit) {
                 callbacks.onError(callbackTerminal)
             } else {
                 callbacks.onComplete(callbackTerminal)
@@ -2685,6 +2718,7 @@ class BridgeMiningRepositoryTest {
         }
 
         private fun terminalPayload(): String {
+            if (firstPageOverLimit) return OVER_LIMIT_TERMINAL
             if (raisedFailure) {
                 return RAISED_FAILURE_TERMINAL
                     .replace("\"code\":\"engine_error\"", "\"code\":\"$raisedFailureCode\"")
@@ -2810,6 +2844,9 @@ class BridgeMiningRepositoryTest {
             """{"schemaVersion":1,"type":"curation.accepted","payload":{"runId":"$RUN_ID","requestId":"$REQUEST_ID"}}"""
         val CURATION_PAGE_1_ACCEPTED =
             """{"schemaVersion":1,"type":"curation.page.accepted","payload":{"runId":"$RUN_ID","requestId":"$REQUEST_ID","pageIndex":0,"finalPage":false}}"""
+        /** Python ended curation at page 0: jobs.py answers finalPage when its gate has failed. */
+        val CURATION_PAGE_1_ENDED =
+            """{"schemaVersion":1,"type":"curation.page.accepted","payload":{"runId":"$RUN_ID","requestId":"$REQUEST_ID","pageIndex":0,"finalPage":true}}"""
         val CURATION_PAGE_2_ACCEPTED =
             """{"schemaVersion":1,"type":"curation.page.accepted","payload":{"runId":"$RUN_ID","requestId":"$REQUEST_ID","pageIndex":1,"finalPage":true}}"""
         val JOB_CANCELLED =
@@ -2820,6 +2857,8 @@ class BridgeMiningRepositoryTest {
             """{"schemaVersion":1,"type":"mining.terminal","payload":{"runId":"$RUN_ID","outcome":"success","result":{"totalWordsFound":1,"newWordsFound":0,"cardsCreated":0,"errors":[],"elapsedTime":1.0,"comprehensionPercentage":100.0,"cardIds":[],"videoFile":"episode.mkv","subtitleFile":"episode.srt","minedForms":[],"minedFormsLanguage":"ja","ankiWriteState":"no_note_write","failureIsTransient":false,"notMined":[{"reason":"known","forms":["犬"]}]},"error":null}}"""
         val CANCELLED_TERMINAL =
             """{"schemaVersion":1,"type":"mining.terminal","payload":{"runId":"$RUN_ID","outcome":"cancelled","result":null,"error":{"code":"cancelled","message":"Mining was cancelled"}}}"""
+        val OVER_LIMIT_TERMINAL =
+            """{"schemaVersion":1,"type":"mining.terminal","payload":{"runId":"$RUN_ID","outcome":"failed","result":null,"error":{"code":"create_call_too_large","message":"The create call contains too many source cards"}}}"""
         const val TERMINAL_FAULT_ID = "f0123abcd"
         /** What `language.profiles` answers on the runtime lane for ja and he, verbatim. */
         val LANGUAGE_PROFILES_RESULT =

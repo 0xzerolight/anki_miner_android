@@ -21,6 +21,7 @@
     <string name="reading_paste_truncated">Text was truncated at the maximum length.</string>
     <string name="reading_paste_clear">Clear pasted text</string>
     <string name="process_text_mine_words">Mine words</string>
+    <string name="shared_file_unsupported">Anki Miner can\'t open shared files. Choose the file in Reading.</string>
     <string name="reading_source_access_error">Access lost. Choose again.</string>
     <string name="reading_source_type_error">Supported: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Access lost. Choose again.</string>
@@ -51,7 +52,7 @@
     <string name="audio_tracks_none">No audio tracks found in this file.</string>
     <string name="audio_tracks_single">This file has only one audio track.</string>
     <string name="audio_tracks_auto_detected">Auto-detect (currently: Track %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Auto-detect (no Japanese track found — will use the first track)</string>
+    <string name="audio_tracks_auto_none">Auto-detect (no track in the mining language — will use the first track)</string>
     <string name="audio_tracks_apply">Apply</string>
     <string name="audio_tracks_close">Close</string>
     <string name="audio_tracks_track_label">Track %1$d — %2$s · %3$s</string>
@@ -225,7 +226,7 @@
     <string name="result_not_mined_reason_name_list">On a name list — Settings → Word filters</string>
     <string name="result_not_mined_reason_occurrence">Appears fewer times than your minimum — Settings → Word filters</string>
     <string name="result_not_mined_reason_one_per_sentence">Another word from its sentence got the card — Settings → Sentences</string>
-    <string name="result_not_mined_reason_i_plus_one">No sentence where it is the only unknown word — Settings → Sentences</string>
+    <string name="result_not_mined_reason_i_plus_one">No sentence with few enough unknown words — Settings → Sentences</string>
     <string name="result_not_mined_reason_sentence_length">Sentence too long — Settings → Sentences</string>
     <string name="result_not_mined_reason_same_card">Same card as another spelling in this run</string>
     <string name="result_not_mined_reason_media_failed">Media could not be extracted</string>
@@ -458,7 +459,7 @@
     <string name="anki_note_type_status_field_map_invalid">One Anki field is used by more than one mapping.</string>
     <string name="anki_note_type_status_first_field">The note type\'s first field must hold the word or the sentence: Anki refuses cards with it empty.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid could not be read. Check it is open and access is granted.</string>
-    <string name="anki_note_type_guidance">Missing required fields. Import a Japanese mining note type, then re-check.</string>
+    <string name="anki_note_type_guidance">Some mapped fields are not in this note type. Remap them above, or choose another note type.</string>
     <string name="anki_quality_limited_warning">This note type cannot hold both sentence context and a definition.</string>
     <string name="anki_quality_optional_warning">Audio and image fields are not mapped.</string>
     <string name="anki_setup_working">Updating verified Anki setup…</string>
@@ -754,8 +755,12 @@
     <string name="settings_sentence_rule_all">Mine every unknown word</string>
     <string name="settings_sentence_rule_dedup">One card per sentence</string>
     <string name="settings_sentence_rule_i_plus_one">Only i+1 sentences (exactly one unknown word)</string>
+    <string name="settings_sentence_rule_i_plus_two">Up to i+2 sentences (at most two unknown words)</string>
+    <string name="settings_sentence_rule_i_plus_three">Up to i+3 sentences (at most three unknown words)</string>
     <string name="settings_sentence_rule_dedup_help">Mines at most one word per example sentence. A word whose sentence is already taken moves to another line it appears on, and is skipped only when every one of its lines is taken. Whitelisted words are still mined.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Only mines words in a sentence with exactly one unknown word (i+1). Whitelisted words are still mined.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Only mines words in a sentence with at most two unknown words (i+1 or i+2). Each unknown word of such a sentence can get its own card. Whitelisted words are still mined.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Only mines words in a sentence with at most three unknown words (i+1 to i+3). Each unknown word of such a sentence can get its own card. Whitelisted words are still mined.</string>
     <string name="settings_pick_best_sentence">Pick the clearest sentence for each word</string>
     <string name="settings_pick_best_sentence_help">When a word appears on several lines, its card uses the line with the fewest unknown words and a comfortable length instead of the first one. Curation still lists every line, and card order does not change.</string>
     <string name="settings_pitch_format_help">Romaji matches Yomitan and Lapis CSS; Japanese suits older notes.</string>
@@ -919,7 +924,6 @@
     <string name="anki_setup_failed">Anki setup did not complete. Review the status and try again.</string>
     <string name="anki_setup_schedule_failed">Anki setup could not be scheduled</string>
     <string name="notices_title">Third-party notices</string>
-    <string name="notices_documents_heading">Bundled notice documents</string>
 
     <!-- Batch 3: Settings and wizard -->
     <string name="b3_settings_category_anki">Cards &amp; Anki</string>

@@ -20,6 +20,7 @@ import logging
 import re
 import threading
 from collections.abc import Mapping
+from pathlib import Path
 
 from .languages import JAPANESE, config_language, get_profile
 from .protocol import BridgeProtocolError, encode_message
@@ -44,19 +45,27 @@ _MINER_MARKUP_TOKENS = ("yomitan-glossary", "data-count")
 
 _lock = threading.Lock()
 _run_configs: dict[str, object] = {}
+_run_video_paths: dict[str, Path] = {}
 _run_css_entries: dict[str, list[tuple[str, str, str]]] = {}
 
 
-def register_run_dictionaries(run_id: str, config: object) -> None:
-    """Publish a run's config so its curation can look words up."""
+def register_run_dictionaries(run_id: str, config: object, *, video_path: Path | None = None) -> None:
+    """Publish a run's config so its curation can look words up.
+
+    ``video_path`` is a video or audio run's media file, whose opening/ending
+    chapters ``subtitle.cues`` leaves out as the run does. A reading run has none.
+    """
     with _lock:
         _run_configs[run_id] = config
+        if video_path is not None:
+            _run_video_paths[run_id] = video_path
 
 
 def clear_run_dictionaries(run_id: str) -> None:
     """Drop a run's snapshot. Safe for a run that never registered."""
     with _lock:
         _run_configs.pop(run_id, None)
+        _run_video_paths.pop(run_id, None)
         _run_css_entries.pop(run_id, None)
 
 
@@ -64,6 +73,12 @@ def get_run_config(run_id: str) -> object | None:
     """Return a live run's registered config, or None. Shared with subtitle.cues."""
     with _lock:
         return _run_configs.get(run_id)
+
+
+def get_run_video_path(run_id: str) -> Path | None:
+    """Return a live run's registered media file, or None. Read by subtitle.cues."""
+    with _lock:
+        return _run_video_paths.get(run_id)
 
 
 def _fail(code: str, message: str) -> BridgeProtocolError:

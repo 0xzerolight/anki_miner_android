@@ -132,6 +132,52 @@ class JournalBackedNoteMutationServiceTest {
         }
 
     @Test
+    fun `configured tags that render alike are sent once and create the note`() =
+        withHarness { harness ->
+            harness.reads.noteTagsWire = " mined my_show "
+            val original = harness.request()
+            val note = original.notes.single().copy(tags = listOf("mined", "my show", "mined", "my_show"))
+
+            val outcome = harness.service.create(harness.owner, original.copy(notes = listOf(note)))
+
+            assertEquals(listOf(CreatedNote(CLIENT_NOTE_ID, NOTE_ID)), outcome.result.results)
+            assertNull(outcome.result.error)
+            assertEquals("mined my_show", harness.provider.insertedNote?.providerTagsWire)
+        }
+
+    @Test
+    fun `field text Anki rewrites on save is sent in its stored form and verifies`() =
+        withHarness { harness ->
+            val stored = "\u03a9 caf\u00e9\n\tend"
+            harness.reads.noteJoinedFields = "猫\u001f$stored"
+            val original = harness.request()
+            val note =
+                original.notes.single().copy(
+                    fields = mapOf("Expression" to "猫", "Meaning" to "\u2126 cafe\u0301\r\n\t\u007fend"),
+                )
+
+            val outcome = harness.service.create(harness.owner, original.copy(notes = listOf(note)))
+
+            assertEquals(listOf(CreatedNote(CLIENT_NOTE_ID, NOTE_ID)), outcome.result.results)
+            assertNull(outcome.result.error)
+            assertEquals("猫\u001f$stored", harness.provider.insertedNote?.joinedFields)
+        }
+
+    @Test
+    fun `a field separator inside a field is refused rather than stripped`() =
+        withHarness { harness ->
+            val original = harness.request()
+            val note =
+                original.notes.single().copy(fields = mapOf("Expression" to "猫", "Meaning" to "c\u001fat"))
+
+            assertThrows(IllegalStateException::class.java) {
+                harness.service.create(harness.owner, original.copy(notes = listOf(note)))
+            }
+
+            assertEquals(0, harness.provider.insertCalls)
+        }
+
+    @Test
     fun `initial normalized duplicate is durable and never inserts`() =
         withHarness(initialMatchingNoteIds = setOf(91L)) { harness ->
             val outcome = harness.service.create(harness.owner, harness.request())
@@ -652,6 +698,7 @@ class JournalBackedNoteMutationServiceTest {
         var noteReceipt: String? =
             "${NoteInsertReceiptValidator.NOTE_COLLECTION_URI}/$NOTE_ID"
         var insertCalls = 0
+        var insertedNote: AnkiProviderMutationCommand.InsertNote? = null
         var routeCalls = 0
         var preflightBlock: () -> Unit = {}
         var insertBlock: () -> Unit = {}
@@ -661,6 +708,7 @@ class JournalBackedNoteMutationServiceTest {
 
         override fun insert(command: AnkiProviderMutationCommand.InsertNote): String? {
             insertCalls += 1
+            insertedNote = command
             insertBlock()
             return noteReceipt
         }

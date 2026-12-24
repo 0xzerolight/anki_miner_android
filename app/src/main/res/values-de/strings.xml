@@ -14,6 +14,7 @@
     <string name="reading_paste_truncated">Text wurde auf die maximale Länge gekürzt.</string>
     <string name="reading_paste_clear">Eingefügten Text löschen</string>
     <string name="process_text_mine_words">Wörter sammeln</string>
+    <string name="shared_file_unsupported">Anki Miner kann geteilte Dateien nicht öffnen. Datei unter „Lesen“ auswählen.</string>
     <string name="reading_source_access_error">Zugriff verloren. Erneut auswählen.</string>
     <string name="reading_source_type_error">Unterstützt: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Zugriff verloren. Erneut auswählen.</string>
@@ -44,7 +45,7 @@
     <string name="audio_tracks_none">In dieser Datei wurden keine Audiospuren gefunden.</string>
     <string name="audio_tracks_single">Diese Datei hat nur eine Audiospur.</string>
     <string name="audio_tracks_auto_detected">Automatisch erkennen (aktuell: Spur %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Automatisch erkennen (keine japanische Spur gefunden — die erste Spur wird verwendet)</string>
+    <string name="audio_tracks_auto_none">Automatisch erkennen (keine Spur in der Mining-Sprache — die erste Spur wird verwendet)</string>
     <string name="audio_tracks_apply">Anwenden</string>
     <string name="audio_tracks_close">Schließen</string>
     <string name="audio_tracks_track_label">Spur %1$d — %2$s · %3$s</string>
@@ -218,7 +219,7 @@
     <string name="result_not_mined_reason_name_list">Auf einer Namensliste — Einstellungen → Wortfilter</string>
     <string name="result_not_mined_reason_occurrence">Kommt seltener vor als Ihr Minimum — Einstellungen → Wortfilter</string>
     <string name="result_not_mined_reason_one_per_sentence">Ein anderes Wort aus demselben Satz hat die Karte erhalten — Einstellungen → Sätze</string>
-    <string name="result_not_mined_reason_i_plus_one">Kein Satz, in dem es das einzige unbekannte Wort ist — Einstellungen → Sätze</string>
+    <string name="result_not_mined_reason_i_plus_one">Kein Satz mit ausreichend wenigen unbekannten Wörtern — Einstellungen → Sätze</string>
     <string name="result_not_mined_reason_sentence_length">Satz zu lang — Einstellungen → Sätze</string>
     <string name="result_not_mined_reason_same_card">Dieselbe Karte wie eine andere Schreibweise in diesem Lauf</string>
     <string name="result_not_mined_reason_media_failed">Medien konnten nicht extrahiert werden</string>
@@ -449,7 +450,7 @@
     <string name="anki_note_type_status_field_map_invalid">Ein Anki-Feld ist mehr als einer Zuordnung zugewiesen.</string>
     <string name="anki_note_type_status_first_field">Das erste Feld des Notiztyps muss das Wort oder den Satz enthalten: Anki lehnt Karten ab, bei denen es leer ist.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid konnte nicht gelesen werden. Prüfen Sie, ob es geöffnet ist und Zugriff gewährt wurde.</string>
-    <string name="anki_note_type_guidance">Erforderliche Felder fehlen. Importieren Sie einen japanischen Mining-Notiztyp und prüfen Sie erneut.</string>
+    <string name="anki_note_type_guidance">Einige zugeordnete Felder sind in diesem Notiztyp nicht vorhanden. Ordnen Sie sie oben neu zu oder wählen Sie einen anderen Notiztyp.</string>
     <string name="anki_quality_limited_warning">Dieser Notiztyp kann nicht gleichzeitig Satzkontext und eine Definition aufnehmen.</string>
     <string name="anki_quality_optional_warning">Audio- und Bildfelder sind nicht zugeordnet.</string>
     <string name="anki_setup_working">Überprüfte Anki-Einrichtung wird aktualisiert…</string>
@@ -744,8 +745,12 @@
     <string name="settings_sentence_rule_all">Jedes unbekannte Wort sammeln</string>
     <string name="settings_sentence_rule_dedup">Eine Karte pro Satz</string>
     <string name="settings_sentence_rule_i_plus_one">Nur i+1-Sätze (genau ein unbekanntes Wort)</string>
+    <string name="settings_sentence_rule_i_plus_two">Sätze bis i+2 (höchstens zwei unbekannte Wörter)</string>
+    <string name="settings_sentence_rule_i_plus_three">Sätze bis i+3 (höchstens drei unbekannte Wörter)</string>
     <string name="settings_sentence_rule_dedup_help">Sammelt höchstens ein Wort pro Beispielsatz. Ein Wort, dessen Satz bereits vergeben ist, weicht auf eine andere Zeile aus, in der es vorkommt, und wird nur übersprungen, wenn alle seine Zeilen vergeben sind. Wörter auf der Whitelist werden weiterhin gesammelt.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Sammelt nur Wörter in Sätzen mit genau einem unbekannten Wort (i+1). Wörter auf der Whitelist werden weiterhin gesammelt.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Sammelt nur Wörter in Sätzen mit höchstens zwei unbekannten Wörtern (i+1 oder i+2). Jedes unbekannte Wort eines solchen Satzes kann eine eigene Karte erhalten. Wörter auf der Whitelist werden weiterhin gesammelt.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Sammelt nur Wörter in Sätzen mit höchstens drei unbekannten Wörtern (i+1 bis i+3). Jedes unbekannte Wort eines solchen Satzes kann eine eigene Karte erhalten. Wörter auf der Whitelist werden weiterhin gesammelt.</string>
     <string name="settings_pick_best_sentence">Für jedes Wort den klarsten Satz wählen</string>
     <string name="settings_pick_best_sentence_help">Kommt ein Wort in mehreren Zeilen vor, verwendet seine Karte statt der ersten die Zeile mit den wenigsten unbekannten Wörtern und einer angenehmen Länge. Die Wortkuratierung listet weiterhin jede Zeile auf, und die Kartenreihenfolge ändert sich nicht.</string>
     <string name="settings_pitch_format_help">Romaji passt zu Yomitan/Lapis-CSS; Japanisch für ältere Notizen.</string>
@@ -909,7 +914,6 @@
     <string name="anki_setup_failed">Die Anki-Einrichtung wurde nicht abgeschlossen. Prüfen Sie den Status und versuchen Sie es erneut.</string>
     <string name="anki_setup_schedule_failed">Die Anki-Einrichtung konnte nicht geplant werden</string>
     <string name="notices_title">Drittanbieterhinweise</string>
-    <string name="notices_documents_heading">Mitgelieferte Hinweis-Dokumente</string>
     <string name="b3_settings_category_anki">Karten &amp; Anki</string>
     <string name="b3_settings_category_media">Medien</string>
     <string name="b3_settings_category_resources">Ressourcen</string>

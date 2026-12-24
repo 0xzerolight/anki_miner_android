@@ -155,6 +155,11 @@ data class AppSettings(
      */
     val deduplicateSentences: Boolean? = false,
     val useIPlusOneFilter: Boolean? = null,
+    /**
+     * The N of the sentence rule's i+N, 1 to 3: the most unknown words a mined sentence may hold.
+     * Null is 1, plain i+1. Read only while [useIPlusOneFilter] is on.
+     */
+    val sentenceRuleMaxUnknown: Int? = null,
     /** Either cap above zero turns the sentence-length filter on; there is no separate toggle. */
     val maxSentenceDurationSeconds: Double? = null,
     val maxSentenceCharacters: Int? = null,
@@ -260,6 +265,7 @@ data class AppSettings(
             boldTargetInSentence = null,
             deduplicateSentences = false,
             useIPlusOneFilter = null,
+            sentenceRuleMaxUnknown = null,
             maxSentenceDurationSeconds = null,
             maxSentenceCharacters = null,
             readingMinimumOccurrence = null,
@@ -468,6 +474,12 @@ object AppSettingsValidator {
             // a corrupt store could carry, so it holds whether or not the feature is on.
             positive("Animated screenshot frame rate", it.animatedScreenshotFps)
             positive("Animated screenshot height", it.animatedScreenshotHeight)
+            it.sentenceRuleMaxUnknown?.let { maxUnknown ->
+                if (maxUnknown !in 1..3) {
+                    // The combo writes only these three, so this guards a backup or a corrupt store.
+                    throw InvalidAppSettingException("Sentence rule unknown words must be between 1 and 3")
+                }
+            }
             nonNegative("Maximum sentence duration", it.maxSentenceDurationSeconds)
             nonNegative("Maximum sentence characters", it.maxSentenceCharacters)
             positive("Reading minimum occurrence", it.readingMinimumOccurrence)
@@ -885,6 +897,7 @@ internal object EngineSettingsSnapshotMapper {
         settings.boldTargetInSentence?.let { values["bold_target_in_sentence"] = bool(it) }
         settings.deduplicateSentences?.let { values["deduplicate_sentences"] = bool(it) }
         settings.useIPlusOneFilter?.let { values["use_i_plus_one_filter"] = bool(it) }
+        settings.sentenceRuleMaxUnknown?.let { values["sentence_rule_max_unknown"] = integer(it) }
         settings.maxSentenceDurationSeconds?.let {
             values["max_sentence_duration_seconds"] = decimal(it)
         }

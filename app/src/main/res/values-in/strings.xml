@@ -14,6 +14,7 @@
     <string name="reading_paste_truncated">Teks dipotong pada panjang maksimum.</string>
     <string name="reading_paste_clear">Hapus teks yang ditempel</string>
     <string name="process_text_mine_words">Mining kata</string>
+    <string name="shared_file_unsupported">Anki Miner tidak dapat membuka berkas yang dibagikan. Pilih berkas di Bacaan.</string>
     <string name="reading_source_access_error">Akses hilang. Pilih lagi.</string>
     <string name="reading_source_type_error">Didukung: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Akses hilang. Pilih lagi.</string>
@@ -44,7 +45,7 @@
     <string name="audio_tracks_none">Tidak ada trek audio yang ditemukan dalam berkas ini.</string>
     <string name="audio_tracks_single">Berkas ini hanya memiliki satu trek audio.</string>
     <string name="audio_tracks_auto_detected">Deteksi otomatis (saat ini: Trek %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Deteksi otomatis (tidak ada trek Jepang — akan menggunakan trek pertama)</string>
+    <string name="audio_tracks_auto_none">Deteksi otomatis (tidak ada trek dalam bahasa mining — akan menggunakan trek pertama)</string>
     <string name="audio_tracks_apply">Terapkan</string>
     <string name="audio_tracks_close">Tutup</string>
     <string name="audio_tracks_track_label">Trek %1$d — %2$s · %3$s</string>
@@ -213,7 +214,7 @@
     <string name="result_not_mined_reason_name_list">Ada dalam daftar nama — Pengaturan → Filter kata</string>
     <string name="result_not_mined_reason_occurrence">Muncul lebih sedikit dari batas minimum Anda — Pengaturan → Filter kata</string>
     <string name="result_not_mined_reason_one_per_sentence">Kata lain dalam kalimat yang sama mendapatkan kartu — Pengaturan → Kalimat</string>
-    <string name="result_not_mined_reason_i_plus_one">Tidak ada kalimat dengan kata ini sebagai satu-satunya kata yang tidak dikenal — Pengaturan → Kalimat</string>
+    <string name="result_not_mined_reason_i_plus_one">Tidak ada kalimat dengan jumlah kata yang tidak dikenal cukup sedikit — Pengaturan → Kalimat</string>
     <string name="result_not_mined_reason_sentence_length">Kalimat terlalu panjang — Pengaturan → Kalimat</string>
     <string name="result_not_mined_reason_same_card">Kartu yang sama dengan ejaan lain pada proses ini</string>
     <string name="result_not_mined_reason_media_failed">Media tidak dapat diekstrak</string>
@@ -443,7 +444,7 @@
     <string name="anki_note_type_status_field_map_invalid">Satu bidang Anki digunakan oleh lebih dari satu pemetaan.</string>
     <string name="anki_note_type_status_first_field">Bidang pertama tipe catatan harus memuat kata atau kalimat: Anki menolak kartu jika bidang itu kosong.</string>
     <string name="anki_note_type_status_provider_error">AnkiDroid tidak dapat dibaca. Periksa bahwa AnkiDroid terbuka dan akses diberikan.</string>
-    <string name="anki_note_type_guidance">Bidang wajib tidak ada. Impor tipe catatan mining bahasa Jepang, lalu periksa lagi.</string>
+    <string name="anki_note_type_guidance">Beberapa bidang yang dipetakan tidak ada di tipe catatan ini. Petakan ulang di atas, atau pilih tipe catatan lain.</string>
     <string name="anki_quality_limited_warning">Tipe catatan ini tidak dapat menyimpan konteks kalimat dan definisi sekaligus.</string>
     <string name="anki_quality_optional_warning">Bidang audio dan gambar tidak dipetakan.</string>
     <string name="anki_setup_working">Memperbarui penyiapan Anki terverifikasi…</string>
@@ -738,8 +739,12 @@
     <string name="settings_sentence_rule_all">Mining setiap kata yang tidak diketahui</string>
     <string name="settings_sentence_rule_dedup">Satu kartu per kalimat</string>
     <string name="settings_sentence_rule_i_plus_one">Hanya kalimat i+1 (tepat satu kata tidak diketahui)</string>
+    <string name="settings_sentence_rule_i_plus_two">Kalimat hingga i+2 (paling banyak dua kata tidak diketahui)</string>
+    <string name="settings_sentence_rule_i_plus_three">Kalimat hingga i+3 (paling banyak tiga kata tidak diketahui)</string>
     <string name="settings_sentence_rule_dedup_help">Mining paling banyak satu kata per kalimat contoh. Kata yang kalimatnya sudah terpakai pindah ke baris lain tempat kata itu muncul, dan hanya dilewati jika semua barisnya sudah terpakai. Kata pada daftar putih tetap di-mining.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Hanya mining kata dalam kalimat yang memiliki tepat satu kata tidak diketahui (i+1). Kata pada daftar putih tetap di-mining.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Hanya mining kata dalam kalimat yang memiliki paling banyak dua kata tidak diketahui (i+1 atau i+2). Setiap kata tidak diketahui dalam kalimat seperti itu bisa mendapatkan kartunya sendiri. Kata pada daftar putih tetap di-mining.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Hanya mining kata dalam kalimat yang memiliki paling banyak tiga kata tidak diketahui (i+1 hingga i+3). Setiap kata tidak diketahui dalam kalimat seperti itu bisa mendapatkan kartunya sendiri. Kata pada daftar putih tetap di-mining.</string>
     <string name="settings_pick_best_sentence">Pilih kalimat yang paling jelas untuk setiap kata</string>
     <string name="settings_pick_best_sentence_help">Jika suatu kata muncul di beberapa baris, kartunya memakai baris dengan kata tidak diketahui paling sedikit dan panjang yang nyaman, bukan baris pertama. Kurasi Kata tetap mencantumkan setiap baris, dan urutan kartu tidak berubah.</string>
     <string name="settings_pitch_format_help">Romaji cocok dengan CSS Yomitan/Lapis; Jepang untuk catatan lama.</string>
@@ -903,7 +908,6 @@
     <string name="anki_setup_failed">Penyiapan Anki tidak selesai. Tinjau status dan coba lagi.</string>
     <string name="anki_setup_schedule_failed">Penyiapan Anki tidak dapat dijadwalkan</string>
     <string name="notices_title">Pemberitahuan pihak ketiga</string>
-    <string name="notices_documents_heading">Dokumen pemberitahuan yang dibundel</string>
     <string name="b3_settings_category_anki">Kartu &amp; Anki</string>
     <string name="b3_settings_category_media">Media</string>
     <string name="b3_settings_category_resources">Sumber daya</string>

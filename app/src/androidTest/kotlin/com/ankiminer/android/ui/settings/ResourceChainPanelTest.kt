@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,10 +17,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -158,6 +161,33 @@ class ResourceChainPanelTest {
         composeRule.onNodeWithText("12,345 entries", substring = true).assertIsDisplayed()
     }
 
+    /** The warning ends the detail, so cutting the detail to one line cut the warning first. */
+    @Test
+    fun theWarningIsNotCutOffOnANarrowScreen() {
+        setPanel(
+            listOf(
+                resourceRow(
+                    id = "alpha",
+                    title = "Alpha dictionary",
+                    metadata = listOf("jitendex", "212846 entries"),
+                    warning = "Re-import to repair",
+                ),
+                resourceRow("beta", "Beta dictionary"),
+            ),
+            width = 320.dp,
+        )
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText("Re-import to repair", substring = true, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(layouts)
+        val layout = layouts.single()
+        assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
+    }
+
     @Test
     fun emptyPanelShowsItsEmptyMessage() {
         setPanel(emptyList())
@@ -262,6 +292,27 @@ class ResourceChainPanelTest {
         composeRule
             .onNodeWithText(title, useUnmergedTree = true)
             .assertWidthIsAtLeast(100.dp)
+    }
+
+    /** Remove is the only way to delete a source, so the labels beside it wrap instead of taking its slot. */
+    @Test
+    fun removeKeepsItsSizeBesideLongToolbarLabelsOnANarrowScreen() {
+        setPanel(
+            listOf(
+                resourceRow(
+                    id = "alpha",
+                    title = "Alpha dictionary",
+                    quietAction = ResourcePanelAction("Replace\u2026") {},
+                ),
+            ),
+            addMenu = listOf(ResourcePanelAction("Import Yomitan ZIP\u2026") {}),
+            width = 320.dp,
+        )
+
+        selectRow("alpha")
+
+        composeRule.onNodeWithTag(ResourcePanelTestTags.QUIET_ACTION).assertIsDisplayed()
+        composeRule.onNodeWithTag(ResourcePanelTestTags.REMOVE).assertWidthIsAtLeast(40.dp)
     }
 
     /**

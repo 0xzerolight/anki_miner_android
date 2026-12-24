@@ -14,6 +14,7 @@
     <string name="reading_paste_truncated">El texto se truncó al alcanzar la longitud máxima.</string>
     <string name="reading_paste_clear">Borrar texto pegado</string>
     <string name="process_text_mine_words">Minar palabras</string>
+    <string name="shared_file_unsupported">Anki Miner no puede abrir archivos compartidos. Elija el archivo en Lectura.</string>
     <string name="reading_source_access_error">Se perdió el acceso. Elija de nuevo.</string>
     <string name="reading_source_type_error">Compatibles: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Se perdió el acceso. Elija de nuevo.</string>
@@ -44,7 +45,7 @@
     <string name="audio_tracks_none">No se encontraron pistas de audio en este archivo.</string>
     <string name="audio_tracks_single">Este archivo tiene una sola pista de audio.</string>
     <string name="audio_tracks_auto_detected">Detección automática (actualmente: Pista %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Detección automática (no se encontró pista en japonés — se usará la primera pista)</string>
+    <string name="audio_tracks_auto_none">Detección automática (no se encontró pista en el idioma de minería — se usará la primera pista)</string>
     <string name="audio_tracks_apply">Aplicar</string>
     <string name="audio_tracks_close">Cerrar</string>
     <string name="audio_tracks_track_label">Pista %1$d — %2$s · %3$s</string>
@@ -223,7 +224,7 @@
     <string name="result_not_mined_reason_name_list">En una lista de nombres — Ajustes → Filtros de palabras</string>
     <string name="result_not_mined_reason_occurrence">Aparece menos veces que su mínimo — Ajustes → Filtros de palabras</string>
     <string name="result_not_mined_reason_one_per_sentence">Otra palabra de la misma oración obtuvo la tarjeta — Ajustes → Oraciones</string>
-    <string name="result_not_mined_reason_i_plus_one">Ninguna oración en la que sea la única palabra desconocida — Ajustes → Oraciones</string>
+    <string name="result_not_mined_reason_i_plus_one">Ninguna oración con suficientemente pocas palabras desconocidas — Ajustes → Oraciones</string>
     <string name="result_not_mined_reason_sentence_length">Oración demasiado larga — Ajustes → Oraciones</string>
     <string name="result_not_mined_reason_same_card">Misma tarjeta que otra grafía en esta ejecución</string>
     <string name="result_not_mined_reason_media_failed">No se pudieron extraer los medios</string>
@@ -455,7 +456,7 @@
     <string name="anki_note_type_status_field_map_invalid">Un campo de Anki se usa en más de una asignación.</string>
     <string name="anki_note_type_status_first_field">El primer campo del tipo de nota debe contener la palabra o la oración: Anki rechaza las tarjetas que lo tienen vacío.</string>
     <string name="anki_note_type_status_provider_error">No se pudo leer AnkiDroid. Compruebe que está abierto y que el acceso está concedido.</string>
-    <string name="anki_note_type_guidance">Faltan campos obligatorios. Importe un tipo de nota de minería de japonés y vuelva a comprobarlo.</string>
+    <string name="anki_note_type_guidance">Algunos campos asignados no están en este tipo de nota. Vuelva a asignarlos arriba o elija otro tipo de nota.</string>
     <string name="anki_quality_limited_warning">Este tipo de nota no admite a la vez contexto de oración y definición.</string>
     <string name="anki_quality_optional_warning">Los campos de audio e imagen no están asignados.</string>
     <string name="anki_setup_working">Actualizando configuración de Anki verificada…</string>
@@ -750,8 +751,12 @@
     <string name="settings_sentence_rule_all">Minar todas las palabras desconocidas</string>
     <string name="settings_sentence_rule_dedup">Una tarjeta por oración</string>
     <string name="settings_sentence_rule_i_plus_one">Solo oraciones i+1 (exactamente una palabra desconocida)</string>
+    <string name="settings_sentence_rule_i_plus_two">Oraciones hasta i+2 (como máximo dos palabras desconocidas)</string>
+    <string name="settings_sentence_rule_i_plus_three">Oraciones hasta i+3 (como máximo tres palabras desconocidas)</string>
     <string name="settings_sentence_rule_dedup_help">Mina como máximo una palabra por oración de ejemplo. Una palabra cuya oración ya está ocupada pasa a otra línea en la que aparece, y solo se omite cuando todas sus líneas están ocupadas. Las palabras en la lista blanca se siguen minando.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Solo mina las palabras de una oración con exactamente una palabra desconocida (i+1). Las palabras en la lista blanca se siguen minando.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Solo mina las palabras de una oración que tenga como máximo dos palabras desconocidas (i+1 o i+2). Cada palabra desconocida de esa oración puede obtener su propia tarjeta. Las palabras en la lista blanca se siguen minando.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Solo mina las palabras de una oración que tenga como máximo tres palabras desconocidas (de i+1 a i+3). Cada palabra desconocida de esa oración puede obtener su propia tarjeta. Las palabras en la lista blanca se siguen minando.</string>
     <string name="settings_pick_best_sentence">Elegir la oración más clara para cada palabra</string>
     <string name="settings_pick_best_sentence_help">Cuando una palabra aparece en varias líneas, su tarjeta usa la línea con menos palabras desconocidas y una longitud cómoda en lugar de la primera. La curación de palabras sigue mostrando todas las líneas y el orden de las tarjetas no cambia.</string>
     <string name="settings_pitch_format_help">Romaji coincide con el CSS de Yomitan/Lapis; japonés para notas antiguas.</string>
@@ -915,7 +920,6 @@
     <string name="anki_setup_failed">La configuración de Anki no se completó. Revise el estado e inténtelo de nuevo.</string>
     <string name="anki_setup_schedule_failed">No se pudo programar la configuración de Anki</string>
     <string name="notices_title">Avisos de terceros</string>
-    <string name="notices_documents_heading">Documentos de avisos incluidos</string>
     <string name="b3_settings_category_anki">Tarjetas y Anki</string>
     <string name="b3_settings_category_media">Multimedia</string>
     <string name="b3_settings_category_resources">Recursos</string>

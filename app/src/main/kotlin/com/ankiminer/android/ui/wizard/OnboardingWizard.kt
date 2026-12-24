@@ -406,6 +406,10 @@ internal fun OnboardingWizardContent(
                 LinearProgressIndicator(
                     progress = { animatedProgress },
                     modifier = Modifier.fillMaxWidth().semantics { stateDescription = position },
+                    // The bar carries the position, so what is left must show on every palette.
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {},
                 )
             }
         },

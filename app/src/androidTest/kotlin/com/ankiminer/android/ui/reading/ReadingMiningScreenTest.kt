@@ -867,6 +867,14 @@ class ReadingMiningScreenTest {
         composeRule
             .onNodeWithTag(ReadingMiningTestTags.candidate("candidate-1"))
             .assertDoesNotExist()
+        composeRule.onNodeWithText("No word here matches that.").assertDoesNotExist()
+
+        composeRule.onNodeWithTag(CURATION_SEARCH_TEST_TAG).performTextInput("absent")
+
+        composeRule
+            .onNodeWithTag(ReadingMiningTestTags.candidate("candidate-2"))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("No word here matches that.").assertIsDisplayed()
     }
 
     @Test

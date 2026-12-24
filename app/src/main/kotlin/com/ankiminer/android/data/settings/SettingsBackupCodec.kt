@@ -94,6 +94,10 @@ internal object SettingsBackupCodec {
     /** The retired toggle older formats carry; see [foldSentenceLengthToggle]. */
     private const val LEGACY_SENTENCE_LENGTH_KEY = "use_sentence_length"
 
+    /** The sentence rule's i+N switch and its N; see the fold in [applyTo]. */
+    private const val USE_I_PLUS_ONE_KEY = "use_i_plus_one"
+    private const val SENTENCE_RULE_MAX_UNKNOWN_KEY = "sentence_rule_max_unknown"
+
     /**
      * Keys an older app wrote whose setting no longer exists, skipped without an ignored-keys
      * notice: the user can do nothing about them. Desktop v3.8.0 removed the Jisho fallback.
@@ -131,7 +135,7 @@ internal object SettingsBackupCodec {
             "exclude_katakana_only",
             "bold_target",
             "deduplicate_sentences",
-            "use_i_plus_one",
+            USE_I_PLUS_ONE_KEY,
             "reading_tts_enabled",
             "auto_update_dictionaries",
             "frequency_keep_unranked",
@@ -161,6 +165,7 @@ internal object SettingsBackupCodec {
             "screenshot_animated_fps",
             "screenshot_animated_height",
             "audio_bitrate_kbps",
+            SENTENCE_RULE_MAX_UNKNOWN_KEY,
             "max_sentence_characters",
             "reading_minimum_occurrence",
             "max_frequency_rank",
@@ -384,6 +389,13 @@ internal object SettingsBackupCodec {
             } else {
                 emptySet()
             }
+        // A file that sets the i+N switch without its N was written when i+1 was the only one, so
+        // it restores as i+1 and never takes this device's N.
+        val iPlusOne = effectiveValues[USE_I_PLUS_ONE_KEY]
+        val maxUnknownAdded =
+            iPlusOne != null &&
+                iPlusOne !== RejectedValue &&
+                effectiveValues.putIfAbsent(SENTENCE_RULE_MAX_UNKNOWN_KEY, ClearedValue) == null
         val rejectedNames =
             effectiveValues.keys
                 .filterTo(linkedSetOf()) { name -> effectiveValues.getValue(name) === RejectedValue }
@@ -409,7 +421,8 @@ internal object SettingsBackupCodec {
                     // The keys the file predates were set for it, not loaded from it.
                     appliedCount =
                         effectiveValues.size - rejectedKeys.size - legacyAdded.count { it !in rejectedNames } -
-                            (if (languageAdded && MINING_LANGUAGE_KEY !in rejectedNames) 1 else 0),
+                            (if (languageAdded && MINING_LANGUAGE_KEY !in rejectedNames) 1 else 0) -
+                            (if (maxUnknownAdded && SENTENCE_RULE_MAX_UNKNOWN_KEY !in rejectedNames) 1 else 0),
                     ignoredKeys = ignoredKeys,
                     rejectedKeys = rejectedKeys,
                     unknownLanguage = requestedLanguage?.takeIf { it != settings.language },
@@ -426,8 +439,10 @@ internal object SettingsBackupCodec {
      * setting the file exported as unset (`null`), or lacks because its app never exported it
      * ([LegacyEngineDefaults.UNSET_WHEN_ABSENT]), arrives as desktop v3.8.0's value, and where the
      * file's settings belong to [language] (null when they were refused) a cleanup it left unset
-     * arrives switched off. Other absent keys keep the current value, as in any import. Returns the
-     * keys added for the file.
+     * arrives switched off. No export before v2.0.0 carries a minimum frequency rank, so a file with
+     * only the maximum clears it: the current one could lie above that maximum, and an inverted band
+     * drops every ranked word. Other absent keys keep the current value, as in any import. Returns
+     * the keys added for the file.
      */
     private fun keepLegacyEngineDefaults(
         values: MutableMap<String, Any>,
@@ -439,6 +454,16 @@ internal object SettingsBackupCodec {
         }
         if (language != null && LegacyEngineDefaults.pinsCleanupOff(language) { values[it] === ClearedValue }) {
             values[LegacyEngineDefaults.USE_SUBTITLE_REGEX_FILTER_KEY] = LegacyEngineDefaults.USE_SUBTITLE_REGEX_FILTER
+        }
+        val fileMaximumRank = values["max_frequency_rank"]
+        if (
+            language != null &&
+            "min_frequency_rank" !in values &&
+            fileMaximumRank != null &&
+            fileMaximumRank !== RejectedValue
+        ) {
+            values["min_frequency_rank"] = ClearedValue
+            added += "min_frequency_rank"
         }
         return added
     }
@@ -853,38 +878,35 @@ internal object SettingsBackupCodec {
     }
 
     /**
-     * Resolve only unique semantic matches. Ambiguous candidates remain in inventory order and
-     * disabled; a raw slot hint with no semantic match may identify an unrelated install, so it is
-     * retained only disabled. Newly installed resources append enabled.
+     * Semantic matches bind first over the whole chain, so an entry without one cannot take a slot
+     * another entry identifies. A unique match keeps its state; ambiguous candidates remain in
+     * inventory order and disabled. An entry with no semantic match then takes the slot of the same
+     * id, if one is left, and keeps its state: a dictionary update rebuilds a slot in place and
+     * changes its match key. The result keeps the saved order, and newly installed resources append
+     * enabled.
      */
     private fun resolvePortableResourceChain(
         persisted: List<PortableResourceSelection>,
         installed: List<ResourceInventoryEntry>,
     ): List<ResourceChainSelection> {
         val unused = installed.toMutableList()
+        val semanticMatches =
+            persisted.map { selection ->
+                val matches =
+                    selection.matchKey?.let { matchKey ->
+                        unused.filter { it.matchKey == matchKey }
+                    }.orEmpty()
+                unused.removeAll(matches)
+                val enabled = selection.enabled && matches.size == 1
+                matches.map { match -> ResourceChainSelection(match.resourceId, enabled) }
+            }
         val resolved = mutableListOf<ResourceChainSelection>()
-        persisted.forEach { selection ->
-            val matches =
-                selection.matchKey?.let { matchKey ->
-                    unused.filter { it.matchKey == matchKey }
-                }.orEmpty()
-            when (matches.size) {
-                1 -> {
-                    val match = matches.single()
-                    resolved += ResourceChainSelection(match.resourceId, selection.enabled)
-                    unused.remove(match)
-                }
-                0 -> {
-                    unused.firstOrNull { it.resourceId == selection.resourceId }?.let { hint ->
-                        resolved += ResourceChainSelection(hint.resourceId, enabled = false)
-                        unused.remove(hint)
-                    }
-                }
-                else -> {
-                    matches.forEach { match ->
-                        resolved += ResourceChainSelection(match.resourceId, enabled = false)
-                        unused.remove(match)
-                    }
+        persisted.zip(semanticMatches).forEach { (selection, matches) ->
+            resolved += matches
+            if (matches.isEmpty()) {
+                unused.firstOrNull { it.resourceId == selection.resourceId }?.let { hint ->
+                    resolved += ResourceChainSelection(hint.resourceId, selection.enabled)
+                    unused.remove(hint)
                 }
             }
         }

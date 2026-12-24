@@ -30,7 +30,15 @@ class DownloadAndSwitchRetryTest {
     }
 
     @Test
-    fun `the active language's set, an untargeted set and other origins keep the generic retry`() {
+    fun `the active language's failed download retries the same way, so its row refreshes`() {
+        // An app update can leave the language in use needing newer data.
+        val active = LanguageSettingsState(activeCode = "ar", profiles = LanguageProfileFixtures.all)
+
+        assertEquals("ar", active.downloadAndSwitchRetry(failure("ar")))
+    }
+
+    @Test
+    fun `the active language's set with its data in, an untargeted set and other origins keep the generic retry`() {
         assertNull(language.downloadAndSwitchRetry(failure("ja")))
         assertNull(language.downloadAndSwitchRetry(failure(null)))
         assertNull(language.downloadAndSwitchRetry(failure("ar", ResourceFailureOrigin.CATALOG_DICTIONARY)))

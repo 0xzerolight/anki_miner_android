@@ -7,6 +7,7 @@ import com.ankiminer.android.diagnostics.log.LogComponent
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.nio.charset.Charset
 import java.util.zip.ZipFile
 import kotlinx.coroutines.CancellationException
 
@@ -17,6 +18,13 @@ private const val MAX_MEMBER_BYTES = 32L * 1024 * 1024
 private const val MAX_LONG_EDGE_PX = 1280
 
 private const val READ_CHUNK_BYTES = 8 * 1024
+
+/**
+ * The charset Python's `zipfile` reads a member name in when its UTF-8 flag is unset. Entry names
+ * arrive here as Python decoded them, so an unflagged name only matches when read the same way.
+ * It maps every byte, so opening an archive with it never fails on a name.
+ */
+internal val UNFLAGGED_ZIP_NAME_CHARSET: Charset = Charset.forName("IBM437")
 
 /**
  * Decodes one manga page image out of a staged mokuro companion `.cbz`/`.zip`, downsampled to a
@@ -114,14 +122,26 @@ internal fun computeInSampleSize(
  * The declared [java.util.zip.ZipEntry.getSize] is untrusted: a deflated entry's declared
  * uncompressed size does not bound what actually comes out of the inflater, so the read itself
  * is bounded through a counting loop rather than trusting the declared size alone.
+ *
+ * Names are read as UTF-8 first, then as [UNFLAGGED_ZIP_NAME_CHARSET]: macOS Finder and older
+ * Windows tools store non-ASCII names without the UTF-8 flag.
  */
 internal fun readBoundedZipEntry(
     archive: File,
     entryName: String,
     byteCap: Long,
 ): ByteArray? =
+    readBoundedZipEntry(archive, entryName, byteCap, Charsets.UTF_8)
+        ?: readBoundedZipEntry(archive, entryName, byteCap, UNFLAGGED_ZIP_NAME_CHARSET)
+
+private fun readBoundedZipEntry(
+    archive: File,
+    entryName: String,
+    byteCap: Long,
+    nameCharset: Charset,
+): ByteArray? =
     try {
-        ZipFile(archive).use { zip ->
+        ZipFile(archive, nameCharset).use { zip ->
             val entry = zip.getEntry(entryName) ?: return@use null
             if (entry.size < 0 || entry.size > byteCap) return@use null
             zip.getInputStream(entry).use { input -> readBoundedContained(input, entry.size, byteCap) }

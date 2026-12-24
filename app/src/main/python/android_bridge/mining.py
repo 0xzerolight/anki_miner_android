@@ -1099,7 +1099,7 @@ def _process_episode(
         )
         from .definitions import clear_run_dictionaries, register_run_dictionaries
 
-        register_run_dictionaries(adapters.run_id, config)
+        register_run_dictionaries(adapters.run_id, config, video_path=request.video_path)
         try:
             result = processor.process_episode(
                 request.video_path,

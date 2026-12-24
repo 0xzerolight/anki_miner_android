@@ -171,6 +171,7 @@ def _full_config_payload(home: Path) -> dict[str, Any]:
         "strict_card_order": True,
         "deduplicate_sentences": True,
         "use_i_plus_one_filter": False,
+        "sentence_rule_max_unknown": 2,
         "max_sentence_duration_seconds": 12.0,
         "max_sentence_chars": 80,
         "merge_incomplete_cues": True,

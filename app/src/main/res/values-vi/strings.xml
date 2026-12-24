@@ -14,6 +14,7 @@
     <string name="reading_paste_truncated">Văn bản đã bị cắt ở độ dài tối đa.</string>
     <string name="reading_paste_clear">Xóa văn bản đã dán</string>
     <string name="process_text_mine_words">Khai thác từ</string>
+    <string name="shared_file_unsupported">Anki Miner không thể mở tệp được chia sẻ. Hãy chọn tệp trong mục Cách đọc.</string>
     <string name="reading_source_access_error">Mất quyền truy cập. Hãy chọn lại.</string>
     <string name="reading_source_type_error">Được hỗ trợ: TXT, EPUB, SRT, ASS, SSA, VTT, LRC, MOKURO, ZIP, CBZ.</string>
     <string name="reading_archive_access_error">Mất quyền truy cập. Hãy chọn lại.</string>
@@ -44,7 +45,7 @@
     <string name="audio_tracks_none">Không tìm thấy bản âm thanh nào trong tệp này.</string>
     <string name="audio_tracks_single">Tệp này chỉ có một bản âm thanh.</string>
     <string name="audio_tracks_auto_detected">Tự động phát hiện (hiện tại: Bản %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Tự động phát hiện (không tìm thấy bản tiếng Nhật — sẽ dùng bản đầu tiên)</string>
+    <string name="audio_tracks_auto_none">Tự động phát hiện (không có bản nào bằng ngôn ngữ khai thác — sẽ dùng bản đầu tiên)</string>
     <string name="audio_tracks_apply">Áp dụng</string>
     <string name="audio_tracks_close">Đóng</string>
     <string name="audio_tracks_track_label">Bản %1$d — %2$s · %3$s</string>
@@ -213,7 +214,7 @@
     <string name="result_not_mined_reason_name_list">Nằm trong tập từ tên riêng — Cài đặt → Bộ lọc từ</string>
     <string name="result_not_mined_reason_occurrence">Xuất hiện ít hơn số lần tối thiểu — Cài đặt → Bộ lọc từ</string>
     <string name="result_not_mined_reason_one_per_sentence">Một từ khác trong cùng câu đã được tạo thẻ — Cài đặt → Câu</string>
-    <string name="result_not_mined_reason_i_plus_one">Không có câu nào mà từ này là từ chưa biết duy nhất — Cài đặt → Câu</string>
+    <string name="result_not_mined_reason_i_plus_one">Không có câu nào có đủ ít từ chưa biết — Cài đặt → Câu</string>
     <string name="result_not_mined_reason_sentence_length">Câu quá dài — Cài đặt → Câu</string>
     <string name="result_not_mined_reason_same_card">Chung thẻ với một cách viết khác trong lần chạy này</string>
     <string name="result_not_mined_reason_media_failed">Không thể trích xuất phương tiện</string>
@@ -443,7 +444,7 @@
     <string name="anki_note_type_status_field_map_invalid">Một trường Anki được dùng bởi nhiều ánh xạ.</string>
     <string name="anki_note_type_status_first_field">Trường đầu tiên của loại ghi chú phải chứa từ hoặc câu: Anki từ chối thẻ để trống trường này.</string>
     <string name="anki_note_type_status_provider_error">Không thể đọc AnkiDroid. Kiểm tra ứng dụng đang mở và đã cấp quyền truy cập.</string>
-    <string name="anki_note_type_guidance">Thiếu trường bắt buộc. Nhập loại ghi chú khai thác tiếng Nhật rồi kiểm tra lại.</string>
+    <string name="anki_note_type_guidance">Một số trường đã ánh xạ không có trong loại ghi chú này. Hãy ánh xạ lại ở trên hoặc chọn loại ghi chú khác.</string>
     <string name="anki_quality_limited_warning">Loại ghi chú này không thể giữ cả ngữ cảnh câu lẫn định nghĩa.</string>
     <string name="anki_quality_optional_warning">Trường âm thanh và hình ảnh chưa được ánh xạ.</string>
     <string name="anki_setup_working">Đang cập nhật thiết lập Anki đã xác minh…</string>
@@ -738,8 +739,12 @@
     <string name="settings_sentence_rule_all">Khai thác mọi từ chưa biết</string>
     <string name="settings_sentence_rule_dedup">Mỗi câu một thẻ</string>
     <string name="settings_sentence_rule_i_plus_one">Chỉ câu i+1 (đúng một từ chưa biết)</string>
+    <string name="settings_sentence_rule_i_plus_two">Câu tối đa i+2 (nhiều nhất hai từ chưa biết)</string>
+    <string name="settings_sentence_rule_i_plus_three">Câu tối đa i+3 (nhiều nhất ba từ chưa biết)</string>
     <string name="settings_sentence_rule_dedup_help">Khai thác nhiều nhất một từ cho mỗi câu ví dụ. Từ có câu đã bị dùng sẽ chuyển sang một dòng khác có từ đó, và chỉ bị bỏ qua khi mọi dòng của nó đều đã bị dùng. Từ trong danh sách trắng vẫn được khai thác.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Chỉ khai thác các từ trong câu có đúng một từ chưa biết (i+1). Từ trong danh sách trắng vẫn được khai thác.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Chỉ khai thác các từ trong câu có tối đa hai từ chưa biết (i+1 hoặc i+2). Mỗi từ chưa biết trong câu như vậy có thể có thẻ riêng. Từ trong danh sách trắng vẫn được khai thác.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Chỉ khai thác các từ trong câu có tối đa ba từ chưa biết (i+1 đến i+3). Mỗi từ chưa biết trong câu như vậy có thể có thẻ riêng. Từ trong danh sách trắng vẫn được khai thác.</string>
     <string name="settings_pick_best_sentence">Chọn câu rõ ràng nhất cho mỗi từ</string>
     <string name="settings_pick_best_sentence_help">Khi một từ xuất hiện trên nhiều dòng, thẻ của nó dùng dòng có ít từ chưa biết nhất và độ dài vừa phải thay vì dòng đầu tiên. Bước chọn lọc từ vẫn liệt kê mọi dòng, và thứ tự thẻ không thay đổi.</string>
     <string name="settings_pitch_format_help">Romaji khớp với CSS của Yomitan/Lapis; tiếng Nhật dành cho các ghi chú cũ.</string>
@@ -903,7 +908,6 @@
     <string name="anki_setup_failed">Thiết lập Anki chưa hoàn tất. Hãy xem trạng thái và thử lại.</string>
     <string name="anki_setup_schedule_failed">Không thể lên lịch thiết lập Anki</string>
     <string name="notices_title">Thông báo bên thứ ba</string>
-    <string name="notices_documents_heading">Tài liệu thông báo đi kèm</string>
     <string name="b3_settings_category_anki">Thẻ &amp; Anki</string>
     <string name="b3_settings_category_media">Phương tiện</string>
     <string name="b3_settings_category_resources">Tài nguyên</string>

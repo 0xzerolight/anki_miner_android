@@ -31,9 +31,9 @@ import com.ankiminer.android.mining.CurationClipWindow
 import com.ankiminer.android.ui.theme.AnkiMinerTokens
 
 /**
- * The per-word audio trim row: a continuous range slider over the clip's travel with a
- * set-at-playhead button either side, a play/stop button that previews exactly the in-flight
- * window, and an explicit reset.
+ * The per-word audio trim controls: a continuous range slider over the clip's travel with a
+ * set-at-playhead button either side, then the readout with a play/stop button that previews
+ * exactly the in-flight window and an explicit reset.
  *
  * Renders whenever the caller has a legal [state] to show - the player-and-timings gate lives in
  * the caller (mirrors [CurationExpansionControls]).
@@ -164,6 +164,30 @@ internal fun CurationClipControls(
                         contentDescription = stringResource(R.string.curation_clip_end_here),
                     )
                 }
+            }
+            // Its own row, so an edit that reveals Reset never narrows the slider under the finger.
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth().padding(
+                        start = AnkiMinerTokens.Space.group,
+                        end = AnkiMinerTokens.Space.group,
+                        bottom = AnkiMinerTokens.Space.line,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.curation_clip_window,
+                            live.startSeconds,
+                            live.endSeconds,
+                            live.lengthSeconds,
+                        ),
+                    modifier = Modifier.weight(1f).testTag(readoutTestTag),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 IconButton(
                     onClick = { if (playing) onStop() else onPlay(live) },
                     enabled = enabled,
@@ -197,23 +221,6 @@ internal fun CurationClipControls(
                     }
                 }
             }
-            Text(
-                text =
-                    stringResource(
-                        R.string.curation_clip_window,
-                        live.startSeconds,
-                        live.endSeconds,
-                        live.lengthSeconds,
-                    ),
-                modifier =
-                    Modifier.padding(
-                        start = AnkiMinerTokens.Space.group,
-                        end = AnkiMinerTokens.Space.group,
-                        bottom = AnkiMinerTokens.Space.line,
-                    ).testTag(readoutTestTag),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

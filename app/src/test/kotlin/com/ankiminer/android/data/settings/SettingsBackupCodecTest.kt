@@ -42,6 +42,7 @@ class SettingsBackupCodecTest {
             boldTargetInSentence = true,
             deduplicateSentences = true,
             useIPlusOneFilter = true,
+            sentenceRuleMaxUnknown = 3,
             maxSentenceDurationSeconds = 12.0,
             maxSentenceCharacters = 80,
             readingMinimumOccurrence = 2,
@@ -573,6 +574,36 @@ class SettingsBackupCodecTest {
     }
 
     @Test
+    fun `a file from before the minimum rank clears it instead of inverting the band`() {
+        val json =
+            formatFiveBackup(schemaVersion = 3, settings = """"mining_language":"ja","max_frequency_rank":5000,""")
+        val current = AppSettings(minFrequencyRank = 10_000)
+
+        val applied = with(SettingsBackupCodec) { parse(json).applyTo(current, ResourceManagerState()) }
+
+        assertEquals(null, applied.settings.minFrequencyRank)
+        assertEquals(5_000, applied.settings.maxFrequencyRank)
+        assertEquals(emptyList<String>(), applied.rejectedKeys)
+        // The language, the maximum and the four chains; the cleared minimum was not in the file.
+        assertEquals(6, applied.appliedCount)
+    }
+
+    @Test
+    fun `a file from before the minimum rank in a refused language leaves the current band alone`() {
+        val json =
+            formatFiveBackup(schemaVersion = 3, settings = """"mining_language":"zh","max_frequency_rank":5000,""")
+        val current = AppSettings(minFrequencyRank = 10_000, maxFrequencyRank = 20_000)
+
+        val applied =
+            with(SettingsBackupCodec) {
+                parse(json).applyTo(current, ResourceManagerState(), knownLanguages = setOf("ja"))
+            }
+
+        assertEquals(10_000, applied.settings.minFrequencyRank)
+        assertEquals(20_000, applied.settings.maxFrequencyRank)
+    }
+
+    @Test
     fun `a schema 4 backup's nulls clear and the switches it lacks keep their current value`() {
         val json = formatFiveBackup(schemaVersion = 4, settings = """"mining_language":"ja",$unsetFlipped""")
 
@@ -637,6 +668,43 @@ class SettingsBackupCodecTest {
         assertEquals(null, cleared.settings.mineGrammarPoints)
         assertEquals(null, cleared.settings.mineInterjections)
         assertEquals(null, cleared.settings.mineTeAuxiliaries)
+    }
+
+    @Test
+    fun `a backup from before i+2 and i+3 restores its sentence rule as i+1`() {
+        val json =
+            formatFiveBackup(
+                schemaVersion = 4,
+                settings = """"mining_language":"ja","deduplicate_sentences":false,"use_i_plus_one":true,""",
+            )
+
+        val applied = with(SettingsBackupCodec) { parse(json).applyTo(populated, ResourceManagerState()) }
+
+        assertEquals(true, applied.settings.useIPlusOneFilter)
+        assertEquals(null, applied.settings.sentenceRuleMaxUnknown)
+        assertEquals(emptyList<String>(), applied.rejectedKeys)
+        // The language, the two rule switches and the four chains; the N was set for the file.
+        assertEquals(7, applied.appliedCount)
+        // A file that says nothing about the rule leaves this device's whole rule alone.
+        val silent = formatFiveBackup(schemaVersion = 4, settings = """"mining_language":"ja",""")
+        val kept = with(SettingsBackupCodec) { parse(silent).applyTo(populated, ResourceManagerState()) }
+        assertEquals(true, kept.settings.useIPlusOneFilter)
+        assertEquals(3, kept.settings.sentenceRuleMaxUnknown)
+    }
+
+    @Test
+    fun `a sentence rule outside i+1 to i+3 is rejected, not applied`() {
+        listOf(0, 4).forEach { outside ->
+            val json =
+                """{"ankiMinerAndroidSettings":2,"appVersion":"9.9.9","schemaVersion":4,""" +
+                    """"settings":{"use_i_plus_one":true,"sentence_rule_max_unknown":$outside}}"""
+
+            val applied = with(SettingsBackupCodec) { parse(json).applyTo(AppSettings()) }
+
+            assertEquals(listOf("sentence_rule_max_unknown"), applied.rejectedKeys)
+            assertEquals(true, applied.settings.useIPlusOneFilter)
+            assertEquals(null, applied.settings.sentenceRuleMaxUnknown)
+        }
     }
 
     @Test
@@ -826,17 +894,99 @@ class SettingsBackupCodecTest {
         )
     }
 
+    @Test
+    fun `a slot hint never takes the slot a later entry matches by content`() {
+        // Equal titles share a derived slot id, so the only one installed here took the base slot.
+        val sourceInventory =
+            ResourceManagerState(
+                dictionaries =
+                    listOf(
+                        dictionary("dictionary", "Shared title", entries = 10),
+                        dictionary("dictionary-2", "Shared title", entries = 20),
+                    ),
+            )
+        val restoredInventory =
+            ResourceManagerState(
+                dictionaries = listOf(dictionary("dictionary", "Shared title", entries = 20)),
+            )
+        val source =
+            AppSettings(
+                dictionarySources =
+                    listOf(
+                        ResourceChainSelection("dictionary", enabled = true),
+                        ResourceChainSelection("dictionary-2", enabled = true),
+                    ),
+            )
+
+        val applied =
+            with(SettingsBackupCodec) {
+                parse(encode(source, "2.3.0", sourceInventory))
+                    .applyTo(AppSettings(), restoredInventory)
+            }.settings
+
+        assertEquals(
+            listOf(ResourceChainSelection("dictionary", enabled = true)),
+            applied.dictionarySources,
+        )
+    }
+
+    @Test
+    fun `a resource updated in its slot since the export keeps its state`() {
+        // An update rebuilds the slot in place: same id, new title, revision and entry count.
+        val sourceInventory =
+            ResourceManagerState(
+                dictionaries =
+                    listOf(
+                        dictionary("jitendex", "Jitendex [2026-07-09]", entries = 433_885),
+                        dictionary("other", "Other [1]", entries = 10),
+                    ),
+                frequencySources = listOf(frequency("jpdb", "JPDB", entries = 30)),
+                pitchSources = listOf(pitch("kanjium", "Kanjium", entries = 40)),
+            )
+        val updatedInventory =
+            ResourceManagerState(
+                dictionaries =
+                    listOf(
+                        dictionary("jitendex", "Jitendex [2026-10-03]", entries = 436_555, revision = "new"),
+                        dictionary("other", "Other [2]", entries = 11, revision = "new"),
+                    ),
+                frequencySources = listOf(frequency("jpdb", "JPDB", entries = 31)),
+                pitchSources = listOf(pitch("kanjium", "Kanjium", entries = 41)),
+            )
+        val source =
+            AppSettings(
+                dictionarySources =
+                    listOf(
+                        ResourceChainSelection("other", enabled = false),
+                        ResourceChainSelection("jitendex", enabled = true),
+                    ),
+                frequencySources = listOf(ResourceChainSelection("jpdb", enabled = true)),
+                pitchSources = listOf(ResourceChainSelection("kanjium", enabled = true)),
+            )
+
+        val applied =
+            with(SettingsBackupCodec) {
+                parse(encode(source, "2.3.0", sourceInventory))
+                    .applyTo(AppSettings(), updatedInventory)
+            }.settings
+
+        assertEquals(source.dictionarySources, applied.dictionarySources)
+        assertEquals(source.frequencySources, applied.frequencySources)
+        assertEquals(source.pitchSources, applied.pitchSources)
+    }
+
     private fun dictionary(
         id: String,
         title: String,
         entries: Long,
+        revision: String = "same-revision",
     ) =
         InstalledDictionary(
             slotId = id,
             occupied = true,
             valid = true,
             sourceName = title,
-            sourceRevision = "same-revision",
+            sourceRevision = revision,
             format = "yomitan",
             entryCount = entries,
             schemaOk = true,

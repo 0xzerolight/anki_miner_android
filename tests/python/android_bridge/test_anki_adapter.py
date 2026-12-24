@@ -8,7 +8,7 @@ import re
 import sys
 import time
 import types
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -3891,7 +3891,7 @@ def test_create_call_media_bytes_dedupe_repeated_filename_path_association(
     [
         ["x" * (_MAX_TAG_UTF8_BYTES + 1)],
         [f"t{index}" for index in range(_MAX_NOTE_TAGS + 1)],
-        ["x" * 129 for _ in range(_MAX_NOTE_TAGS)],
+        [f"{index:0129d}" for index in range(_MAX_NOTE_TAGS)],
     ],
     ids=["single-tag", "tag-count", "tag-total-bytes"],
 )
@@ -3910,7 +3910,7 @@ def test_note_tag_limits_fail_before_duplicate_probe(tags: list[str], initialize
 def test_exact_tag_count_and_aggregate_utf8_boundary_is_accepted(
     initialized_bridge_home: Path,
 ) -> None:
-    tags = ["x" * 128 for _ in range(_MAX_NOTE_TAGS)]
+    tags = [f"{index:0128d}" for index in range(_MAX_NOTE_TAGS)]
     kotlin = FakeKotlinAnki()
     config = _config(initialized_bridge_home, anki_tags=" ".join(tags))
 
@@ -3949,6 +3949,34 @@ def test_a_rendered_tag_past_the_byte_limit_is_cut_to_fit(
     assert len(_adapter(config, kotlin).create_cards_batch([_tagged_card(f"mine {rendered}")])) == 1
     request_tags = kotlin.requests_for("ankiCreateNotes")[0]["payload"]["notes"][0]["tags"]
     assert request_tags == ["mine", expected]
+
+
+@pytest.mark.parametrize(
+    ("template", "rendered", "expected"),
+    [
+        # The engine drops an empty {series} component, leaving "anime" twice.
+        ("anime anime::{series} mine", "anime anime mine", ["anime", "mine"]),
+        (
+            "a::{series}::{episode} a::{series}::{volume}",
+            f"a::{'s' * 260}::1 a::{'s' * 260}::2",
+            ["a::" + "s" * (_MAX_TAG_UTF8_BYTES - 3)],
+        ),
+        ("anime anime", "anime anime", ["anime"]),
+    ],
+    ids=["empty-token", "cut-to-one-prefix", "typed-twice"],
+)
+def test_tags_that_render_to_the_same_text_are_sent_once(
+    template: str,
+    rendered: str,
+    expected: list[str],
+    initialized_bridge_home: Path,
+) -> None:
+    kotlin = FakeKotlinAnki()
+    config = _config(initialized_bridge_home, anki_tags=template)
+
+    assert len(_adapter(config, kotlin).create_cards_batch([_tagged_card(rendered)])) == 1
+    request_tags = kotlin.requests_for("ankiCreateNotes")[0]["payload"]["notes"][0]["tags"]
+    assert request_tags == expected
 
 
 def test_a_template_tag_past_the_byte_limit_still_fails_beside_rendered_tokens(
@@ -4093,7 +4121,7 @@ def test_duplicate_candidate_key_size_is_bounded_before_callback(
     with pytest.raises(BridgeProtocolError) as exc_info:
         _adapter(_config(initialized_bridge_home), kotlin).create_cards_batch([_card(oversized)])
 
-    assert exc_info.value.code == "invalid_note"
+    assert exc_info.value.code == "note_too_large"
     assert not kotlin.requests_for("ankiScanFirstFields")
     assert not kotlin.requests_for("ankiCreateNotes")
 
@@ -6834,7 +6862,9 @@ def test_vendored_episode_processor_preserves_clean_prewrite_cancellation(
         source_label="Series - Episode 1",
     )
 
-    def body(_run_temp: Path) -> Any:
+    def body(temp_folder: Callable[[], Path]) -> Any:
+        # The run's folder is made on the first call, by the phase that writes media.
+        assert temp_folder().is_dir()
         adapter.create_cards_batch([_card("猫")])
         raise AssertionError("clean cancellation must escape before this line")
 
@@ -7379,6 +7409,18 @@ def test_two_words_from_one_line_both_get_cards_when_the_sentence_comes_first(
     assert [note["fields"]["Expression"] for note in request["notes"]] == ["猫", "犬"]
     # The wire candidate stays the first field Kotlin keys its baseline on.
     assert [note["duplicateCandidate"]["firstField"] for note in request["notes"]] == ["猫と犬だ", "猫と犬だ"]
+
+
+def test_a_sentence_over_the_first_field_limit_costs_only_its_own_card(initialized_bridge_home: Path) -> None:
+    kotlin = FakeKotlinAnki()
+    adapter = _sentence_first_adapter(initialized_bridge_home, kotlin)
+    kotlin.known_notes = []
+
+    created = adapter.create_cards_batch([_line_card("猫", "猫だ"), _line_card("犬", "犬" * 4097)])
+
+    assert len(created) == 1
+    assert adapter.last_created_mined_forms == ["猫"]
+    assert adapter.last_not_created == {"犬": "refused"}
 
 
 @pytest.mark.parametrize(

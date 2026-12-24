@@ -122,7 +122,11 @@ interface ResourceManager {
     /** Install [kind] for the active mining language, replacing only that language's list. */
     suspend fun importWordList(uri: String, kind: WordListKind)
 
+    /** Remove the active mining language's [kind] list. */
     suspend fun removeWordList(kind: WordListKind)
+
+    /** Remove [language]'s [kind] list, whichever language is active. */
+    suspend fun removeWordList(kind: WordListKind, language: String)
 
     /** Absolute path a [language] run reads for [kind], or null when that language has none. */
     fun wordListPath(kind: WordListKind, language: String): String?
@@ -1168,6 +1172,10 @@ internal class AndroidResourceManager(
         format: PitchAccentSourceFormat,
         replace: Boolean,
     ) {
+        // Replacing an unreadable source is a startup repair, as in importCustomDictionary.
+        val allowFailedReadiness =
+            replace && mutableState.value.startupReadiness == ResourceStartupReadiness.FAILED
+        val completesFailedStartupRecovery = allowFailedReadiness && startupRecoveryTailPending
         runOperation(
             strings.resolve(R.string.resource_operation_import_pitch),
             ResourceOperationPhase.PREPARING,
@@ -1175,6 +1183,7 @@ internal class AndroidResourceManager(
             failureRetry = ResourceFailureRetry(ResourceFailureAction.CHOOSE_ANOTHER),
             persistForRecovery = true,
             resourceImportUri = uri,
+            requiresStartupReady = !allowFailedReadiness,
         ) { operation ->
             val remainingRetainedReferences = consumeRetainedResourceImport(uri)
             val retainedUri =
@@ -1225,7 +1234,7 @@ internal class AndroidResourceManager(
                         decode = ResourceBridgeCodec::decodeImportedPitch,
                     )
                 mutableState.update { it.copy(lastLocalImport = imported) }
-                refreshAfterCommittedMutation()
+                refreshAfterCommittedMutation(completesFailedStartupRecovery)
             } finally {
                 staged?.file?.delete()
                 releaseResourceImportAfterOperation(
@@ -1499,12 +1508,22 @@ internal class AndroidResourceManager(
     }
 
     override suspend fun removeWordList(kind: WordListKind) {
+        removeWordList(kind, activeLanguage())
+    }
+
+    override suspend fun removeWordList(kind: WordListKind, language: String) {
         runOperation(
             strings.resolve(R.string.resource_operation_remove_word_list),
             ResourceOperationPhase.PREPARING,
             failureOrigin = ResourceFailureOrigin.WORD_LIST,
+            // Retry removes this list, even after a language switch.
+            failureRetry =
+                ResourceFailureRetry(
+                    ResourceFailureAction.RETRY,
+                    targetId = language,
+                    wordListKind = kind,
+                ),
         ) {
-            val language = activeLanguage()
             if (!wordListStore(language).remove(kind)) {
                 throw ResourceDownloadException(
                     "word_list_remove_failed",

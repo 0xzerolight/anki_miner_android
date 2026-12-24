@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -264,6 +266,7 @@ private fun PreviewFailureShutter(
                 Text(
                     text = failureMessage(failure),
                     color = Color.White,
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier =
                         Modifier
@@ -273,7 +276,8 @@ private fun PreviewFailureShutter(
                 TextButton(
                     onClick = onRetry,
                     modifier = Modifier.testTag(CurationPlayerTestTags.RETRY),
-                    colors = accentTextButtonColors(),
+                    // The page accent is tuned for page surfaces; this shutter is always black.
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
                 ) {
                     Text(stringResource(R.string.curation_preview_retry))
                 }
