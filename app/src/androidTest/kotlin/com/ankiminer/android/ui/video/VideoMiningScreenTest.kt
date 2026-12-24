@@ -28,6 +28,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasNoClickAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -275,6 +276,13 @@ class VideoMiningScreenTest {
     fun idleWithNothingChosenShowsOnlyTheHintAndThePickers() {
         setScreen(state = VideoMiningUiState())
 
+        // The empty slot is announced with its label, though nothing is drawn for it.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule
+            .onNode(
+                hasText(context.getString(MediaMiningLabels.VIDEO.fileLabel)) and
+                    hasStateDescription(context.getString(R.string.no_file_selected)),
+            ).assertExists()
         composeRule.onNodeWithTag(VideoMiningTestTags.SETUP_HINT).assertIsDisplayed()
         composeRule.onNodeWithTag(VideoMiningTestTags.SUBTITLE_OFFSET_FIELD).assertDoesNotExist()
         composeRule.onNodeWithTag(VideoMiningTestTags.TEST_TIMING).assertDoesNotExist()

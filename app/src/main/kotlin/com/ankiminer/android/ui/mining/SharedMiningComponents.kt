@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProgressIndicatorDefaults
@@ -516,15 +515,17 @@ internal fun SourcesCard(
             // "No file selected" is no longer drawn; it stays here so the empty slot is
             // still announced.
             val emptyState = stringResource(R.string.no_file_selected)
-            val rowState =
-                if (source.document == null) {
-                    Modifier.semantics { stateDescription = emptyState }
-                } else {
-                    Modifier
-                }
+            // Merged so TalkBack reads label, file name and state as one row; the buttons merge on
+            // their own and stay separate stops.
+            val rowModifier =
+                Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {
+                        if (source.document == null) stateDescription = emptyState
+                    }
             if (stack) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(AnkiMinerTokens.Space.content).then(rowState),
+                    modifier = rowModifier.padding(vertical = AnkiMinerTokens.Space.content),
                     verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
                 ) {
                     Text(
@@ -535,19 +536,24 @@ internal fun SourcesCard(
                     SourceRowActions(source = source)
                 }
             } else {
-                ListItem(
-                    modifier = Modifier.fillMaxWidth().then(rowState),
-                    supportingContent = { SourceSupportingContent(source) },
-                    trailingContent = {
-                        SourceRowActions(source = source)
-                    },
-                    headlineContent = {
+                // Not a ListItem: its fixed side padding would inset the row a second time.
+                Row(
+                    modifier =
+                        rowModifier
+                            .heightIn(min = 56.dp)
+                            .padding(vertical = AnkiMinerTokens.Space.related),
+                    horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.group),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = source.label,
                             style = MaterialTheme.typography.titleMedium,
                         )
-                    },
-                )
+                        SourceSupportingContent(source)
+                    }
+                    SourceRowActions(source = source)
+                }
             }
             if (index != sources.lastIndex) HorizontalDivider()
         }
@@ -576,7 +582,11 @@ private fun SourceSupportingContent(source: MiningSourceItem) {
         // An empty slot needs no visible caption; the Choose button already says so. The state
         // still reaches TalkBack through the row's stateDescription.
         source.document?.displayName?.let { displayName ->
-            Text(displayName, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = displayName,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }
@@ -1053,8 +1063,11 @@ internal fun DocumentReadProgressText(progress: DocumentReadProgress) {
             DocumentReadCopy.DOCUMENT_NAMED -> R.string.reading_document_named
         }
     Text(
-        progress.displayName?.let { displayName -> stringResource(resource, displayName) }
-            ?: stringResource(resource),
+        text =
+            progress.displayName?.let { displayName -> stringResource(resource, displayName) }
+                ?: stringResource(resource),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
     )
 }
 
