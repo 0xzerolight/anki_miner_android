@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -623,7 +624,11 @@ private fun SourceRowActions(
             colors = outlinedActionButtonColors(),
             border = actionBorder(enabled = actionEnabled),
             shape = MaterialTheme.shapes.small,
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            contentPadding =
+                PaddingValues(
+                    horizontal = AnkiMinerTokens.Space.content,
+                    vertical = AnkiMinerTokens.Space.related,
+                ),
         ) {
             Text(
                 stringResource(
