@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -400,30 +401,28 @@ internal fun AnkiMinerAppShell(
                             NavigationBarItem(
                                 selected = currentDestination == destination,
                                 onClick = { onDestinationSelected(destination) },
+                                // On the item: a labelled item clears its icon slot's semantics.
+                                modifier =
+                                    if (workflowDescription == null) {
+                                        Modifier
+                                    } else {
+                                        Modifier.semantics { stateDescription = workflowDescription }
+                                    },
                                 icon = {
                                     BadgedBox(
                                         badge = {
-                                            when {
-                                                workflowDescription == null -> Unit
-                                                compact -> Badge()
-                                                else -> {
-                                                    Badge {
-                                                        Text(
-                                                            workflowDescription,
-                                                            maxLines = 1,
-                                                        )
-                                                    }
-                                                }
+                                            // A dot at every text size: the word covered the icon.
+                                            if (workflowDescription != null) {
+                                                Badge(
+                                                    containerColor =
+                                                        if (workflow == NavigationWorkflowState.RUNNING) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.error
+                                                        },
+                                                )
                                             }
                                         },
-                                        modifier =
-                                            if (workflowDescription == null) {
-                                                Modifier
-                                            } else {
-                                                Modifier.semantics {
-                                                    stateDescription = workflowDescription
-                                                }
-                                            },
                                     ) {
                                         Icon(
                                             painter = painterResource(requireNotNull(destination.icon)),

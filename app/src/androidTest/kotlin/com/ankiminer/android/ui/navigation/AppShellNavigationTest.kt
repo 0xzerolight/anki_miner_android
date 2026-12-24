@@ -19,6 +19,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -124,6 +127,40 @@ class AppShellNavigationTest {
         composeRule.onNodeWithText(returnLabel).performClick()
         composeRule.onNodeWithText(context.getString(R.string.curation_title)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(videoDescription).assertIsDisplayed()
+    }
+
+    @Test
+    fun aWorkflowIsStatedOnItsTabAndNeverWrittenOverTheIcon() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val running = context.getString(R.string.nav_workflow_running)
+        val review = context.getString(R.string.nav_workflow_review)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity, 1f)) {
+                AnkiMinerTheme(palette = ThemePalettes.Light) {
+                    AnkiMinerAppShell(
+                        currentDestination = AnkiMinerDestination.SETTINGS,
+                        videoWorkflow = NavigationWorkflowState.RUNNING,
+                        readingWorkflow = NavigationWorkflowState.REVIEW,
+                        snackbarHostState = remember { SnackbarHostState() },
+                        onDestinationSelected = {},
+                        modifier = Modifier.width(320.dp).height(640.dp),
+                    ) { shellModifier ->
+                        Text(SHELL_CONTENT_TEXT, modifier = shellModifier)
+                    }
+                }
+            }
+        }
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.nav_video))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, running))
+        composeRule
+            .onNodeWithText(context.getString(R.string.nav_reading))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, review))
+        composeRule
+            .onNodeWithText(context.getString(R.string.nav_audio))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 
     /**
