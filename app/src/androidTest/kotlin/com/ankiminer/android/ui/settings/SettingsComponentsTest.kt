@@ -68,6 +68,7 @@ import com.ankiminer.android.vm.SettingsDraft
 import com.ankiminer.android.vm.SettingsSaveState
 import com.ankiminer.android.vm.SetupUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -526,6 +527,31 @@ class SettingsComponentsTest {
 
         composeRule.onNodeWithText("Retry").assertWidthIsAtLeast(48.dp)
         assertEquals(onErrorContainer, textLayout("Retry").layoutInput.style.color)
+    }
+
+    /** The detail once shared the label's line and, at large text, took all of it. */
+    @Test
+    fun aCheckboxRowKeepsItsWholeLabelBesideADetailAtDoubleFontScale() {
+        val label = "Japanese::Mining::Sentences from anime"
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity, 2f)) {
+                AnkiMinerTheme {
+                    Box(Modifier.requiredWidth(320.dp)) {
+                        BooleanSetting(
+                            label = label,
+                            checked = true,
+                            onCheckedChange = {},
+                            detail = "Saved choice; not currently discovered",
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(label, useUnmergedTree = true).assertWidthIsAtLeast(100.dp)
+        val layout = textLayout(label)
+        assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
     }
 
     @Test

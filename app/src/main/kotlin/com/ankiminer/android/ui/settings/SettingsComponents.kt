@@ -452,8 +452,8 @@ internal fun InlineFailureContainer(
 
 /**
  * [detail] is for per-item facts the label cannot carry on its own — an entry count, a deck that is
- * no longer discoverable. It rides on the same line, so a row stays a row. It is not a slot for
- * explanatory copy.
+ * no longer discoverable. It sits under the label, so it never takes the width of the name it
+ * describes. It is not a slot for explanatory copy.
  */
 @Composable
 internal fun BooleanSetting(
@@ -476,21 +476,23 @@ internal fun BooleanSetting(
         horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // Match the checkbox's own disabled treatment; a full-strength label beside a greyed
-            // checkbox reads as an enabled row that simply refuses taps.
-            color =
-                if (enabled) {
-                    Color.Unspecified
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
-                },
-        )
-        detail?.takeIf(String::isNotBlank)?.let { SupportingText(it) }
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.micro),
+        ) {
+            Text(
+                text = label,
+                // Match the checkbox's own disabled treatment; a full-strength label beside a greyed
+                // checkbox reads as an enabled row that simply refuses taps.
+                color =
+                    if (enabled) {
+                        Color.Unspecified
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+                    },
+            )
+            detail?.takeIf(String::isNotBlank)?.let { SupportingText(it) }
+        }
         Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

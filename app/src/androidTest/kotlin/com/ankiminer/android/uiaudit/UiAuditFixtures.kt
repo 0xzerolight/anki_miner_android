@@ -126,6 +126,7 @@ internal enum class SettingsAuditState(val fileName: String) {
     ERROR_SNACKBAR("error-snackbar"),
     SAVE_FAILED("save-failed"),
     MEDIA("media"),
+    WORD_FILTERS("word-filters"),
 }
 
 internal object UiAuditTags {
@@ -565,6 +566,7 @@ internal fun UiAuditSettingsFixture(
             SettingsAuditState.ERROR_SNACKBAR,
             -> SettingsCategory.RESOURCES
             SettingsAuditState.MEDIA -> SettingsCategory.MEDIA
+            SettingsAuditState.WORD_FILTERS -> SettingsCategory.WORD_FILTERS
         }
     val recorder = remember { SettingsCardIndexRecorder() }
     SettingsCategoryLayout(
@@ -909,6 +911,14 @@ private fun SettingsFilteringFixture() {
             value = true,
             desktopDefault = false,
             onChange = {},
+        )
+        // A saved excluded deck AnkiDroid does not list: the one row whose label shares its place
+        // with a detail.
+        BooleanSetting(
+            label = "Japanese::Mining::Sentences from anime",
+            checked = true,
+            onCheckedChange = {},
+            detail = stringResource(R.string.settings_anki_deck_not_discovered),
         )
         // The longest of desktop's sentence rules, which is what the 200% font-scale capture is for.
         SettingsDropdown(
