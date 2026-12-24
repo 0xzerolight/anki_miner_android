@@ -51,6 +51,9 @@ import com.ankiminer.android.data.settings.AppSettings
 import com.ankiminer.android.data.settings.ResourceChainSelection
 import com.ankiminer.android.data.update.UpdateCheckUiState
 import com.ankiminer.android.diagnostics.TesterDiagnosticsIdentity
+import com.ankiminer.android.engine.ContentDirection
+import com.ankiminer.android.engine.LanguageProfileInfo
+import com.ankiminer.android.engine.LanguageUnavailableReason
 import com.ankiminer.android.engine.PythonRuntimeReadiness
 import com.ankiminer.android.engine.SubtitleCue
 import com.ankiminer.android.media.SafDocument
@@ -75,6 +78,8 @@ import com.ankiminer.android.ui.settings.BooleanSetting
 import com.ankiminer.android.ui.settings.DictionaryLookupCard
 import com.ankiminer.android.ui.settings.InlineFailureContainer
 import com.ankiminer.android.ui.settings.KnownWordsImportCard
+import com.ankiminer.android.ui.settings.LanguageSettingsActions
+import com.ankiminer.android.ui.settings.LanguageSettingsState
 import com.ankiminer.android.ui.settings.NullableToggle
 import com.ankiminer.android.ui.settings.NumericField
 import com.ankiminer.android.ui.settings.ResourceCard
@@ -91,6 +96,7 @@ import com.ankiminer.android.ui.settings.SettingsDropdown
 import com.ankiminer.android.ui.settings.SettingsSection
 import com.ankiminer.android.ui.settings.dictionaryPanelRows
 import com.ankiminer.android.ui.settings.dictionaryRowStrings
+import com.ankiminer.android.ui.settings.languageSettings
 import com.ankiminer.android.ui.settings.mediaSettings
 import com.ankiminer.android.ui.settings.pitchPanelRows
 import com.ankiminer.android.ui.settings.resourceRowStrings
@@ -127,6 +133,7 @@ internal enum class SettingsAuditState(val fileName: String) {
     SAVE_FAILED("save-failed"),
     MEDIA("media"),
     WORD_FILTERS("word-filters"),
+    LANGUAGE("language"),
 }
 
 internal object UiAuditTags {
@@ -575,6 +582,7 @@ internal fun UiAuditSettingsFixture(
             -> SettingsCategory.RESOURCES
             SettingsAuditState.MEDIA -> SettingsCategory.MEDIA
             SettingsAuditState.WORD_FILTERS -> SettingsCategory.WORD_FILTERS
+            SettingsAuditState.LANGUAGE -> SettingsCategory.LANGUAGE
         }
     val recorder = remember { SettingsCardIndexRecorder() }
     SettingsCategoryLayout(
@@ -646,6 +654,14 @@ internal fun UiAuditSettingsFixture(
                     ),
                     recorder,
                 ) {}
+            SettingsCategory.LANGUAGE ->
+                languageSettings(
+                    language = languageAuditState(),
+                    draft = SettingsDraft.from(AppSettings(), ResourceManagerState()),
+                    recorder = recorder,
+                    onDraftChange = {},
+                    actions = LanguageSettingsActions(),
+                )
             else ->
                 settingsCard(selected, recorder, "audit-placeholder") {
                     Text(stringResource(selected.label))
@@ -910,6 +926,41 @@ private fun SettingsResourcesFixture(setup: SetupUiState) {
         )
     }
 }
+
+/** One language of each kind: active, installed, needing its data, and not minable here. */
+private fun languageAuditState(): LanguageSettingsState =
+    LanguageSettingsState(
+        profiles =
+            listOf(
+                languageAuditProfile("ja", "日本語", "Japanese"),
+                languageAuditProfile("es", "Español", "Spanish"),
+                languageAuditProfile("ko", "한국어", "Korean", LanguageUnavailableReason.DATA_REQUIRED),
+                languageAuditProfile("ru", "Русский", "Russian", LanguageUnavailableReason.DATA_REQUIRED),
+                languageAuditProfile("th", "ไทย", "Thai", LanguageUnavailableReason.UNSUPPORTED),
+            ),
+    )
+
+private fun languageAuditProfile(
+    code: String,
+    displayName: String,
+    englishName: String,
+    reason: LanguageUnavailableReason? = null,
+): LanguageProfileInfo =
+    LanguageProfileInfo(
+        code = code,
+        displayName = displayName,
+        englishName = englishName,
+        unavailableReason = reason,
+        scriptVariants = emptyList(),
+        contentDirection = ContentDirection.LTR,
+        contentLanguage = code,
+        speechLanguage = code,
+        audioTrackCodes = listOf(code),
+        capabilities = emptySet(),
+        requiresUnidic = code == "ja",
+        scopedDefaults = emptyMap(),
+        extraCardFields = emptyList(),
+    )
 
 @Composable
 private fun SettingsFilteringFixture() {

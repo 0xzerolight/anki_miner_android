@@ -185,6 +185,7 @@ class UiAuditScreenshotTest {
                 SettingsAuditState.SAVE_FAILED,
                 SettingsAuditState.MEDIA,
                 SettingsAuditState.WORD_FILTERS,
+                SettingsAuditState.LANGUAGE,
             ).map { state ->
                 CaptureTarget(
                     screen = "settings",
