@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -637,6 +638,16 @@ private fun LazyListScope.curationItems(
 ) {
     val curation = state.curation ?: return
     val enabled = !state.curationPending && !state.cancelPending
+    if (visibleCandidates.isEmpty()) {
+        item(key = "reading_curation_no_match", contentType = "hint") {
+            Text(
+                text = stringResource(R.string.result_not_mined_no_match),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        return
+    }
     visibleCandidates.forEachIndexed { index, candidate ->
         val position = rowPositions[index]
         val selected = candidate.candidateId in curation.selectedCandidateIds
