@@ -88,10 +88,10 @@ import com.ankiminer.android.ui.settings.settingsCategoryFor
 import com.ankiminer.android.ui.settings.setupAttentionCount
 import com.ankiminer.android.ui.theme.AnkiMinerTokens
 import com.ankiminer.android.ui.theme.LargeFontScale
+import com.ankiminer.android.ui.theme.PrimaryActionButton
 import com.ankiminer.android.ui.theme.ScreenTitle
 import com.ankiminer.android.ui.theme.SecondaryActionButton
 import com.ankiminer.android.ui.theme.SupportingText
-import com.ankiminer.android.ui.theme.UtilityActionButton
 import com.ankiminer.android.ui.theme.accentTextColor
 import com.ankiminer.android.ui.video.TimingPreviewOverlay
 import com.ankiminer.android.ui.video.VideoMiningRoute
@@ -1043,7 +1043,7 @@ internal fun MiningReadinessActions(
                 )
             MiningReadinessAction.WAIT -> return
         }
-    UtilityActionButton(
+    PrimaryActionButton(
         onClick = actionSpec.onClick,
         modifier = Modifier.fillMaxWidth(),
     ) {
