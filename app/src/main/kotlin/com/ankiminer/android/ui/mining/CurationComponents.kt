@@ -561,7 +561,8 @@ internal fun CurationCandidateRow(
                             .semantics { contentDescription = includeLabel },
                 )
                 Column(
-                    modifier = Modifier.weight(1f),
+                    // Enlarged text outgrows the checkbox and needs its own air above and below.
+                    modifier = Modifier.weight(1f).padding(vertical = AnkiMinerTokens.Space.line),
                     verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.micro),
                 ) {
                     Text(
