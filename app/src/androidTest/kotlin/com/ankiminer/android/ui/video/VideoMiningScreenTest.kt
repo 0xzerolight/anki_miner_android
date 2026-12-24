@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -38,6 +40,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
@@ -1723,18 +1726,26 @@ class VideoMiningScreenTest {
         val request = request().copy(page = CurationPage(1, 3, 2, 6))
         var finished = false
         composeRule.setContent {
-            AnkiMinerTheme {
-                ScreenUnderTest(
-                    state =
-                        VideoMiningUiState(
-                            runState = MiningRunState.Curating(request),
-                            curation = curationState(request, previousPageSelectedCount = 3),
-                        ),
-                    onFinishCuration = { finished = true },
-                )
+            // Large text is compact at any width: Finish goes under the count, never beside it.
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
+            ) {
+                AnkiMinerTheme {
+                    ScreenUnderTest(
+                        state =
+                            VideoMiningUiState(
+                                runState = MiningRunState.Curating(request),
+                                curation = curationState(request, previousPageSelectedCount = 3),
+                            ),
+                        onFinishCuration = { finished = true },
+                    )
+                }
             }
         }
-        composeRule.onNodeWithText("5 selected · page 2 of 3").assertExists()
+        val count = composeRule.onNodeWithText("5 selected · page 2 of 3").getUnclippedBoundsInRoot()
+        val finish =
+            composeRule.onNodeWithTag(VideoMiningTestTags.FINISH_CURATION).getUnclippedBoundsInRoot()
+        assertTrue("Finish must not take width from the count", finish.top >= count.bottom)
         composeRule.onNodeWithText("Next (2)").assertExists()
         // Finish counts the whole run (3 earlier + 2 here); Next counts this page.
         composeRule

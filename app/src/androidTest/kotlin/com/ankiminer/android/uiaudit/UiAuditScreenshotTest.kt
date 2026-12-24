@@ -42,6 +42,7 @@ import com.ankiminer.android.ui.theme.ThemePalette
 import com.ankiminer.android.ui.theme.ThemePalettes
 import com.ankiminer.android.ui.video.VideoMiningScreen
 import com.ankiminer.android.ui.video.VideoMiningTestTags
+import com.ankiminer.android.ui.video.VideoMiningUiState
 import com.ankiminer.android.ui.wizard.OnboardingWizardCallbacks
 import com.ankiminer.android.ui.wizard.OnboardingWizardContent
 import com.ankiminer.android.ui.wizard.WizardStep
@@ -74,16 +75,23 @@ class UiAuditScreenshotTest {
                     state = state.fileName,
                     destination = AnkiMinerDestination.VIDEO,
                 ) {
-                    AuditVideoMiningScreen(state = state)
+                    AuditVideoMiningScreen(state = videoAuditState(state))
                 }
             } +
+                CaptureTarget(
+                    screen = "video",
+                    state = "curation-paged",
+                    destination = AnkiMinerDestination.VIDEO,
+                ) {
+                    AuditVideoMiningScreen(state = videoPagedCurationAuditState())
+                } +
                 CaptureTarget(
                     screen = "video",
                     state = "curation-preview-failure",
                     destination = AnkiMinerDestination.VIDEO,
                 ) {
                     AuditVideoMiningScreen(
-                        state = MiningAuditState.CURATION,
+                        state = videoAuditState(MiningAuditState.CURATION),
                         playerFactory = {
                             FakeCurationPreviewPlayer().apply {
                                 failureOnBind =
@@ -97,13 +105,13 @@ class UiAuditScreenshotTest {
 
     @Composable
     private fun AuditVideoMiningScreen(
-        state: MiningAuditState,
+        state: VideoMiningUiState,
         playerFactory: (android.content.Context) -> FakeCurationPreviewPlayer = {
             FakeCurationPreviewPlayer()
         },
     ) {
         VideoMiningScreen(
-            state = videoAuditState(state),
+            state = state,
             onPickVideo = {},
             onPickSubtitle = {},
             onClearVideo = {},

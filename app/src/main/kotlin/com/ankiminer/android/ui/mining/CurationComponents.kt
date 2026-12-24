@@ -74,6 +74,7 @@ import com.ankiminer.android.ui.theme.ChevronGlyph
 import com.ankiminer.android.ui.theme.CompactOutlinedTextField
 import com.ankiminer.android.ui.theme.SecondaryActionButton
 import com.ankiminer.android.ui.theme.accentTextButtonColors
+import com.ankiminer.android.ui.theme.isCompactLayout
 import com.ankiminer.android.ui.theme.selectedRowContainer
 
 internal const val CURATION_SEARCH_TEST_TAG = "curation_search"
@@ -98,7 +99,8 @@ private fun CurationSort.label(): Int =
 
 /**
  * Fixed chrome above the candidate list: one header row (select visible, how much is selected,
- * Finish on a non-final page, the tools toggle) and, folded or open, the projection controls.
+ * Finish on a non-final page, the tools toggle) and, folded or open, the projection controls. On a
+ * narrow window or at large text Finish takes its own line, so the count keeps room for its words.
  *
  * It is pinned rather than scrolled because all of it stays relevant for the whole page. As list
  * items, the count and the search field left the screen after two flicks.
@@ -130,6 +132,23 @@ internal fun CurationChrome(
     var toolsExpanded by rememberSaveable {
         mutableStateOf(curationToolsStartExpanded(candidateCount, windowHeightDp))
     }
+    val compact = isCompactLayout()
+    val finishButton: (@Composable (Modifier) -> Unit)? =
+        if (page != null && !isFinalPage) {
+            { buttonModifier: Modifier ->
+                TextButton(
+                    onClick = onFinishCuration,
+                    enabled = enabled,
+                    modifier = buttonModifier.heightIn(min = 48.dp).testTag(finishTestTag),
+                    colors = accentTextButtonColors(),
+                ) {
+                    // N is what Finish will mine: the run total, as in the header beside it.
+                    Text(stringResource(R.string.confirm_curation_final_page, runSelectedCount))
+                }
+            }
+        } else {
+            null
+        }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
@@ -177,17 +196,7 @@ internal fun CurationChrome(
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.labelLarge,
             )
-            if (page != null && !isFinalPage) {
-                TextButton(
-                    onClick = onFinishCuration,
-                    enabled = enabled,
-                    modifier = Modifier.heightIn(min = 48.dp).testTag(finishTestTag),
-                    colors = accentTextButtonColors(),
-                ) {
-                    // N is what Finish will mine: the run total, as in the header beside it.
-                    Text(stringResource(R.string.confirm_curation_final_page, runSelectedCount))
-                }
-            }
+            if (!compact) finishButton?.invoke(Modifier)
             val toggleDescription =
                 stringResource(
                     if (toolsExpanded) {
@@ -213,6 +222,7 @@ internal fun CurationChrome(
                 ChevronGlyph(pointsUp = toolsExpanded)
             }
         }
+        if (compact) finishButton?.invoke(Modifier.align(Alignment.End))
         if (toolsExpanded) {
             CurationControls(
                 query = query,

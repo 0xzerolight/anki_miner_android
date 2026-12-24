@@ -57,6 +57,7 @@ import com.ankiminer.android.media.SafDocument
 import com.ankiminer.android.mining.AnkiWriteState
 import com.ankiminer.android.mining.CurationBlockBox
 import com.ankiminer.android.mining.CurationCandidate
+import com.ankiminer.android.mining.CurationPage
 import com.ankiminer.android.mining.CurationPageContext
 import com.ankiminer.android.mining.CurationRequest
 import com.ankiminer.android.mining.CurationSentence
@@ -245,6 +246,18 @@ internal fun videoAuditState(
                 commandError = MiningCommandError.START,
             )
     }
+}
+
+/** A middle page of a paged run: the header carries the run total and Finish. */
+internal fun videoPagedCurationAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    val request = (state.runState as MiningRunState.Curating).request
+    val page =
+        CurationPage(pageIndex = 1, pageCount = 3, candidateStart = 100, totalCandidates = 250)
+    return state.copy(
+        runState = MiningRunState.Curating(request.copy(page = page)),
+        curation = state.curation?.copy(page = page, previousPageSelectedCount = 92),
+    )
 }
 
 internal fun readingAuditState(
