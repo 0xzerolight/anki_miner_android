@@ -66,6 +66,8 @@ import com.ankiminer.android.mining.MiningProgress
 import com.ankiminer.android.mining.MiningRunState
 import com.ankiminer.android.mining.NotificationPermissionReadiness
 import com.ankiminer.android.mining.ProcessingResult
+import com.ankiminer.android.ui.mining.ClipWindowSeconds
+import com.ankiminer.android.ui.mining.ClipWindowUiState
 import com.ankiminer.android.ui.reading.ReadingCurationUiState
 import com.ankiminer.android.ui.reading.ReadingDocumentSlotState
 import com.ankiminer.android.ui.reading.ReadingMiningCommandError
@@ -259,6 +261,28 @@ internal fun videoPagedCurationAuditState(): VideoMiningUiState {
         curation = state.curation?.copy(page = page, previousPageSelectedCount = 92),
     )
 }
+
+/** The focused word with one clip edge moved, so the trim controls also show Reset. */
+internal fun videoTrimmedClipAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    return state.copy(
+        curation =
+            state.curation?.copy(
+                clipWindow =
+                    ClipWindowUiState(
+                        window = ClipWindowSeconds(startSeconds = 3.5, endSeconds = 6.2),
+                        travelStartSeconds = 0.5,
+                        travelEndSeconds = 9.5,
+                        overridden = true,
+                        defaultWindow = ClipWindowSeconds(startSeconds = 3.5, endSeconds = 6.5),
+                    ),
+            ),
+    )
+}
+
+/** The candidate whose detail [videoTrimmedClipAuditState] has open. */
+internal fun videoTrimmedClipCandidateId(): String =
+    requireNotNull(videoTrimmedClipAuditState().curation?.focusedCandidateId)
 
 internal fun readingAuditState(
     auditState: MiningAuditState,

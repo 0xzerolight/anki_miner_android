@@ -17,12 +17,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ankiminer.android.R
@@ -84,6 +86,16 @@ class UiAuditScreenshotTest {
                     destination = AnkiMinerDestination.VIDEO,
                 ) {
                     AuditVideoMiningScreen(state = videoPagedCurationAuditState())
+                } +
+                CaptureTarget(
+                    screen = "video",
+                    state = "curation-clip-trimmed",
+                    destination = AnkiMinerDestination.VIDEO,
+                    scrollToNodeTag =
+                        VideoMiningTestTags.candidateClipReadout(videoTrimmedClipCandidateId()),
+                    lazyListTag = VideoMiningTestTags.CONTENT,
+                ) {
+                    AuditVideoMiningScreen(state = videoTrimmedClipAuditState())
                 } +
                 CaptureTarget(
                     screen = "video",
@@ -348,6 +360,14 @@ class UiAuditScreenshotTest {
                         composeRule.onNodeWithTag(listTag).performScrollToIndex(0)
                         composeRule.waitForIdle()
                     }
+                    target.scrollToNodeTag?.let { nodeTag ->
+                        val listTag =
+                            checkNotNull(target.lazyListTag) {
+                                "A lazy-list scroll requires a container tag"
+                            }
+                        composeRule.onNodeWithTag(listTag).performScrollToNode(hasTestTag(nodeTag))
+                        composeRule.waitForIdle()
+                    }
                     writeCapture(request)
                 }
             }
@@ -438,6 +458,7 @@ class UiAuditScreenshotTest {
         val snackbarMessage: String? = null,
         val waitForText: String? = null,
         val waitForLazyListKey: String? = null,
+        val scrollToNodeTag: String? = null,
         val lazyListTag: String? = null,
         val content: @Composable () -> Unit,
     ) {

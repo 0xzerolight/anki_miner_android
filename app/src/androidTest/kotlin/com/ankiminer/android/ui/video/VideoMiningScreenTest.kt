@@ -665,6 +665,10 @@ class VideoMiningScreenTest {
         val initialText = context.getString(R.string.curation_clip_window, 1.0, 3.0, 2.0)
         assertEquals(initialText, clipReadoutText("candidate-1"))
         composeRule.onNodeWithTag(VideoMiningTestTags.candidateClipReset("candidate-1")).assertDoesNotExist()
+        val sliderBefore =
+            composeRule
+                .onNodeWithTag(VideoMiningTestTags.candidateClipSlider("candidate-1"))
+                .getUnclippedBoundsInRoot()
 
         composeRule.onNodeWithTag(VideoMiningTestTags.candidateClipSlider("candidate-1")).performTouchInput {
             down(Offset(right - 4f, centerY))
@@ -673,6 +677,13 @@ class VideoMiningScreenTest {
         }
 
         composeRule.waitForIdle()
+        val sliderAfter =
+            composeRule
+                .onNodeWithTag(VideoMiningTestTags.candidateClipSlider("candidate-1"))
+                .getUnclippedBoundsInRoot()
+        // Reset appearing must not take width from the slider or move the buttons beside it.
+        assertEquals(sliderBefore.left.value, sliderAfter.left.value, 0.5f)
+        assertEquals(sliderBefore.right.value, sliderAfter.right.value, 0.5f)
         assertNotEquals(initialText, clipReadoutText("candidate-1"))
         composeRule.onNodeWithTag(VideoMiningTestTags.candidateClipReset("candidate-1")).assertIsEnabled()
     }
