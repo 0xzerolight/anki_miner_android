@@ -915,7 +915,6 @@
     <string name="anki_setup_failed">La configuración de Anki no se completó. Revise el estado e inténtelo de nuevo.</string>
     <string name="anki_setup_schedule_failed">No se pudo programar la configuración de Anki</string>
     <string name="notices_title">Avisos de terceros</string>
-    <string name="notices_documents_heading">Documentos de avisos incluidos</string>
     <string name="b3_settings_category_anki">Tarjetas y Anki</string>
     <string name="b3_settings_category_media">Multimedia</string>
     <string name="b3_settings_category_resources">Recursos</string>

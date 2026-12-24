@@ -921,7 +921,6 @@
     <string name="anki_setup_failed">Настройка Anki не завершена. Проверьте состояние и повторите попытку.</string>
     <string name="anki_setup_schedule_failed">Не удалось запланировать настройку Anki</string>
     <string name="notices_title">Уведомления о сторонних компонентах</string>
-    <string name="notices_documents_heading">Включённые документы уведомлений</string>
     <string name="b3_settings_category_anki">Карточки и Anki</string>
     <string name="b3_settings_category_media">Медиа</string>
     <string name="b3_settings_category_resources">Ресурсы</string>

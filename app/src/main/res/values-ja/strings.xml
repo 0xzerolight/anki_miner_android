@@ -906,7 +906,6 @@
     <string name="anki_setup_failed">Ankiのセットアップが完了しませんでした。状態を確認してから再試行してください。</string>
     <string name="anki_setup_schedule_failed">Ankiのセットアップをスケジュールできませんでした</string>
     <string name="notices_title">サードパーティ通知</string>
-    <string name="notices_documents_heading">収録されている通知文書</string>
 
     <!-- Batch 3: Settings and wizard -->
     <string name="b3_settings_category_anki">カードと Anki</string>

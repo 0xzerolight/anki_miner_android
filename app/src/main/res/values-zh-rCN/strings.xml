@@ -903,7 +903,6 @@
     <string name="anki_setup_failed">Anki 设置未完成。请检查状态后重试。</string>
     <string name="anki_setup_schedule_failed">无法安排 Anki 设置</string>
     <string name="notices_title">第三方声明</string>
-    <string name="notices_documents_heading">随附的声明文档</string>
     <string name="b3_settings_category_anki">卡片和 Anki</string>
     <string name="b3_settings_category_media">媒体</string>
     <string name="b3_settings_category_resources">资源</string>

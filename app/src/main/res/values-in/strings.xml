@@ -903,7 +903,6 @@
     <string name="anki_setup_failed">Penyiapan Anki tidak selesai. Tinjau status dan coba lagi.</string>
     <string name="anki_setup_schedule_failed">Penyiapan Anki tidak dapat dijadwalkan</string>
     <string name="notices_title">Pemberitahuan pihak ketiga</string>
-    <string name="notices_documents_heading">Dokumen pemberitahuan yang dibundel</string>
     <string name="b3_settings_category_anki">Kartu &amp; Anki</string>
     <string name="b3_settings_category_media">Media</string>
     <string name="b3_settings_category_resources">Sumber daya</string>

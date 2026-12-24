@@ -37,7 +37,6 @@ class LegalScreensAccessibilityTest {
                 .isNotEmpty()
         }
 
-        assertNoticeHeading("Bundled notice documents")
         assertNoticeHeading("NOTICE.md")
         assertNoticeHeading("Third-party notices")
         composeRule.onNodeWithText("# Third-party notices").assertDoesNotExist()
