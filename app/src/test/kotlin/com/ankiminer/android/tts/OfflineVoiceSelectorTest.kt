@@ -1,5 +1,6 @@
 package com.ankiminer.android.tts
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -113,6 +114,32 @@ class OfflineVoiceSelectorTest {
         assertEquals("id", ttsLanguage("in-ID"))
         assertEquals("yi", ttsLanguage("ji"))
         assertEquals("fa", ttsLanguage("fa-IR"))
+    }
+
+    @Test
+    fun threeLetterVoiceLocalesFoldToTwoLetterTags() {
+        assertEquals("ja-JP", voiceLanguageTag(Locale("jpn", "JPN", "f00")))
+        assertEquals("pt-PT", voiceLanguageTag(Locale("por", "PRT", "f00")))
+        assertEquals("pt-BR", voiceLanguageTag(Locale("por", "BRA", "f00")))
+        assertEquals("es", voiceLanguageTag(Locale("spa", "", "default")))
+        assertEquals("he-IL", voiceLanguageTag(Locale("heb", "ISR")))
+        assertEquals("yue-HK", voiceLanguageTag(Locale("yue", "HKG")))
+        assertEquals("yue", voiceLanguageTag(Locale("yue")))
+        assertEquals("fil-PH", voiceLanguageTag(Locale("fil", "PH")))
+        assertEquals("ja-JP", voiceLanguageTag(Locale("ja", "JP")))
+    }
+
+    @Test
+    fun threeLetterVoicesAreSelectedByLanguageAndRegion() {
+        val voices =
+            listOf(
+                voice("japanese", voiceLanguageTag(Locale("jpn", "JPN", "f00"))),
+                voice("brazilian", voiceLanguageTag(Locale("por", "BRA", "f00")), quality = 500),
+                voice("european", voiceLanguageTag(Locale("por", "PRT", "f00"))),
+            )
+
+        assertEquals("japanese", selectOfflineVoice(voices, "ja"))
+        assertEquals("european", selectOfflineVoice(voices, "pt-PT"))
     }
 
     @Test
