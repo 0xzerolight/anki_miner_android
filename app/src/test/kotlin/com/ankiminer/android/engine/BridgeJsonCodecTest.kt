@@ -1859,6 +1859,29 @@ class BridgeJsonCodecTest {
     }
 
     @Test
+    fun `accepts a sentence rule of i+1 to i+3 and rejects any other`() {
+        listOf(1L, 2L, 3L).forEach { maxUnknown ->
+            val decoded =
+                BridgeJsonCodec.decode(
+                    videoRunWithSettings(""""sentence_rule_max_unknown":$maxUnknown"""),
+                ) as BridgeMessage.VideoRun
+
+            assertEquals(
+                mapOf("sentence_rule_max_unknown" to BridgeJsonValue.Integer(maxUnknown)),
+                decoded.request.configSnapshot.settings,
+            )
+        }
+        listOf(0, 4).forEach { outside ->
+            assertEquals(
+                BridgeProtocolCategory.INVALID_VALUE,
+                protocolFailure {
+                    BridgeJsonCodec.decode(videoRunWithSettings(""""sentence_rule_max_unknown":$outside"""))
+                }.category,
+            )
+        }
+    }
+
+    @Test
     fun `accepts the Grammar switches and rejects a non-boolean one`() {
         val switches = listOf("mine_grammar_points", "mine_interjections", "mine_te_auxiliaries")
         val decoded =

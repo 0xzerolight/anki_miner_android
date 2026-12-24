@@ -759,6 +759,7 @@ class AppSettingsRepositoryTest {
                 boldTargetInSentence = null,
                 deduplicateSentences = false,
                 useIPlusOneFilter = null,
+                sentenceRuleMaxUnknown = null,
                 maxSentenceDurationSeconds = null,
                 maxSentenceCharacters = null,
                 readingMinimumOccurrence = null,
@@ -989,6 +990,7 @@ class AppSettingsRepositoryTest {
             boldTargetInSentence = true,
             deduplicateSentences = false,
             useIPlusOneFilter = true,
+            sentenceRuleMaxUnknown = 2,
             maxSentenceDurationSeconds = 8.0,
             maxSentenceCharacters = 48,
             readingMinimumOccurrence = 2,
@@ -1165,6 +1167,10 @@ class AppSettingsRepositoryTest {
             corruptBoolean(
                 "use_i_plus_one",
                 original.copy(useIPlusOneFilter = defaults.useIPlusOneFilter),
+            ),
+            corruptInt(
+                "sentence_rule_max_unknown",
+                original.copy(sentenceRuleMaxUnknown = defaults.sentenceRuleMaxUnknown),
             ),
             corruptDouble(
                 "max_sentence_duration_seconds",

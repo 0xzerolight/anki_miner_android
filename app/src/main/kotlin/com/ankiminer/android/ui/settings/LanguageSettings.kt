@@ -134,12 +134,13 @@ internal data class LanguageSettingsActions(
  * The language a Retry on the Language card downloads and switches to, or null for the generic
  * retry. A failed "Download and switch" records its language as the set's target; while that
  * language still needs its data, Retry re-runs the whole action (install, re-read the profiles,
- * switch) rather than only the install. One that reads available or is already active was left
- * there by the user, so its Retry only finishes the install.
+ * switch) rather than only the install. That holds for the active language too, whose row would
+ * otherwise go on asking for the download. One that reads available was left there by the user, so
+ * its Retry only finishes the install.
  */
 internal fun LanguageSettingsState.downloadAndSwitchRetry(failure: ResourceFailure): String? {
     if (failure.origin != ResourceFailureOrigin.RECOMMENDED_SET) return null
-    val code = failure.retry.targetId?.takeIf { it != activeCode } ?: return null
+    val code = failure.retry.targetId ?: return null
     val profile = profiles.firstOrNull { it.code == code } ?: return null
     return code.takeIf { profile.unavailableReason == LanguageUnavailableReason.DATA_REQUIRED }
 }

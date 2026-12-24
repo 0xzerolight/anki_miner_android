@@ -228,7 +228,7 @@
     <string name="result_not_mined_reason_name_list">В наборе имён — Настройки → Фильтры слов</string>
     <string name="result_not_mined_reason_occurrence">Встречается реже заданного минимума — Настройки → Фильтры слов</string>
     <string name="result_not_mined_reason_one_per_sentence">Карточку получило другое слово из того же предложения — Настройки → Предложения</string>
-    <string name="result_not_mined_reason_i_plus_one">Нет предложения, в котором это единственное неизвестное слово — Настройки → Предложения</string>
+    <string name="result_not_mined_reason_i_plus_one">Нет предложения с достаточно малым числом неизвестных слов — Настройки → Предложения</string>
     <string name="result_not_mined_reason_sentence_length">Предложение слишком длинное — Настройки → Предложения</string>
     <string name="result_not_mined_reason_same_card">Та же карточка, что и у другого написания в этом запуске</string>
     <string name="result_not_mined_reason_media_failed">Не удалось извлечь медиафайлы</string>
@@ -756,8 +756,12 @@
     <string name="settings_sentence_rule_all">Майнить каждое незнакомое слово</string>
     <string name="settings_sentence_rule_dedup">Одна карточка на предложение</string>
     <string name="settings_sentence_rule_i_plus_one">Только предложения i+1 (ровно одно незнакомое слово)</string>
+    <string name="settings_sentence_rule_i_plus_two">Предложения до i+2 (не более двух незнакомых слов)</string>
+    <string name="settings_sentence_rule_i_plus_three">Предложения до i+3 (не более трёх незнакомых слов)</string>
     <string name="settings_sentence_rule_dedup_help">Майнит не более одного слова на каждый пример предложения. Слово, чьё предложение уже занято, переходит на другую строку, где оно встречается, и пропускается, только если заняты все его строки. Слова из белого списка при этом всё равно майнятся.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Майнит только слова из предложений ровно с одним незнакомым словом (i+1). Слова из белого списка при этом всё равно майнятся.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Майнит только слова из предложений не более чем с двумя незнакомыми словами (i+1 или i+2). Каждое незнакомое слово такого предложения может получить свою карточку. Слова из белого списка при этом всё равно майнятся.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Майнит только слова из предложений не более чем с тремя незнакомыми словами (от i+1 до i+3). Каждое незнакомое слово такого предложения может получить свою карточку. Слова из белого списка при этом всё равно майнятся.</string>
     <string name="settings_pick_best_sentence">Выбирать самое понятное предложение для каждого слова</string>
     <string name="settings_pick_best_sentence_help">Если слово встречается в нескольких строках, его карточка берёт строку с наименьшим числом незнакомых слов и удобной длиной, а не первую. При отборе слов по-прежнему показываются все строки, а порядок карточек не меняется.</string>
     <string name="settings_pitch_format_help">Ромадзи соответствует CSS Yomitan/Lapis; японский — для старых заметок.</string>

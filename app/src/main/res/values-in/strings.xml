@@ -213,7 +213,7 @@
     <string name="result_not_mined_reason_name_list">Ada dalam daftar nama — Pengaturan → Filter kata</string>
     <string name="result_not_mined_reason_occurrence">Muncul lebih sedikit dari batas minimum Anda — Pengaturan → Filter kata</string>
     <string name="result_not_mined_reason_one_per_sentence">Kata lain dalam kalimat yang sama mendapatkan kartu — Pengaturan → Kalimat</string>
-    <string name="result_not_mined_reason_i_plus_one">Tidak ada kalimat dengan kata ini sebagai satu-satunya kata yang tidak dikenal — Pengaturan → Kalimat</string>
+    <string name="result_not_mined_reason_i_plus_one">Tidak ada kalimat dengan jumlah kata yang tidak dikenal cukup sedikit — Pengaturan → Kalimat</string>
     <string name="result_not_mined_reason_sentence_length">Kalimat terlalu panjang — Pengaturan → Kalimat</string>
     <string name="result_not_mined_reason_same_card">Kartu yang sama dengan ejaan lain pada proses ini</string>
     <string name="result_not_mined_reason_media_failed">Media tidak dapat diekstrak</string>
@@ -738,8 +738,12 @@
     <string name="settings_sentence_rule_all">Mining setiap kata yang tidak diketahui</string>
     <string name="settings_sentence_rule_dedup">Satu kartu per kalimat</string>
     <string name="settings_sentence_rule_i_plus_one">Hanya kalimat i+1 (tepat satu kata tidak diketahui)</string>
+    <string name="settings_sentence_rule_i_plus_two">Kalimat hingga i+2 (paling banyak dua kata tidak diketahui)</string>
+    <string name="settings_sentence_rule_i_plus_three">Kalimat hingga i+3 (paling banyak tiga kata tidak diketahui)</string>
     <string name="settings_sentence_rule_dedup_help">Mining paling banyak satu kata per kalimat contoh. Kata yang kalimatnya sudah terpakai pindah ke baris lain tempat kata itu muncul, dan hanya dilewati jika semua barisnya sudah terpakai. Kata pada daftar putih tetap di-mining.</string>
     <string name="settings_sentence_rule_i_plus_one_help">Hanya mining kata dalam kalimat yang memiliki tepat satu kata tidak diketahui (i+1). Kata pada daftar putih tetap di-mining.</string>
+    <string name="settings_sentence_rule_i_plus_two_help">Hanya mining kata dalam kalimat yang memiliki paling banyak dua kata tidak diketahui (i+1 atau i+2). Setiap kata tidak diketahui dalam kalimat seperti itu bisa mendapatkan kartunya sendiri. Kata pada daftar putih tetap di-mining.</string>
+    <string name="settings_sentence_rule_i_plus_three_help">Hanya mining kata dalam kalimat yang memiliki paling banyak tiga kata tidak diketahui (i+1 hingga i+3). Setiap kata tidak diketahui dalam kalimat seperti itu bisa mendapatkan kartunya sendiri. Kata pada daftar putih tetap di-mining.</string>
     <string name="settings_pick_best_sentence">Pilih kalimat yang paling jelas untuk setiap kata</string>
     <string name="settings_pick_best_sentence_help">Jika suatu kata muncul di beberapa baris, kartunya memakai baris dengan kata tidak diketahui paling sedikit dan panjang yang nyaman, bukan baris pertama. Kurasi Kata tetap mencantumkan setiap baris, dan urutan kartu tidak berubah.</string>
     <string name="settings_pitch_format_help">Romaji cocok dengan CSS Yomitan/Lapis; Jepang untuk catatan lama.</string>
