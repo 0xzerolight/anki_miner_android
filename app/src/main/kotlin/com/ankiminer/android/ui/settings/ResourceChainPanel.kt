@@ -216,11 +216,11 @@ internal fun ResourceChainPanel(
 }
 
 /**
- * Two text lines, the enable checkbox, and the move arrows.
+ * The name over its detail, the enable checkbox, and the move arrows.
  *
- * The second line is composed even when there is nothing to say on it, so every row measures the
- * same height and the arrow columns stay aligned down the list. Non-movable rows hold their arrow
- * slots open with spacers for the same reason.
+ * The detail wraps rather than being cut: its last part is the status or warning, the only
+ * explanation the row gives, so rows may differ in height. The arrow columns stay aligned because
+ * their slots have a fixed width; non-movable rows hold them open with spacers.
  */
 @Composable
 private fun ResourcePanelRow(
@@ -275,15 +275,13 @@ private fun ResourcePanelRow(
                 text = row.title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Checkbox(

@@ -552,6 +552,14 @@ internal fun UiAuditSettingsFixture(
                             ),
                     ),
             )
+        } else if (focus == SettingsAuditState.RESOURCE_SELECTED) {
+            // The row under the selected one is broken, for its repair warning.
+            baseSetup.copy(
+                dictionaries =
+                    baseSetup.dictionaries.mapIndexed { index, dictionary ->
+                        if (index == 1) dictionary.copy(schemaOk = false) else dictionary
+                    },
+            )
         } else {
             baseSetup
         }
