@@ -539,10 +539,13 @@ internal fun CurationCandidateRow(
         Column {
             if (!position.startsRun) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
+                // No start inset: the checkbox's 48dp touch box already carries one, and it lines
+                // the box up with the header's and the sentence radios.
                 modifier =
                     Modifier.padding(
-                        horizontal = AnkiMinerTokens.Space.group,
-                        vertical = AnkiMinerTokens.Space.line,
+                        end = AnkiMinerTokens.Space.group,
+                        top = AnkiMinerTokens.Space.line,
+                        bottom = AnkiMinerTokens.Space.line,
                     ),
                 horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
                 verticalAlignment = Alignment.CenterVertically,
