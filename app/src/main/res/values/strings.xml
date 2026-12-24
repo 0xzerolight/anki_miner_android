@@ -51,7 +51,7 @@
     <string name="audio_tracks_none">No audio tracks found in this file.</string>
     <string name="audio_tracks_single">This file has only one audio track.</string>
     <string name="audio_tracks_auto_detected">Auto-detect (currently: Track %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Auto-detect (no Japanese track found — will use the first track)</string>
+    <string name="audio_tracks_auto_none">Auto-detect (no track in the mining language — will use the first track)</string>
     <string name="audio_tracks_apply">Apply</string>
     <string name="audio_tracks_close">Close</string>
     <string name="audio_tracks_track_label">Track %1$d — %2$s · %3$s</string>

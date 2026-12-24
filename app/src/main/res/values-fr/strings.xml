@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">Aucune piste audio trouvée dans ce fichier.</string>
     <string name="audio_tracks_single">Ce fichier n\'a qu\'une seule piste audio.</string>
     <string name="audio_tracks_auto_detected">Détection automatique (actuellement : piste %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Détection automatique (aucune piste japonaise trouvée — la première piste sera utilisée)</string>
+    <string name="audio_tracks_auto_none">Détection automatique (aucune piste dans la langue d\'extraction — la première piste sera utilisée)</string>
     <string name="audio_tracks_apply">Appliquer</string>
     <string name="audio_tracks_close">Fermer</string>
     <string name="audio_tracks_track_label">Piste %1$d — %2$s · %3$s</string>

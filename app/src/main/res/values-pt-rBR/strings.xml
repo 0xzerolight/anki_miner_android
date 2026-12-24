@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">Nenhuma faixa de áudio encontrada neste arquivo.</string>
     <string name="audio_tracks_single">Este arquivo tem apenas uma faixa de áudio.</string>
     <string name="audio_tracks_auto_detected">Detecção automática (atual: Faixa %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Detecção automática (nenhuma faixa em japonês encontrada — usará a primeira faixa)</string>
+    <string name="audio_tracks_auto_none">Detecção automática (nenhuma faixa no idioma de mineração — usará a primeira faixa)</string>
     <string name="audio_tracks_apply">Aplicar</string>
     <string name="audio_tracks_close">Fechar</string>
     <string name="audio_tracks_track_label">Faixa %1$d — %2$s · %3$s</string>

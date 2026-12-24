@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">Nessuna traccia audio trovata in questo file.</string>
     <string name="audio_tracks_single">Questo file ha una sola traccia audio.</string>
     <string name="audio_tracks_auto_detected">Rilevamento automatico (attuale: traccia %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Rilevamento automatico (nessuna traccia giapponese trovata — verrà usata la prima traccia)</string>
+    <string name="audio_tracks_auto_none">Rilevamento automatico (nessuna traccia nella lingua di mining — verrà usata la prima traccia)</string>
     <string name="audio_tracks_apply">Applica</string>
     <string name="audio_tracks_close">Chiudi</string>
     <string name="audio_tracks_track_label">Traccia %1$d — %2$s · %3$s</string>

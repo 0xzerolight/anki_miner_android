@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">此文件中未找到音轨。</string>
     <string name="audio_tracks_single">此文件只有一条音轨。</string>
     <string name="audio_tracks_auto_detected">自动检测（当前：音轨 %1$d — %2$s）</string>
-    <string name="audio_tracks_auto_none">自动检测（未找到日语音轨 — 将使用第一条音轨）</string>
+    <string name="audio_tracks_auto_none">自动检测（未找到挖词语言的音轨 — 将使用第一条音轨）</string>
     <string name="audio_tracks_apply">应用</string>
     <string name="audio_tracks_close">关闭</string>
     <string name="audio_tracks_track_label">音轨 %1$d — %2$s · %3$s</string>

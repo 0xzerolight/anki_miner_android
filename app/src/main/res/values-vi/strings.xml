@@ -44,7 +44,7 @@
     <string name="audio_tracks_none">Không tìm thấy bản âm thanh nào trong tệp này.</string>
     <string name="audio_tracks_single">Tệp này chỉ có một bản âm thanh.</string>
     <string name="audio_tracks_auto_detected">Tự động phát hiện (hiện tại: Bản %1$d — %2$s)</string>
-    <string name="audio_tracks_auto_none">Tự động phát hiện (không tìm thấy bản tiếng Nhật — sẽ dùng bản đầu tiên)</string>
+    <string name="audio_tracks_auto_none">Tự động phát hiện (không có bản nào bằng ngôn ngữ khai thác — sẽ dùng bản đầu tiên)</string>
     <string name="audio_tracks_apply">Áp dụng</string>
     <string name="audio_tracks_close">Đóng</string>
     <string name="audio_tracks_track_label">Bản %1$d — %2$s · %3$s</string>
