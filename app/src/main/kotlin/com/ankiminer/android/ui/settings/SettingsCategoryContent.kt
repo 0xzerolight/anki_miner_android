@@ -1811,7 +1811,7 @@ private fun LazyListScope.uiSettings(
         var editingSlot by rememberSaveable { mutableStateOf<String?>(null) }
         val editing = editingSlot?.let(ThemeSlot::valueOf)
         SettingsSection(stringResource(R.string.settings_ui_section)) {
-            Text(stringResource(R.string.settings_theme_mode))
+            Text(stringResource(R.string.settings_theme_mode), style = MaterialTheme.typography.titleSmall)
             AdaptiveChoiceSelector(
                 values = ThemeMode.entries,
                 selected = draft.theme,
@@ -1962,10 +1962,7 @@ private fun LazyListScope.diagnosticsSettings(
                 checked = callbacks.verboseLogging,
                 onCheckedChange = callbacks.onVerboseLoggingChange,
             )
-            Text(
-                stringResource(R.string.settings_verbose_logging_detail),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            SupportingText(stringResource(R.string.settings_verbose_logging_detail))
         }
     }
     settingsCard(SettingsCategory.DIAGNOSTICS, recorder, "settings-backup") {
@@ -2012,10 +2009,7 @@ private fun LazyListScope.diagnosticsSettings(
                     diagnostics.sourceLabel,
                 ),
             )
-            Text(
-                stringResource(R.string.settings_diagnostics_bundle_privacy),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            SupportingText(stringResource(R.string.settings_diagnostics_bundle_privacy))
             // diagnostics.txt already carries the bounded report, and the share sheet can save
             // this same ZIP, so separate text-share and SAF-save routes would duplicate delivery.
             SecondaryActionButton(
@@ -2065,10 +2059,7 @@ internal fun UpdateCheckSection(
             checked = updateCheck.enabled,
             onCheckedChange = onEnabledChange,
         )
-        Text(
-            stringResource(R.string.settings_update_check_detail),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        SupportingText(stringResource(R.string.settings_update_check_detail))
         val checkEnabled = updateCheck.enabled && !updateCheck.checking
         SecondaryActionButton(
             onClick = onCheck,
@@ -2122,10 +2113,7 @@ internal fun SettingsBackupSection(
     importEnabled: Boolean = true,
 ) {
     SettingsSection(stringResource(R.string.settings_backup_section)) {
-        Text(
-            stringResource(R.string.settings_backup_detail),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        SupportingText(stringResource(R.string.settings_backup_detail))
         val actionsEnabled = backupState !is SettingsBackupState.Working
         SecondaryActionButton(
             onClick = onExportSettings,

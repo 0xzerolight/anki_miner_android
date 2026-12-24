@@ -41,6 +41,9 @@ import com.ankiminer.android.ui.reading.ReadingMiningScreen
 import com.ankiminer.android.ui.reading.ReadingMiningTestTags
 import com.ankiminer.android.ui.settings.MessageSnackbarEffect
 import com.ankiminer.android.ui.settings.ResourcePanelTestTags
+import com.ankiminer.android.ui.settings.SettingsCardIndexRecorder
+import com.ankiminer.android.ui.settings.SettingsCategory
+import com.ankiminer.android.ui.settings.rememberSettingsCategoryListStates
 import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import com.ankiminer.android.ui.theme.ThemePalette
 import com.ankiminer.android.ui.theme.ThemePalettes
@@ -201,7 +204,21 @@ class UiAuditScreenshotTest {
                 ) {
                     UiAuditSettingsFixture(focus = state)
                 }
-            },
+            } +
+                // Whole production pages, for what the hand-built fixture does not compose.
+                listOf(SettingsCategory.UI, SettingsCategory.DIAGNOSTICS).map { category ->
+                    CaptureTarget(
+                        screen = "settings",
+                        state = category.name.lowercase(),
+                        destination = AnkiMinerDestination.SETTINGS,
+                    ) {
+                        UiAuditFullSettingsFixture(
+                            selectedCategory = category,
+                            listStates = rememberSettingsCategoryListStates(),
+                            recorder = remember { SettingsCardIndexRecorder() },
+                        )
+                    }
+                },
         )
     }
 
