@@ -187,11 +187,20 @@
     <string name="result_cancelled_nothing_added">Run cancelled. Nothing was added.</string>
     <string name="result_nothing_added">No new notes were added.</string>
     <string name="result_detail_line">%1$s: %2$s</string>
-    <string name="undo_mining_run">Undo (%1$d notes)</string>
+    <plurals name="undo_mining_run">
+        <item quantity="one">Undo (%1$d note)</item>
+        <item quantity="other">Undo (%1$d notes)</item>
+    </plurals>
     <string name="undo_confirm_title">Undo this run?</string>
-    <string name="undo_confirm_message">Delete %1$d notes from Anki? This cannot be undone.</string>
+    <plurals name="undo_confirm_message">
+        <item quantity="one">Delete %1$d note from Anki? This cannot be undone.</item>
+        <item quantity="other">Delete %1$d notes from Anki? This cannot be undone.</item>
+    </plurals>
     <string name="undo_confirm_delete">Delete</string>
-    <string name="undo_done">Undone (%1$d notes deleted)</string>
+    <plurals name="undo_done">
+        <item quantity="one">Undone (%1$d note deleted)</item>
+        <item quantity="other">Undone (%1$d notes deleted)</item>
+    </plurals>
     <string name="undo_failed">Undo failed. No notes were deleted.</string>
     <string name="undo_words_failed">Notes deleted, but the known-words revert failed.</string>
     <string name="mining_notice_no_definition">No dictionary entry for %1$d word(s): %2$s</string>

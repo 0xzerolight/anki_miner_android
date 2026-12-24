@@ -2417,6 +2417,22 @@ class VideoMiningScreenTest {
     }
 
     @Test
+    fun a_one_note_run_offers_undo_for_one_note() {
+        setScreen(
+            state =
+                VideoMiningUiState(
+                    runState = MiningRunState.Success("run", result().copy(cardIds = listOf(10))),
+                    undoAvailable = true,
+                ),
+        )
+
+        composeRule
+            .onNodeWithTag(VideoMiningTestTags.CONTENT)
+            .performScrollToNode(hasTestTag(VideoMiningTestTags.UNDO))
+        composeRule.onNodeWithText("Undo (1 note)").assertIsDisplayed()
+    }
+
+    @Test
     fun already_undone_run_shows_undone_text_and_hides_the_button() {
         val runId = "run"
         val runResult = result()

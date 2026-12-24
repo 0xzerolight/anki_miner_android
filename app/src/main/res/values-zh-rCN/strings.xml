@@ -176,11 +176,17 @@
     <string name="result_cancelled_nothing_added">已取消本次挖词。未添加任何内容。</string>
     <string name="result_nothing_added">没有添加新笔记。</string>
     <string name="result_detail_line">%1$s：%2$s</string>
-    <string name="undo_mining_run">撤销（%1$d 条笔记）</string>
+    <plurals name="undo_mining_run">
+        <item quantity="other">撤销（%1$d 条笔记）</item>
+    </plurals>
     <string name="undo_confirm_title">撤销此次挖词？</string>
-    <string name="undo_confirm_message">从 Anki 中删除 %1$d 条笔记？此操作无法撤销。</string>
+    <plurals name="undo_confirm_message">
+        <item quantity="other">从 Anki 中删除 %1$d 条笔记？此操作无法撤销。</item>
+    </plurals>
     <string name="undo_confirm_delete">删除</string>
-    <string name="undo_done">已撤销（已删除 %1$d 条笔记）</string>
+    <plurals name="undo_done">
+        <item quantity="other">已撤销（已删除 %1$d 条笔记）</item>
+    </plurals>
     <string name="undo_failed">撤销失败。未删除任何笔记。</string>
     <string name="undo_words_failed">笔记已删除，但已知单词的还原失败。</string>
     <string name="mining_notice_no_definition">%1$d 个单词没有词典条目：%2$s</string>
