@@ -2626,6 +2626,10 @@ class AndroidAnkiAdapter:
         tag cannot (Settings refuses a longer one). Such a tag is cut to fit
         rather than failing the run; a tag the user typed without a token keeps
         the ``note_too_large`` check in ``_validated_note_content``.
+
+        Tags that differ only by an empty token (``anime anime::{series}``) or
+        past the cut render to the same text, and the Kotlin side rejects a
+        repeated tag, so each is sent once.
         """
 
         from anki_miner.services.anki_note_builder import build_note, has_tag_tokens
@@ -2633,7 +2637,7 @@ class AndroidAnkiAdapter:
         built = build_note(payload, self.config, stored_files, **self._note_builder_kwargs)
         typed = {tag for tag in self.config.anki_tags.split() if not has_tag_tokens(tag)}
         fitted = (tag if tag in typed else _fit_tag(tag) for tag in built.note["tags"])
-        built.note["tags"] = [tag for tag in fitted if tag]
+        built.note["tags"] = list(dict.fromkeys(tag for tag in fitted if tag))
         return built
 
     @staticmethod
