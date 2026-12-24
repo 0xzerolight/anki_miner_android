@@ -84,6 +84,9 @@ class ExoCurationPreviewPlayer(
     private var boundUri: Uri? = null
     private var audioTrackOverride: Long? = null
     private var pendingRangeStop: PlayerMessage? = null
+
+    /** Where the last seek or clip began: play resumes here once the media has ended. */
+    private var lastStartMillis = 0L
     private val mutableIsPlaying = MutableStateFlow(false)
     private val mutablePositionSeconds = MutableStateFlow(0.0)
     private val mutableFailure = MutableStateFlow<PreviewFailure?>(null)
@@ -146,6 +149,7 @@ class ExoCurationPreviewPlayer(
         cancelRangeStop()
         boundUri = uri
         this.audioTrackOverride = audioTrackOverride
+        lastStartMillis = 0L
         mutableFailure.value = null
         // Overrides are keyed by the previous item's TrackGroup; drop them so the new item
         // starts from defaults and picks its own track in onTracksChanged.
@@ -195,13 +199,13 @@ class ExoCurationPreviewPlayer(
     override fun seekTo(seconds: Double) {
         cancelRangeStop()
         exo.playWhenReady = false
-        exo.seekTo(millis(seconds))
+        seekToStart(seconds)
         tick()
     }
 
     override fun seekAndPlay(seconds: Double) {
         cancelRangeStop()
-        exo.seekTo(millis(seconds))
+        seekToStart(seconds)
         exo.playWhenReady = true
         tick()
     }
@@ -215,7 +219,7 @@ class ExoCurationPreviewPlayer(
      */
     override fun playRange(startSeconds: Double, endSeconds: Double) {
         cancelRangeStop()
-        exo.seekTo(millis(startSeconds))
+        seekToStart(startSeconds)
         pendingRangeStop =
             exo.createMessage { _, _ -> exo.playWhenReady = false }
                 .setLooper(Looper.getMainLooper())
@@ -226,6 +230,11 @@ class ExoCurationPreviewPlayer(
         tick()
     }
 
+    private fun seekToStart(seconds: Double) {
+        lastStartMillis = millis(seconds)
+        exo.seekTo(lastStartMillis)
+    }
+
     private fun cancelRangeStop() {
         pendingRangeStop?.cancel()
         pendingRangeStop = null
@@ -233,9 +242,7 @@ class ExoCurationPreviewPlayer(
 
     override fun togglePlayPause() {
         cancelRangeStop()
-        // isPlaying stays false while buffering, so use playWhenReady to let a second tap cancel
-        // pending playback.
-        exo.playWhenReady = !exo.playWhenReady
+        exo.togglePlayback(replayFromMillis = lastStartMillis)
     }
 
     override fun pause() {
@@ -277,6 +284,21 @@ class ExoCurationPreviewPlayer(
 
     private companion object {
         const val MILLIS_PER_SECOND = 1_000.0
+    }
+}
+
+/**
+ * Pauses or plays. An ended player ignores [Player.setPlayWhenReady] until it seeks, so it replays
+ * from [replayFromMillis] instead.
+ */
+internal fun Player.togglePlayback(replayFromMillis: Long) {
+    if (playbackState == Player.STATE_ENDED) {
+        seekTo(replayFromMillis)
+        playWhenReady = true
+    } else {
+        // isPlaying stays false while buffering, so use playWhenReady to let a second tap cancel
+        // pending playback.
+        playWhenReady = !playWhenReady
     }
 }
 
