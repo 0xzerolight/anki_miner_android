@@ -573,6 +573,36 @@ class SettingsBackupCodecTest {
     }
 
     @Test
+    fun `a file from before the minimum rank clears it instead of inverting the band`() {
+        val json =
+            formatFiveBackup(schemaVersion = 3, settings = """"mining_language":"ja","max_frequency_rank":5000,""")
+        val current = AppSettings(minFrequencyRank = 10_000)
+
+        val applied = with(SettingsBackupCodec) { parse(json).applyTo(current, ResourceManagerState()) }
+
+        assertEquals(null, applied.settings.minFrequencyRank)
+        assertEquals(5_000, applied.settings.maxFrequencyRank)
+        assertEquals(emptyList<String>(), applied.rejectedKeys)
+        // The language, the maximum and the four chains; the cleared minimum was not in the file.
+        assertEquals(6, applied.appliedCount)
+    }
+
+    @Test
+    fun `a file from before the minimum rank in a refused language leaves the current band alone`() {
+        val json =
+            formatFiveBackup(schemaVersion = 3, settings = """"mining_language":"zh","max_frequency_rank":5000,""")
+        val current = AppSettings(minFrequencyRank = 10_000, maxFrequencyRank = 20_000)
+
+        val applied =
+            with(SettingsBackupCodec) {
+                parse(json).applyTo(current, ResourceManagerState(), knownLanguages = setOf("ja"))
+            }
+
+        assertEquals(10_000, applied.settings.minFrequencyRank)
+        assertEquals(20_000, applied.settings.maxFrequencyRank)
+    }
+
+    @Test
     fun `a schema 4 backup's nulls clear and the switches it lacks keep their current value`() {
         val json = formatFiveBackup(schemaVersion = 4, settings = """"mining_language":"ja",$unsetFlipped""")
 

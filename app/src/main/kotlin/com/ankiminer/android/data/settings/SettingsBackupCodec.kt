@@ -426,8 +426,10 @@ internal object SettingsBackupCodec {
      * setting the file exported as unset (`null`), or lacks because its app never exported it
      * ([LegacyEngineDefaults.UNSET_WHEN_ABSENT]), arrives as desktop v3.8.0's value, and where the
      * file's settings belong to [language] (null when they were refused) a cleanup it left unset
-     * arrives switched off. Other absent keys keep the current value, as in any import. Returns the
-     * keys added for the file.
+     * arrives switched off. No export before v2.0.0 carries a minimum frequency rank, so a file with
+     * only the maximum clears it: the current one could lie above that maximum, and an inverted band
+     * drops every ranked word. Other absent keys keep the current value, as in any import. Returns
+     * the keys added for the file.
      */
     private fun keepLegacyEngineDefaults(
         values: MutableMap<String, Any>,
@@ -439,6 +441,16 @@ internal object SettingsBackupCodec {
         }
         if (language != null && LegacyEngineDefaults.pinsCleanupOff(language) { values[it] === ClearedValue }) {
             values[LegacyEngineDefaults.USE_SUBTITLE_REGEX_FILTER_KEY] = LegacyEngineDefaults.USE_SUBTITLE_REGEX_FILTER
+        }
+        val fileMaximumRank = values["max_frequency_rank"]
+        if (
+            language != null &&
+            "min_frequency_rank" !in values &&
+            fileMaximumRank != null &&
+            fileMaximumRank !== RejectedValue
+        ) {
+            values["min_frequency_rank"] = ClearedValue
+            added += "min_frequency_rank"
         }
         return added
     }
