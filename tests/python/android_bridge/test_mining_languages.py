@@ -665,9 +665,7 @@ def test_a_japanese_run_mines_yoriniyotte_as_one_word(monkeypatch: pytest.Monkey
     listed = {"によって", "よりによって"}
     monkeypatch.setattr(_AttestedEverywhere, "offline_terms_exist", lambda _self, terms: listed & set(terms))
 
-    words, backend = _recorded_japanese_run(
-        monkeypatch, tmp_path, "episode.srt", _srt("よりによって雨の日に来るとは")
-    )
+    words, backend = _recorded_japanese_run(monkeypatch, tmp_path, "episode.srt", _srt("よりによって雨の日に来るとは"))
 
     fronts = {word.mined_form for word in words}
     assert backend.missing == []
