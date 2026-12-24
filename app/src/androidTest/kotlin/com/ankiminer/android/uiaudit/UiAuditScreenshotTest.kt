@@ -270,7 +270,14 @@ class UiAuditScreenshotTest {
                         callbacks = OnboardingWizardCallbacks(),
                     )
                 }
-            },
+            } +
+                CaptureTarget(
+                    screen = "wizard",
+                    state = "downloads-language-failed",
+                    destination = null,
+                ) {
+                    WizardLanguageFailureFixture()
+                },
         )
     }
 

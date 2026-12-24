@@ -5,6 +5,10 @@ import com.ankiminer.android.anki.provider.AnkiProviderReadiness
 import com.ankiminer.android.anki.provider.AnkiRecoveryReadiness
 import com.ankiminer.android.anki.provider.NoteTypeSetupStatus
 import com.ankiminer.android.data.resources.InstalledDictionary
+import com.ankiminer.android.data.resources.ResourceFailure
+import com.ankiminer.android.data.resources.ResourceFailureAction
+import com.ankiminer.android.data.resources.ResourceFailureOrigin
+import com.ankiminer.android.data.resources.ResourceFailureRetry
 import com.ankiminer.android.data.resources.ResourceOperationPhase
 import com.ankiminer.android.data.resources.ResourceOperationProgress
 import com.ankiminer.android.data.resources.ResourceStartupReadiness
@@ -270,6 +274,29 @@ class OnboardingWizardTest {
         assertEquals(WizardStep.DOWNLOADS, firstIncompleteWizardStep(ready.copy(uniDicInstalled = false)))
         assertEquals(WizardStep.ANKIDROID, firstIncompleteWizardStep(ready.copy(anki = AnkiProviderReadiness.NotInstalled)))
         assertEquals(WizardStep.READY, firstIncompleteWizardStep(ready))
+    }
+
+    @Test
+    fun onlyTheHeldLanguagesOwnFailedDownloadIsShownInItsPlace() {
+        fun failed(
+            origin: ResourceFailureOrigin,
+            targetId: String?,
+        ) = readySetup().copy(
+            failure =
+                ResourceFailure(
+                    code = "recommended_set_incomplete",
+                    message = "No connection",
+                    retryable = true,
+                    origin = origin,
+                    retry = ResourceFailureRetry(ResourceFailureAction.RETRY, targetId = targetId),
+                ),
+        )
+
+        assertTrue(heldLanguageDownloadFailed(failed(ResourceFailureOrigin.RECOMMENDED_SET, "ko"), "ko"))
+        assertFalse(heldLanguageDownloadFailed(failed(ResourceFailureOrigin.RECOMMENDED_SET, "ja"), "ko"))
+        assertFalse(heldLanguageDownloadFailed(failed(ResourceFailureOrigin.RECOMMENDED_SET, null), "ko"))
+        assertFalse(heldLanguageDownloadFailed(failed(ResourceFailureOrigin.UNIDIC, "ko"), "ko"))
+        assertFalse(heldLanguageDownloadFailed(readySetup(), "ko"))
     }
 
     private fun readySetup() =

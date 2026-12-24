@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +53,9 @@ import com.ankiminer.android.data.settings.AppSettings
 import com.ankiminer.android.data.settings.ResourceChainSelection
 import com.ankiminer.android.data.update.UpdateCheckUiState
 import com.ankiminer.android.diagnostics.TesterDiagnosticsIdentity
+import com.ankiminer.android.engine.ContentDirection
+import com.ankiminer.android.engine.LanguageProfileInfo
+import com.ankiminer.android.engine.LanguageUnavailableReason
 import com.ankiminer.android.engine.PythonRuntimeReadiness
 import com.ankiminer.android.engine.SubtitleCue
 import com.ankiminer.android.media.SafDocument
@@ -95,12 +100,16 @@ import com.ankiminer.android.ui.settings.pitchPanelRows
 import com.ankiminer.android.ui.settings.resourceRowStrings
 import com.ankiminer.android.ui.settings.settingsCard
 import com.ankiminer.android.ui.settings.settingsCategoryContent
+import com.ankiminer.android.ui.theme.AnkiMinerTokens
 import com.ankiminer.android.ui.theme.SupportingText
 import com.ankiminer.android.ui.video.CurationPlayerUiState
 import com.ankiminer.android.ui.video.CurationUiState
 import com.ankiminer.android.ui.video.DocumentSlotState
 import com.ankiminer.android.ui.video.MiningCommandError
 import com.ankiminer.android.ui.video.VideoMiningUiState
+import com.ankiminer.android.ui.wizard.OnboardingWizardCallbacks
+import com.ankiminer.android.ui.wizard.WizardDownloadsPage
+import com.ankiminer.android.ui.wizard.WizardLanguageState
 import com.ankiminer.android.vm.DiagnosticsExportState
 import com.ankiminer.android.vm.SettingsBackupState
 import com.ankiminer.android.vm.SettingsDraft
@@ -354,6 +363,59 @@ internal fun readingAuditState(
                     ),
                 commandError = ReadingMiningCommandError.START,
             )
+    }
+}
+
+/**
+ * The wizard's Downloads page after the picked language's download failed. The shell holds that
+ * language only after Next, so the page is composed on its own.
+ */
+@Composable
+internal fun WizardLanguageFailureFixture() {
+    Surface(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(AnkiMinerTokens.Space.content),
+            verticalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.content),
+        ) {
+            WizardDownloadsPage(
+                state =
+                    setupAuditState().copy(
+                        failure =
+                            ResourceFailure(
+                                code = "recommended_set_incomplete",
+                                message =
+                                    "Installed 0 of 1 recommended resources. Korean language data could " +
+                                        "not be installed: Resource download failed after 3 bounded attempts",
+                                retryable = true,
+                                origin = ResourceFailureOrigin.RECOMMENDED_SET,
+                                retry = ResourceFailureRetry(ResourceFailureAction.RETRY, targetId = "ko"),
+                            ),
+                    ),
+                language =
+                    WizardLanguageState(
+                        profiles =
+                            listOf(
+                                LanguageProfileInfo(
+                                    code = "ko",
+                                    displayName = "한국어",
+                                    englishName = "Korean",
+                                    unavailableReason = LanguageUnavailableReason.DATA_REQUIRED,
+                                    scriptVariants = emptyList(),
+                                    contentDirection = ContentDirection.LTR,
+                                    contentLanguage = "ko",
+                                    speechLanguage = "ko",
+                                    audioTrackCodes = emptyList(),
+                                    capabilities = emptySet(),
+                                    requiresUnidic = false,
+                                    scopedDefaults = emptyMap(),
+                                    extraCardFields = emptyList(),
+                                ),
+                            ),
+                    ),
+                heldLanguage = "ko",
+                callbacks = OnboardingWizardCallbacks(),
+            )
+        }
     }
 }
 

@@ -412,6 +412,57 @@ class OnboardingWizardBehaviorTest {
     }
 
     @Test
+    fun aFailedLanguageDownloadSaysWhyAndRetriesTheSwitch() {
+        val downloads = mutableListOf<String>()
+        var state by
+            mutableStateOf(
+                SetupUiState(
+                    resourceStartup = ResourceStartupReadiness.READY,
+                    anki = AnkiProviderReadiness.Ready(apiSpecVersion = 7, versionCode = 1L),
+                ),
+            )
+        var step by mutableStateOf(WizardStep.LANGUAGE)
+        composeRule.setContent {
+            AnkiMinerTheme {
+                OnboardingWizardContent(
+                    state = state,
+                    step = step,
+                    language =
+                        WizardLanguageState(
+                            profiles =
+                                listOf(
+                                    profile("ja", "日本語", "Japanese"),
+                                    profile("ko", "한국어", "Korean", LanguageUnavailableReason.DATA_REQUIRED),
+                                ),
+                        ),
+                    callbacks =
+                        OnboardingWizardCallbacks(
+                            onStep = { step = it },
+                            onDismissFailure = { state = state.copy(failure = null) },
+                            onDownloadAndSwitchLanguage = { downloads += it },
+                        ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("日本語").performClick()
+        composeRule.onNodeWithText("한국어 (download)").performClick()
+        composeRule.onNodeWithText("Next").performClick()
+
+        composeRule.runOnIdle { state = state.copy(failure = koreanDownloadFailure()) }
+
+        composeRule.onNodeWithText("Korean failed").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Download and switch").assertDoesNotExist()
+        composeRule.onNodeWithText("Retry").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(listOf("ko", "ko"), downloads) }
+
+        composeRule.runOnIdle { step = WizardStep.READY }
+        composeRule.onNodeWithText("Korean failed").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Dismiss").performScrollTo().performClick()
+        composeRule.onNodeWithText("Korean failed").assertDoesNotExist()
+        composeRule.onNodeWithText("Download and switch").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun languagePageKeepsHeadingAndSkipUsableAtDoubleFontOn320dp() {
         var finished = 0
         composeRule.setContent {
@@ -461,6 +512,15 @@ class OnboardingWizardBehaviorTest {
         composeRule.onNodeWithText("Change card fields").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(1, changes) }
     }
+
+    private fun koreanDownloadFailure() =
+        ResourceFailure(
+            code = "recommended_set_incomplete",
+            message = "Korean failed",
+            retryable = true,
+            origin = ResourceFailureOrigin.RECOMMENDED_SET,
+            retry = ResourceFailureRetry(ResourceFailureAction.RETRY, targetId = "ko"),
+        )
 
     private fun profile(
         code: String,
