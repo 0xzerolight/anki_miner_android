@@ -38,7 +38,7 @@ class S4EngineSmokeContractTests(unittest.TestCase):
     def test_committed_fixture_validates_against_current_contract_inputs(self) -> None:
         self.validate(self.fixture)
         self.assertEqual(
-            "6f32d979d351c503aa84926a20f11765ba0fd1bdb31b148efe2bdb0865182564",
+            "a0e77d60773b253d37d4e0a5f8bf5d8d25da7873015088e99b636239d5548a84",
             hashlib.sha256(self.fixture_path.read_bytes()).hexdigest(),
         )
 

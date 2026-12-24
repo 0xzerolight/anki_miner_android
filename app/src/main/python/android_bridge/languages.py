@@ -92,6 +92,11 @@ DOWNLOADABLE_DATA_COMPONENTS: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+#: Code a pack requires for Windows alone, as ``(pack code, import name)``. The packs
+#: are pinned for every desktop platform at once; click, tqdm and wasabi import
+#: colorama only there or tolerate its absence, so the APK does not carry it.
+WINDOWS_ONLY_COMPONENTS: frozenset[tuple[str, str]] = frozenset({("_spacy", "colorama")})
+
 #: The ``script_variant`` values a profile capability unlocks, in desktop's combo
 #: order (``mining_language_settings_panel``). A profile with neither capability
 #: has no variant picker and only accepts ``""``.
@@ -333,7 +338,7 @@ def _missing_components(code: str) -> list[tuple[str, str]] | None:
             continue
         for component in manifest.components:
             key = (pack_code, component.import_name)
-            if not component.required:
+            if not component.required or key in WINDOWS_ONLY_COMPONENTS:
                 continue
             if key in DOWNLOADABLE_DATA_COMPONENTS:
                 present = component_path(pack_code, component.import_name) is not None

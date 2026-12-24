@@ -27,7 +27,7 @@ _DATA = PackComponent(
         ),
         sha256="{sha}",
         kind="{kind}",
-        member_prefix="",
+        member_prefix="{prefix}",
         {extra}
     ),
 )
@@ -62,8 +62,8 @@ class GenerateLanguageDataTest(unittest.TestCase):
             ],
         }
 
-    def _write_pack(self, *, kind: str = "zip", extra: str = "") -> None:
-        text = _PACK_TEMPLATE.format(sha=self.sha, kind=kind, extra=extra)
+    def _write_pack(self, *, kind: str = "zip", prefix: str = "", extra: str = "") -> None:
+        text = _PACK_TEMPLATE.format(sha=self.sha, kind=kind, prefix=prefix, extra=extra)
         (self.repo / generator.LANGUAGES_PATH / "xx" / "pack.py").write_text(text, encoding="utf-8")
 
     def _write_pins(self, components: dict) -> None:
@@ -197,7 +197,7 @@ class GenerateLanguageDataTest(unittest.TestCase):
         self.assertEqual([], generator.drift(self.repo))
 
     def test_an_sdist_lists_the_code_members_it_drops_after_the_vendored_excludes(self) -> None:
-        self._write_pack(kind="sdist", extra='exclude=("notes/",),')
+        self._write_pack(kind="sdist", prefix="xx-1.0/xx_data/", extra=f'exclude=("notes/",), {self._MARKER}')
         self._write_pins({"xx/xx_data": {"data": {**self._data_pin(), "dropCode": ["__init__.py", "_version.py"]}}})
 
         generator.refresh(self.repo)
@@ -213,10 +213,29 @@ class GenerateLanguageDataTest(unittest.TestCase):
                 with self.assertRaisesRegex(generator.GenerationError, "dropCode"):
                     generator.drift(self.repo)
 
+    _MARKER = 'root_members=("xx-1.0/PKG-INFO",),'
+
+    def test_an_sdists_version_marker_is_data_and_needs_no_catalog_key(self) -> None:
+        self._write_pack(kind="sdist", prefix="xx-1.0/xx_data/", extra=self._MARKER)
+
+        generator.refresh(self.repo)
+
+        (entry,) = self._catalog("xx")["resources"]
+        self.assertEqual({"memberPrefix", "exclude", "sentinels", "innerSha256"}, set(entry["install"]))
+        self.assertEqual("xx-1.0/xx_data/", entry["install"]["memberPrefix"])
+
     def test_a_component_shaped_like_code_cannot_be_data(self) -> None:
-        for kind, extra in (("tar.gz", ""), ("zip", 'root_members=("_native.",),')):
+        for kind, extra in (
+            ("tar.gz", ""),
+            ("zip", 'root_members=("_native.",),'),
+            ("zip", self._MARKER),
+            # An sdist without its marker: an older model would keep counting as installed.
+            ("sdist", ""),
+            ("sdist", 'root_members=("xx-1.0/PKG-INFO", "_native."),'),
+            ("sdist", 'root_members=("xx-1.0/setup.py",),'),
+        ):
             with self.subTest(kind=kind, extra=extra):
-                self._write_pack(kind=kind, extra=extra)
+                self._write_pack(kind=kind, prefix="xx-1.0/xx_data/", extra=extra)
                 with self.assertRaises(generator.GenerationError):
                     generator.drift(self.repo)
 
@@ -261,7 +280,7 @@ class GenerateLanguageDataTest(unittest.TestCase):
 
     def test_a_split_component_picks_one_per_platform_artifact(self) -> None:
         text = (
-            _PACK_TEMPLATE.format(sha=self.sha, kind="wheel", extra="")
+            _PACK_TEMPLATE.format(sha=self.sha, kind="wheel", prefix="", extra="")
             .replace(
                 "    universal=ArtifactSpec(",
                 '    per_platform={("linux", "aarch64"): ArtifactSpec(',

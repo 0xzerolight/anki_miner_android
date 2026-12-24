@@ -110,6 +110,8 @@ _INT_RANGES: Mapping[str, tuple[int | None, int | None]] = {
     "min_frequency_rank": (0, None),
     "max_frequency_rank": (0, None),
     "max_sentence_chars": (0, None),
+    # The N of the sentence rule's i+N; the engine clamps silently outside it.
+    "sentence_rule_max_unknown": (1, 3),
     "reading_min_occurrence": (1, None),
     # The engine raises outside 1..20 in __post_init__, so the wire boundary
     # rejects what would otherwise blow up config construction mid-run.

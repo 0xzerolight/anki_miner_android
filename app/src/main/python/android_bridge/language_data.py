@@ -81,6 +81,18 @@ def escapes(target: str) -> bool:
     return path.startswith("/") or path == ".." or path.startswith("../")
 
 
+def version_marker(kind: str, member_prefix: str) -> tuple[str, ...]:
+    """The root members a data archive leaves beside its component: an sdist's ``PKG-INFO``.
+
+    Its path names the pinned version (``kiwipiepy_model-0.26.0/PKG-INFO``), which
+    the engine's own ``component_complete`` checks: a model extracted for an older
+    pin lacks it and reads as not installed (Kiwi refuses a model of another minor
+    version). ``generate_language_data.py`` holds every manifest to this rule.
+    """
+
+    return (f"{member_prefix.split('/', 1)[0]}/PKG-INFO",) if kind == "sdist" else ()
+
+
 def _split_component(language: str, resource: LanguageDataResource, source: str) -> tuple[Any, Any]:
     """The ``(PackComponent, ArtifactSpec)`` that extracts split models (``languages.SPLIT_DATA_COMPONENTS``).
 
@@ -151,7 +163,7 @@ def _vendored_component(language: str, resource: LanguageDataResource) -> tuple[
         spec is None
         or component.per_platform is not None
         or component.abi is not None
-        or spec.root_members
+        or tuple(spec.root_members) != version_marker(spec.kind, spec.member_prefix)
         or spec.url != resource.archive.url
         or spec.sha256 != resource.archive.sha256
         or spec.kind != resource.archive.format
@@ -260,14 +272,17 @@ def install_language_data(payload: Mapping[str, object]) -> str:
     )
 
 
-def _component_complete(directory: Path, sentinels: tuple[str, ...]) -> bool:
-    """The engine's sentinel rule (``pack_installer.component_complete``), without the engine."""
+def _component_complete(directory: Path, sentinels: tuple[str, ...], root_members: tuple[str, ...] = ()) -> bool:
+    """The engine's completeness rule (``pack_installer.component_complete``), without the engine.
+
+    ``root_members`` are files beside the component directory (``version_marker``).
+    """
 
     try:
         if stat.S_ISLNK(directory.lstat().st_mode) or not directory.is_dir():
             return False
-        for name in sentinels:
-            mode = (directory / name).lstat().st_mode
+        for path in (*(directory / name for name in sentinels), *(directory.parent / name for name in root_members)):
+            mode = path.lstat().st_mode
             if stat.S_ISLNK(mode) or not stat.S_ISREG(mode):
                 return False
     except OSError:
@@ -308,5 +323,6 @@ def installed_language_data(home: Path) -> list[str]:
         if _component_complete(
             home / "language_packs" / catalog.language / resource.import_name,
             resource.install.sentinels,
+            version_marker(resource.archive.format, resource.install.member_prefix),
         )
     ]

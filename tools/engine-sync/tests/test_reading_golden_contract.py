@@ -38,7 +38,7 @@ class ReadingGoldenContractTests(unittest.TestCase):
     def test_committed_fixture_is_complete_and_current(self) -> None:
         self.validate(self.fixture)
         self.assertEqual(
-            "780c44e72d564c19512485cfe52345ed816d0087eebf0258aab197b5211e0f8d",
+            "0c01be8492a162284332f85cb1254d5ce1d0c308009538f7aae291b9cfd10f50",
             hashlib.sha256(self.fixture_path.read_bytes()).hexdigest(),
         )
         documents = self.fixture["case"]["output"]["documents"]

@@ -1,8 +1,10 @@
-"""Turkish: zeyrek over nltk and regex, shipped in the APK; tokens equal desktop's own import path."""
+"""Turkish: zeyrek alone, shipped in the APK; tokens equal desktop's own import path."""
 
 from __future__ import annotations
 
 import json
+import sys
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -16,12 +18,30 @@ pytest.importorskip("zeyrek", reason="runtime dependency lane: the Turkish engin
 FIXTURE = Path(__file__).parent / "fixtures" / "tr" / "tokens.jsonl"
 
 
+#: What the APK does not ship: zeyrek's optional Rust core, and the packages zeyrek 0.1 needed.
+NOT_IN_THE_APK = ("zeyrek_rs", "nltk", "regex")
+
+
+def _forget_zeyrek() -> None:
+    from anki_miner.languages import tagger_provider
+
+    tagger_provider.evict("tr")
+    for name in [name for name in sys.modules if name.partition(".")[0] == "zeyrek"]:
+        del sys.modules[name]
+
+
 @pytest.fixture(scope="module")
-def tagger(initialized_bridge_home: Path) -> Any:
+def tagger(initialized_bridge_home: Path) -> Iterator[Any]:
+    """The Turkish tagger of the APK: zeyrek imported with ``NOT_IN_THE_APK`` unimportable."""
     del initialized_bridge_home
     from anki_miner.languages.tagger_provider import get_tagger
 
-    return get_tagger("tr")
+    with pytest.MonkeyPatch.context() as patch:
+        for name in NOT_IN_THE_APK:
+            patch.setitem(sys.modules, name, None)
+        _forget_zeyrek()
+        yield get_tagger("tr")
+        _forget_zeyrek()
 
 
 def _tokens(tagger: Any, text: str) -> list[list[object]]:
@@ -67,6 +87,15 @@ def test_tokens_equal_the_desktop_import_path(tagger: Any) -> None:
 
     mismatches = [record["text"] for record in records if _tokens(tagger, record["text"]) != record["tokens"]]
     assert not mismatches
+
+
+def test_the_apk_packages_alone_mine_the_verb(tagger: Any) -> None:
+    from anki_miner.languages.registry import get_profile
+
+    assert sys.modules["zeyrek.morphology"].zeyrek_rs is None
+    (token,) = tagger("karşılaştık")
+    assert (token.feature.pos1, token.feature.lemma) == ("VERB", "karşılaşmak")
+    assert token.feature.pos1 in get_profile("tr").scoped_defaults["allowed_pos"]
 
 
 def test_switch_language_applies_the_turkish_scoped_defaults(initialized_bridge_home: Path) -> None:
@@ -133,7 +162,7 @@ def test_every_pack_component_ships_in_the_apk_and_nothing_downloads(initialized
     from anki_miner.languages.tr.pack import PACK
 
     names = {component.import_name for component in PACK.components}
-    assert names == {"cloudpickle", "colorama", "defusedxml", "joblib", "nltk", "regex", "zeyrek"}
+    assert names == {"zeyrek"}
     assert all(importlib.util.find_spec(name) is not None for name in names)
     assert not {("tr", name) for name in names} & DOWNLOADABLE_DATA_COMPONENTS
     assert "tr" in CATALOG_LANGUAGES

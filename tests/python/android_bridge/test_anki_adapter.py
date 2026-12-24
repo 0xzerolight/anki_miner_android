@@ -8,7 +8,7 @@ import re
 import sys
 import time
 import types
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -6862,7 +6862,9 @@ def test_vendored_episode_processor_preserves_clean_prewrite_cancellation(
         source_label="Series - Episode 1",
     )
 
-    def body(_run_temp: Path) -> Any:
+    def body(temp_folder: Callable[[], Path]) -> Any:
+        # The run's folder is made on the first call, by the phase that writes media.
+        assert temp_folder().is_dir()
         adapter.create_cards_batch([_card("猫")])
         raise AssertionError("clean cancellation must escape before this line")
 

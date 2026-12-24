@@ -12,7 +12,7 @@ versions (the runtime host-test lock). The desktop tree is taken from Git with
 ``git archive``, never from a working copy, and only the Android PyQt6 shim is added
 beside it. The fixture's first line records the command, revision and package versions.
 
-    python export_desktop_tokens.py --code tr --package zeyrek --package nltk --package regex \
+    python export_desktop_tokens.py --code tr --package zeyrek \
         --output tests/python/android_bridge/languages/fixtures/tr/tokens.jsonl
 """
 
