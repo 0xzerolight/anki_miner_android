@@ -85,6 +85,7 @@ import com.ankiminer.android.ui.settings.SettingsCardIndexRecorder
 import com.ankiminer.android.ui.settings.SettingsCategory
 import com.ankiminer.android.ui.settings.SettingsCategoryLayout
 import com.ankiminer.android.ui.settings.SettingsPanelExpansion
+import com.ankiminer.android.ui.settings.SettingsSaveStatus
 import com.ankiminer.android.ui.settings.SettingsScreenCallbacks
 import com.ankiminer.android.ui.settings.SettingsDropdown
 import com.ankiminer.android.ui.settings.SettingsSection
@@ -104,6 +105,7 @@ import com.ankiminer.android.ui.video.VideoMiningUiState
 import com.ankiminer.android.vm.DiagnosticsExportState
 import com.ankiminer.android.vm.SettingsBackupState
 import com.ankiminer.android.vm.SettingsDraft
+import com.ankiminer.android.vm.SettingsSaveState
 import com.ankiminer.android.vm.SetupUiState
 import com.ankiminer.android.vm.SetupViewModel
 
@@ -122,6 +124,7 @@ internal enum class SettingsAuditState(val fileName: String) {
     RESOURCES("dictionaries-resources"),
     RESOURCE_SELECTED("dictionary-selected"),
     ERROR_SNACKBAR("error-snackbar"),
+    SAVE_FAILED("save-failed"),
     MEDIA("media"),
 }
 
@@ -554,7 +557,9 @@ internal fun UiAuditSettingsFixture(
     val category =
         when (focus) {
             SettingsAuditState.TOP -> SettingsCategory.DIAGNOSTICS
-            SettingsAuditState.ANKI -> SettingsCategory.ANKI
+            SettingsAuditState.ANKI,
+            SettingsAuditState.SAVE_FAILED,
+            -> SettingsCategory.ANKI
             SettingsAuditState.RESOURCES,
             SettingsAuditState.RESOURCE_SELECTED,
             SettingsAuditState.ERROR_SNACKBAR,
@@ -566,7 +571,20 @@ internal fun UiAuditSettingsFixture(
         selectedCategory = category,
         onSelectedCategory = {},
         recorder = recorder,
-        header = {},
+        header = {
+            if (focus == SettingsAuditState.SAVE_FAILED) {
+                // The longest autosave failure: a validation message, not the short "Save failed".
+                SettingsSaveStatus(
+                    state = SettingsSaveState.Failed(1L),
+                    error =
+                        stringResource(
+                            R.string.settings_validation_canonical_name,
+                            stringResource(R.string.settings_deck_name),
+                        ),
+                    onRetry = {},
+                )
+            }
+        },
         modifier = modifier.testTag(UiAuditTags.SETTINGS_SCROLL),
         listStates = mapOf(category to listState),
     ) { selected ->

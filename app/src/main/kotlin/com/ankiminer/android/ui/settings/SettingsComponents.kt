@@ -391,11 +391,17 @@ internal fun SettingsSaveStatus(
     ) {
         Row(
             Modifier.padding(horizontal = AnkiMinerTokens.Space.group, vertical = AnkiMinerTokens.Space.related),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(AnkiMinerTokens.Space.related),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            // Weighted, so a wrapped validation message never takes Retry's width.
+            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             if (state is SettingsSaveState.Failed) {
-                TextButton(onClick = onRetry, colors = accentTextButtonColors()) {
+                TextButton(
+                    onClick = onRetry,
+                    // On errorContainer, where the accent label measured 3.65:1.
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                ) {
                     Text(stringResource(R.string.b3_retry))
                 }
             }

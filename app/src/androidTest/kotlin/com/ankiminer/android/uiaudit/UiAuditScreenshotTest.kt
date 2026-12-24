@@ -182,6 +182,7 @@ class UiAuditScreenshotTest {
                 SettingsAuditState.RESOURCES,
                 SettingsAuditState.RESOURCE_SELECTED,
                 SettingsAuditState.ERROR_SNACKBAR,
+                SettingsAuditState.SAVE_FAILED,
                 SettingsAuditState.MEDIA,
             ).map { state ->
                 CaptureTarget(

@@ -3,11 +3,13 @@ package com.ankiminer.android.ui.settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -62,6 +65,7 @@ import com.ankiminer.android.ui.theme.AnkiMinerTheme
 import com.ankiminer.android.ui.theme.ThemePalettes
 import com.ankiminer.android.vm.PendingResourceDelete
 import com.ankiminer.android.vm.SettingsDraft
+import com.ankiminer.android.vm.SettingsSaveState
 import com.ankiminer.android.vm.SetupUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -503,6 +507,27 @@ class SettingsComponentsTest {
         assertEquals(1, layouts.single().lineCount)
     }
 
+    /** A validation error wraps to several lines; Retry keeps its own width and the error palette. */
+    @Test
+    fun aLongSaveFailureLeavesRetryItsWidthAndAReadableLabel() {
+        var onErrorContainer = Color.Unspecified
+        composeRule.setContent {
+            AnkiMinerTheme {
+                onErrorContainer = MaterialTheme.colorScheme.onErrorContainer
+                Box(Modifier.requiredWidth(320.dp)) {
+                    SettingsSaveStatus(
+                        state = SettingsSaveState.Failed(1L),
+                        error = "Deck name must be non-empty, NFC text without surrounding whitespace",
+                        onRetry = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Retry").assertWidthIsAtLeast(48.dp)
+        assertEquals(onErrorContainer, textLayout("Retry").layoutInput.style.color)
+    }
+
     @Test
     fun aHoistedOpenMappingShowsTheFieldRows() {
         composeRule.setContent {
@@ -567,6 +592,17 @@ class SettingsComponentsTest {
         composeRule.runOnIdle { tonal = true }
         composeRule.onNodeWithTag(SettingsCategoryTestTags.TONE_COLOR).assertExists()
         composeRule.onNodeWithTag(SettingsCategoryTestTags.PITCH_FORMAT).assertDoesNotExist()
+    }
+
+    private fun textLayout(text: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(layouts)
+        return layouts.single()
     }
 
     private fun setBusyAnkiTarget(
