@@ -4,6 +4,8 @@ All notable project changes will be recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-24
+
 ### Added
 
 - **The Sentence Rule goes up to i+2 and i+3 (Settings -> Sentences).** A word is mined only from a sentence with at most two, or three, unknown words, itself included, and each unknown word of such a sentence can get its own card. Whitelisted words are still mined, and i+1 works as before.
