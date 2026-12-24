@@ -1032,11 +1032,8 @@ private fun normalizeTags(tags: List<String>): List<String> {
     if (tags.any { tag -> tag.any { it in "\t\n\u000B\u000C\r" } }) {
         throw noteMutationConflict("An Anki tag contains an ambiguous provider separator")
     }
-    val normalized = tags.map { it.replace(' ', '_') }
-    if (normalized.distinct().size != normalized.size) {
-        throw noteMutationConflict("Anki tags collide after provider normalization")
-    }
-    return normalized
+    // Anki's tags are a set, and an empty template token can render two configured tags alike.
+    return tags.map { it.replace(' ', '_') }.distinct()
 }
 
 private fun providerFieldReferencesFilename(
