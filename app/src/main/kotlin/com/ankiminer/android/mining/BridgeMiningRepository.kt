@@ -1199,10 +1199,11 @@ internal class BridgeMiningRepository(
                 return
             }
         if (isCancellationRequested(generation)) return
+        // finalPage here means Python ended curation with its own failure (the selection limit, say);
+        // the terminal it is about to deliver carries the reason, so it is not a protocol fault.
         if (
             accepted !is BridgeMessage.CurationPageAccepted ||
-            accepted.pageIndex != page.pageIndex ||
-            accepted.finalPage
+            accepted.pageIndex != page.pageIndex
         ) {
             recordFaultAndCancel(generation, strings.resolve(R.string.mining_failure_curation_page_not_accepted))
         }
