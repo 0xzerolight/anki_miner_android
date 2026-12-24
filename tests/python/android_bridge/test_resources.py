@@ -4756,6 +4756,79 @@ def test_known_words_export_reimport_round_trips_rows_and_counts(
     }
 
 
+def _known_words_inventory_payload() -> dict[str, object]:
+    return decode_envelope(
+        local_resources.list_local_resources({}),
+        expected_type="resource.local.listed",
+    ).payload["knownWords"]
+
+
+def test_known_words_inventory_rolls_back_a_hot_journal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    home = _local_home(tmp_path, monkeypatch)
+    live = tmp_path / "live.db"
+    db_path = home / "known_words.db"
+    writer = sqlite3.connect(live)
+    try:
+        writer.execute("CREATE TABLE known_words (lemma TEXT PRIMARY KEY, source TEXT, added_at TIMESTAMP)")
+        writer.executemany(
+            "INSERT INTO known_words (lemma, source) VALUES (?, 'user')",
+            [(f"committed-{index:05d}",) for index in range(2000)],
+        )
+        writer.commit()
+        # A tiny cache spills the open transaction to disk, so the copies below are what a kill leaves.
+        writer.execute("PRAGMA cache_size = 1")
+        writer.execute("UPDATE known_words SET source = 'mined'")
+        shutil.copyfile(live, db_path)
+        shutil.copyfile(f"{live}-journal", f"{db_path}-journal")
+    finally:
+        writer.close()
+    read_only = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+    try:
+        with pytest.raises(sqlite3.OperationalError):
+            read_only.execute("SELECT COUNT(*) FROM known_words").fetchone()
+    finally:
+        read_only.close()
+
+    assert _known_words_inventory_payload() == {
+        "totalCount": 2000,
+        "userCount": 2000,
+        "ankiCount": 0,
+        "minedCount": 0,
+        "schemaOk": True,
+    }
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("requests") is None,
+    reason="known-word management uses the runtime engine database",
+)
+def test_known_words_inventory_creates_the_schema_a_kill_left_out(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    home = _local_home(tmp_path, monkeypatch)
+    (home / "known_words.db").touch()
+
+    inventory = _known_words_inventory_payload()
+
+    assert (inventory["totalCount"], inventory["schemaOk"]) == (0, True)
+
+
+def test_known_words_inventory_still_refuses_a_file_that_is_not_a_database(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    home = _local_home(tmp_path, monkeypatch)
+    db_path = home / "known_words.db"
+    db_path.write_bytes(b"not a database" * 64)
+
+    assert _known_words_inventory_payload()["schemaOk"] is False
+    assert db_path.read_bytes() == b"not a database" * 64
+
+
 def test_cleanup_restores_frequency_and_audio_pack_backups(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
