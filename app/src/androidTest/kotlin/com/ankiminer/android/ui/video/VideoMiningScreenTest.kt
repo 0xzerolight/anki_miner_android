@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -40,6 +41,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -1063,6 +1065,7 @@ class VideoMiningScreenTest {
                         ),
                 ),
             playerFactory = { fake },
+            fontScale = 2f,
         )
 
         composeRule
@@ -1071,6 +1074,15 @@ class VideoMiningScreenTest {
         composeRule
             .onNodeWithTag(VideoMiningTestTags.CUES_UNAVAILABLE)
             .assertIsDisplayed()
+        // The end of the sentence is the part that says what is wrong: large text wraps it.
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule
+            .onNodeWithTag(VideoMiningTestTags.CUES_UNAVAILABLE)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(layouts)
+        assertFalse(layouts.single().multiParagraph.didExceedMaxLines)
         composeRule.onNodeWithText("unused").assertDoesNotExist()
         composeRule
             .onNodeWithTag(VideoMiningTestTags.CONTENT)

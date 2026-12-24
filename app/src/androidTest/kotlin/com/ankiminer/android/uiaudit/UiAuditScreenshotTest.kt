@@ -91,6 +91,15 @@ class UiAuditScreenshotTest {
                 } +
                 CaptureTarget(
                     screen = "video",
+                    state = "curation-cues-unavailable",
+                    destination = AnkiMinerDestination.VIDEO,
+                    scrollToNodeTag = VideoMiningTestTags.CUES_UNAVAILABLE,
+                    lazyListTag = VideoMiningTestTags.CONTENT,
+                ) {
+                    AuditVideoMiningScreen(state = videoCuesUnavailableAuditState())
+                } +
+                CaptureTarget(
+                    screen = "video",
                     state = "curation-clip-trimmed",
                     destination = AnkiMinerDestination.VIDEO,
                     scrollToNodeTag =

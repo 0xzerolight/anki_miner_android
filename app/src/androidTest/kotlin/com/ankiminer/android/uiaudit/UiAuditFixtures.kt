@@ -263,6 +263,15 @@ internal fun videoPagedCurationAuditState(): VideoMiningUiState {
     )
 }
 
+/** Curation whose preview could not read the subtitles: the notice sits under the frame. */
+internal fun videoCuesUnavailableAuditState(): VideoMiningUiState {
+    val state = videoAuditState(MiningAuditState.CURATION)
+    val curation = state.curation
+    return state.copy(
+        curation = curation?.copy(player = curation.player?.copy(cuesUnavailable = true)),
+    )
+}
+
 /** The focused word with one clip edge moved, so the trim controls also show Reset. */
 internal fun videoTrimmedClipAuditState(): VideoMiningUiState {
     val state = videoAuditState(MiningAuditState.CURATION)

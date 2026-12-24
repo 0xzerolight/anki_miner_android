@@ -121,7 +121,6 @@ private fun CuesUnavailableNotice(testTag: String) {
                     vertical = AnkiMinerTokens.Space.micro,
                 ).testTag(testTag),
         color = MaterialTheme.colorScheme.error,
-        maxLines = 1,
         style = MaterialTheme.typography.bodySmall,
     )
 }
